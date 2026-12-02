@@ -2,7 +2,7 @@
 
 ## Six services and ownership
 
-- Product (`backend/product-services/`): Brand, Category, Product, ProductListing, Inventory, Review; PostgreSQL + MongoDB for dynamic specifications.
+- Product (`backend/product-service/`): Brand, Category, Product, ProductListing, Inventory, Review; PostgreSQL + MongoDB for dynamic specifications.
 - User (`backend/user-service/`): User, Credential, Role, SellerProfile, Address; PostgreSQL.
 - Shipping (`backend/shipping-service/`): Shipment, TrackingEvent, Carrier; PostgreSQL.
 - Admin (`backend/admin-service/`): Complaint, Dispute, AuditLog, Moderation; PostgreSQL.
