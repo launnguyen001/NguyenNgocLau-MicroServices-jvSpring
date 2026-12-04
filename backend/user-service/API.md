@@ -19,6 +19,7 @@ Base path: `/api/v1`. All identifiers are UUIDs. No authentication or authorizat
 | Seller address | GET/POST `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
 | Seller address | PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Update/delete |
 | Payout account | GET/POST `/sellers/{sellerId}/payout-accounts` | List/create payout destination |
+| Payout account | PUT `/sellers/{sellerId}/payout-accounts/{id}` | Replace destination; resets verification to PENDING |
 | Payout account | DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Delete |
 
 ## Security and data rules
