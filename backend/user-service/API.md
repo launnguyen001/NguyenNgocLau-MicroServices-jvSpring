@@ -10,6 +10,7 @@ Base path: `/api/v1`. All identifiers are UUIDs. No authentication or authorizat
 | Profile | PUT `/users/{id}/profile` | Create/update profile |
 | User | DELETE `/users/{id}` | Soft-close: status becomes CLOSED |
 | User address | GET/POST `/users/{userId}/addresses` | List/create |
+| User address | GET/PUT/DELETE `/users/{userId}/addresses/{id}` | Read/update/delete |
 | User address | PUT/DELETE `/users/{userId}/addresses/{id}` | Update/delete |
 | Seller | POST `/sellers` | Create seller and initial active OWNER membership |
 | Seller | GET `/sellers?page=0&size=20` | Paginated list |
@@ -17,8 +18,10 @@ Base path: `/api/v1`. All identifiers are UUIDs. No authentication or authorizat
 | Seller | PUT `/sellers/{id}` | Update profile and basic statuses |
 | Seller | DELETE `/sellers/{id}` | Soft-close: status becomes CLOSED |
 | Seller address | GET/POST `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
+| Seller address | GET/PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Read/update/delete |
 | Seller address | PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Update/delete |
 | Payout account | GET/POST `/sellers/{sellerId}/payout-accounts` | List/create payout destination |
+| Payout account | GET/PUT/DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Read/update/delete; update resets verification to PENDING |
 | Payout account | PUT `/sellers/{sellerId}/payout-accounts/{id}` | Replace destination; resets verification to PENDING |
 | Payout account | DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Delete |
 
