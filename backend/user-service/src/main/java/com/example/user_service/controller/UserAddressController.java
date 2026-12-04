@@ -3,6 +3,7 @@ import com.example.user_service.dto.*;import com.example.user_service.service.Us
 @RestController @RequestMapping("/api/v1/users/{userId}/addresses") public class UserAddressController {
  private final UserAddressService service;public UserAddressController(UserAddressService s){service=s;}
  @GetMapping public List<UserAddressResponse> list(@PathVariable UUID userId){return service.list(userId);}
+ @GetMapping("/{id}") public UserAddressResponse get(@PathVariable UUID userId,@PathVariable UUID id){return service.get(userId,id);}
  @PostMapping public ResponseEntity<UserAddressResponse> create(@PathVariable UUID userId,@Valid @RequestBody AddressRequest r){var v=service.create(userId,r);return ResponseEntity.created(java.net.URI.create("/api/v1/users/"+userId+"/addresses/"+v.id())).body(v);}
  @PutMapping("/{id}") public UserAddressResponse update(@PathVariable UUID userId,@PathVariable UUID id,@Valid @RequestBody AddressRequest r){return service.update(userId,id,r);}
  @DeleteMapping("/{id}") public ResponseEntity<Void> delete(@PathVariable UUID userId,@PathVariable UUID id){service.delete(userId,id);return ResponseEntity.noContent().build();}
