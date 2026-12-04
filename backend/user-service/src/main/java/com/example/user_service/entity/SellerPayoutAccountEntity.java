@@ -32,7 +32,7 @@ public class SellerPayoutAccountEntity {
     @Column(name = "verificationStatus", length = 24, nullable = false)
     private String verificationStatus;
 
-    @Column(name = "defaultAccount", nullable = false)
+    @Column(name = "is_default", nullable = false)
     private Boolean defaultAccount = false;
 
     @Column(name = "createdAt", nullable = false)
