@@ -8,19 +8,19 @@ import java.util.UUID;
 @Table(name = "user_credentials")
 public class UserCredentialEntity {
     @Id
-    @Column(name = "userId", nullable = false)
+    @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "passwordHash", length = 255, nullable = false)
+    @Column(name = "password_hash", length = 255, nullable = false)
     private String passwordHash;
 
-    @Column(name = "passwordChangedAt", nullable = false)
+    @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
-    @Column(name = "passwordResetRequired", nullable = false)
+    @Column(name = "password_reset_required", nullable = false)
     private Boolean passwordResetRequired = false;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected UserCredentialEntity() {}
