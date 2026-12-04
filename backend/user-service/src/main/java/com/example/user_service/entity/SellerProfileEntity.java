@@ -14,22 +14,22 @@ public class SellerProfileEntity {
     @Column(name = "slug", length = 100, nullable = false)
     private String slug;
 
-    @Column(name = "displayName", length = 160, nullable = false)
+    @Column(name = "display_name", length = 160, nullable = false)
     private String displayName;
 
-    @Column(name = "legalName", length = 200)
+    @Column(name = "legal_name", length = 200)
     private String legalName;
 
-    @Column(name = "verificationStatus", length = 24, nullable = false)
+    @Column(name = "verification_status", length = 24, nullable = false)
     private String verificationStatus;
 
-    @Column(name = "accountStatus", length = 24, nullable = false)
+    @Column(name = "account_status", length = 24, nullable = false)
     private String accountStatus;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updatedAt", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected SellerProfileEntity() {}
