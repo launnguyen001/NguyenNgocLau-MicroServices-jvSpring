@@ -2,6 +2,8 @@ package com.example.user_service.entity;
 
 import jakarta.persistence.*;
 import com.example.user_service.enums.PayoutVerificationStatus;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import java.time.Instant;
@@ -12,6 +14,7 @@ import java.util.UUID;
 public class SellerPayoutAccountEntity {
     @Id
     @Column(name = "id", nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -36,14 +39,16 @@ public class SellerPayoutAccountEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", length = 24, nullable = false)
-    private PayoutVerificationStatus verificationStatus;
+    private PayoutVerificationStatus verificationStatus = PayoutVerificationStatus.PENDING;
 
     @Column(name = "is_default", nullable = false)
     private Boolean defaultAccount = false;
 
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

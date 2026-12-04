@@ -1,6 +1,8 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,12 +21,14 @@ public class UserCredentialEntity {
     @Column(name = "password_hash", length = 255, nullable = false)
     private String passwordHash;
 
+    @UpdateTimestamp
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
     @Column(name = "password_reset_required", nullable = false)
     private Boolean passwordResetRequired = false;
 
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

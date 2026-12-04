@@ -1,6 +1,7 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.UUID;
 public class PermissionEntity {
     @Id
     @Column(name = "id", nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(name = "permission_code", length = 96, nullable = false)
@@ -19,6 +21,7 @@ public class PermissionEntity {
     @Column(name = "description", length = 255)
     private String description;
 
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

@@ -3,6 +3,7 @@ package com.example.user_service.entity;
 import jakarta.persistence.*;
 import com.example.user_service.enums.MembershipRole;
 import com.example.user_service.enums.MembershipStatus;
+import org.hibernate.annotations.CreationTimestamp;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -28,12 +29,13 @@ public class SellerMembershipEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "membership_status", length = 24, nullable = false)
-    private MembershipStatus membershipStatus;
+    private MembershipStatus membershipStatus = MembershipStatus.ACTIVE;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invited_by_user_id")
     private UserEntity invitedBy;
 
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

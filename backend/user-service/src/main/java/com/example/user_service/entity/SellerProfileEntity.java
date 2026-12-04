@@ -3,6 +3,8 @@ package com.example.user_service.entity;
 import jakarta.persistence.*;
 import com.example.user_service.enums.SellerAccountStatus;
 import com.example.user_service.enums.SellerVerificationStatus;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +15,7 @@ import java.util.UUID;
 public class SellerProfileEntity {
     @Id
     @Column(name = "id", nullable = false)
+    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(name = "slug", length = 100, nullable = false)
@@ -26,15 +29,17 @@ public class SellerProfileEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", length = 24, nullable = false)
-    private SellerVerificationStatus verificationStatus;
+    private SellerVerificationStatus verificationStatus = SellerVerificationStatus.DRAFT;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "account_status", length = 24, nullable = false)
-    private SellerAccountStatus accountStatus;
+    private SellerAccountStatus accountStatus = SellerAccountStatus.PENDING;
 
+    @CreationTimestamp
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
