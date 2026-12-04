@@ -14,16 +14,16 @@ public class UserEntity {
     @Column(name = "email", length = 320)
     private String email;
 
-    @Column(name = "phoneE164", length = 16)
+    @Column(name = "phone_e164", length = 16)
     private String phoneE164;
 
-    @Column(name = "accountStatus", length = 24, nullable = false)
+    @Column(name = "account_status", length = 24, nullable = false)
     private String accountStatus;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updatedAt", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected UserEntity() {}
