@@ -11,13 +11,13 @@ public class RoleEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "roleCode", length = 48, nullable = false)
+    @Column(name = "role_code", length = 48, nullable = false)
     private String roleCode;
 
     @Column(name = "description", length = 255)
     private String description;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected RoleEntity() {}
