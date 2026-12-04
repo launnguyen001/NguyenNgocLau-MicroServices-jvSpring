@@ -47,7 +47,7 @@ public class SellerAddressEntity {
     @Column(name = "addressLine2", length = 255)
     private String addressLine2;
 
-    @Column(name = "defaultAddress", nullable = false)
+    @Column(name = "is_default", nullable = false)
     private Boolean defaultAddress = false;
 
     @Column(name = "createdAt", nullable = false)
