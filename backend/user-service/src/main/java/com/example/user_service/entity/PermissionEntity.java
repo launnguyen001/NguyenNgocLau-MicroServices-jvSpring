@@ -11,13 +11,13 @@ public class PermissionEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "permissionCode", length = 96, nullable = false)
+    @Column(name = "permission_code", length = 96, nullable = false)
     private String permissionCode;
 
     @Column(name = "description", length = 255)
     private String description;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected PermissionEntity() {}
