@@ -47,10 +47,10 @@ public class UserAddressEntity {
     @Column(name = "addressLine2", length = 255)
     private String addressLine2;
 
-    @Column(name = "defaultShipping", nullable = false)
+    @Column(name = "is_default_shipping", nullable = false)
     private Boolean defaultShipping = false;
 
-    @Column(name = "defaultBilling", nullable = false)
+    @Column(name = "is_default_billing", nullable = false)
     private Boolean defaultBilling = false;
 
     @Column(name = "createdAt", nullable = false)
