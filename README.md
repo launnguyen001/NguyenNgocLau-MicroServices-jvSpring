@@ -384,8 +384,13 @@ Các endpoint từ host được backend README ghi nhận:
 | PostgreSQL | `127.0.0.1` | `5433` |
 | MariaDB | `127.0.0.1` | `3307` |
 | MongoDB | `127.0.0.1` | `27018` |
+| Redis | `127.0.0.1` | `6379` |
+| Kafka (host listener) | `127.0.0.1` | `9094` |
+| OpenSearch HTTP | `127.0.0.1` | `9200` |
 
 Khi ứng dụng chạy bên trong DDEV network, hostname/port nội bộ có thể khác. Không sử dụng host endpoint thay cho internal endpoint một cách máy móc.
+
+Redis, Kafka và OpenSearch được khai báo trong `.ddev/docker-compose.infrastructure.yaml`. PostgreSQL tạo các database và role `product`, `user_service`, `admin_service`, `shipping_service` khi khởi tạo volume mới. Với volume đã tồn tại, script `.ddev/postgres/init/10-create-service-databases.sh` có thể chạy lại an toàn để bổ sung database/role còn thiếu.
 
 ---
 
@@ -746,6 +751,8 @@ ddev describe
 ```
 
 Các Java Service hiện được tài liệu backend mô tả là chạy từ host; vì vậy khi chạy ngoài DDEV, cần sử dụng host endpoint tương ứng.
+
+Mỗi service có `.env.example` với endpoint DDEV cho Redis, Kafka và OpenSearch. Các file `.env` local tương ứng dùng cùng endpoint; database URL và credential của từng service nằm trong chính file đó. Redis, Kafka và OpenSearch hiện là hạ tầng local sẵn sàng kết nối; việc sử dụng chúng trong nghiệp vụ phụ thuộc vào cấu hình ứng dụng của từng service.
 
 ### 11.3. Kiểm tra kết nối database
 
