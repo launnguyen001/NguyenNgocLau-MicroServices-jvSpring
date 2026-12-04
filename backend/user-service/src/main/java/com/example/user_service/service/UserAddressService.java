@@ -3,6 +3,7 @@ import com.example.user_service.dto.*;import com.example.user_service.entity.Use
 @Service @Transactional public class UserAddressService {
  private final UserRepository users;private final UserAddressRepository addresses;private final AddressMapper mapper;public UserAddressService(UserRepository u,UserAddressRepository a,AddressMapper m){users=u;addresses=a;mapper=m;}
  public List<UserAddressResponse> list(UUID userId){requireUser(userId);return addresses.findAllByUser_Id(userId).stream().map(mapper::toResponse).toList();}
+ public UserAddressResponse get(UUID userId,UUID id){return mapper.toResponse(find(userId,id));}
  public UserAddressResponse create(UUID userId,AddressRequest r){var user=requireUser(userId);var e=new UserAddressEntity();e.setUser(user);applyDefaultRules(userId,null,r);mapper.apply(e,r);return mapper.toResponse(addresses.save(e));}
  public UserAddressResponse update(UUID userId,UUID id,AddressRequest r){var e=find(userId,id);applyDefaultRules(userId,id,r);mapper.apply(e,r);return mapper.toResponse(addresses.save(e));}
  public void delete(UUID userId,UUID id){addresses.delete(find(userId,id));}
