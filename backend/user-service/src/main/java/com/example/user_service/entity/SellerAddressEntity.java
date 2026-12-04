@@ -11,22 +11,22 @@ public class SellerAddressEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "sellerId", nullable = false)
+    @Column(name = "seller_id", nullable = false)
     private UUID sellerId;
 
-    @Column(name = "addressType", length = 24, nullable = false)
+    @Column(name = "address_type", length = 24, nullable = false)
     private String addressType;
 
-    @Column(name = "contactName", length = 160, nullable = false)
+    @Column(name = "contact_name", length = 160, nullable = false)
     private String contactName;
 
-    @Column(name = "contactPhoneE164", length = 16, nullable = false)
+    @Column(name = "contact_phone_e164", length = 16, nullable = false)
     private String contactPhoneE164;
 
-    @Column(name = "countryCode", length = 2, nullable = false)
+    @Column(name = "country_code", length = 2, nullable = false)
     private String countryCode;
 
-    @Column(name = "postalCode", length = 20)
+    @Column(name = "postal_code", length = 20)
     private String postalCode;
 
     @Column(name = "region", length = 120)
@@ -41,19 +41,19 @@ public class SellerAddressEntity {
     @Column(name = "ward", length = 120)
     private String ward;
 
-    @Column(name = "addressLine1", length = 255, nullable = false)
+    @Column(name = "address_line1", length = 255, nullable = false)
     private String addressLine1;
 
-    @Column(name = "addressLine2", length = 255)
+    @Column(name = "address_line2", length = 255)
     private String addressLine2;
 
     @Column(name = "is_default", nullable = false)
     private Boolean defaultAddress = false;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updatedAt", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected SellerAddressEntity() {}
