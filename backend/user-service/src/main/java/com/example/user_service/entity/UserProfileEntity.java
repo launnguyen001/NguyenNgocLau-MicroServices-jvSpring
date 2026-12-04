@@ -8,19 +8,19 @@ import java.util.UUID;
 @Table(name = "user_profiles")
 public class UserProfileEntity {
     @Id
-    @Column(name = "userId", nullable = false)
+    @Column(name = "user_id", nullable = false)
     private UUID userId;
 
-    @Column(name = "displayName", length = 120, nullable = false)
+    @Column(name = "display_name", length = 120, nullable = false)
     private String displayName;
 
-    @Column(name = "avatarUrl")
+    @Column(name = "avatar_url")
     private String avatarUrl;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updatedAt", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected UserProfileEntity() {}
