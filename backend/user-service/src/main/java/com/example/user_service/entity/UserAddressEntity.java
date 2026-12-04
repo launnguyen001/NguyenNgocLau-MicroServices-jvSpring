@@ -11,22 +11,22 @@ public class UserAddressEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "userId", nullable = false)
+    @Column(name = "user_id", nullable = false)
     private UUID userId;
 
     @Column(name = "label", length = 80)
     private String label;
 
-    @Column(name = "recipientName", length = 160, nullable = false)
+    @Column(name = "recipient_name", length = 160, nullable = false)
     private String recipientName;
 
-    @Column(name = "recipientPhoneE164", length = 16, nullable = false)
+    @Column(name = "recipient_phone_e164", length = 16, nullable = false)
     private String recipientPhoneE164;
 
-    @Column(name = "countryCode", length = 2, nullable = false)
+    @Column(name = "country_code", length = 2, nullable = false)
     private String countryCode;
 
-    @Column(name = "postalCode", length = 20)
+    @Column(name = "postal_code", length = 20)
     private String postalCode;
 
     @Column(name = "region", length = 120)
@@ -41,10 +41,10 @@ public class UserAddressEntity {
     @Column(name = "ward", length = 120)
     private String ward;
 
-    @Column(name = "addressLine1", length = 255, nullable = false)
+    @Column(name = "address_line1", length = 255, nullable = false)
     private String addressLine1;
 
-    @Column(name = "addressLine2", length = 255)
+    @Column(name = "address_line2", length = 255)
     private String addressLine2;
 
     @Column(name = "is_default_shipping", nullable = false)
@@ -53,10 +53,10 @@ public class UserAddressEntity {
     @Column(name = "is_default_billing", nullable = false)
     private Boolean defaultBilling = false;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "updatedAt", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
     protected UserAddressEntity() {}
