@@ -1,13 +1,16 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.Embeddable;
+import jakarta.persistence.Column;
 import java.io.Serializable;
 import java.util.Objects;
 import java.util.UUID;
 
 @Embeddable
 public class UserRoleId implements Serializable {
+    @Column(name = "user_id")
     private UUID userId;
+    @Column(name = "role_id")
     private UUID roleId;
 
     protected UserRoleId() {}

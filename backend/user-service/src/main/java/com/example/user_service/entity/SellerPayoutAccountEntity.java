@@ -1,6 +1,9 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.*;
+import com.example.user_service.enums.PayoutVerificationStatus;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,8 +14,9 @@ public class SellerPayoutAccountEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "seller_id", nullable = false)
-    private UUID sellerId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "seller_id", nullable = false)
+    private SellerProfileEntity sellerProfile;
 
     @Column(name = "provider_code", length = 32, nullable = false)
     private String providerCode;
@@ -23,14 +27,16 @@ public class SellerPayoutAccountEntity {
     @Column(name = "account_reference_ciphertext", nullable = false)
     private String accountReferenceCiphertext;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "account_reference_last4", length = 4)
     private String accountReferenceLast4;
 
     @Column(name = "encryption_key_version", length = 80, nullable = false)
     private String encryptionKeyVersion;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "verification_status", length = 24, nullable = false)
-    private String verificationStatus;
+    private PayoutVerificationStatus verificationStatus;
 
     @Column(name = "is_default", nullable = false)
     private Boolean defaultAccount = false;
@@ -45,8 +51,9 @@ public class SellerPayoutAccountEntity {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public UUID getSellerId() { return sellerId; }
-    public void setSellerId(UUID sellerId) { this.sellerId = sellerId; }
+    public UUID getSellerId() { return sellerProfile == null ? null : sellerProfile.getId(); }
+    public SellerProfileEntity getSellerProfile() { return sellerProfile; }
+    public void setSellerProfile(SellerProfileEntity sellerProfile) { this.sellerProfile = sellerProfile; }
     public String getProviderCode() { return providerCode; }
     public void setProviderCode(String providerCode) { this.providerCode = providerCode; }
     public String getAccountHolderName() { return accountHolderName; }
@@ -57,8 +64,8 @@ public class SellerPayoutAccountEntity {
     public void setAccountReferenceLast4(String accountReferenceLast4) { this.accountReferenceLast4 = accountReferenceLast4; }
     public String getEncryptionKeyVersion() { return encryptionKeyVersion; }
     public void setEncryptionKeyVersion(String encryptionKeyVersion) { this.encryptionKeyVersion = encryptionKeyVersion; }
-    public String getVerificationStatus() { return verificationStatus; }
-    public void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
+    public PayoutVerificationStatus getVerificationStatus() { return verificationStatus; }
+    public void setVerificationStatus(PayoutVerificationStatus verificationStatus) { this.verificationStatus = verificationStatus; }
     public Boolean getDefaultAccount() { return defaultAccount; }
     public void setDefaultAccount(Boolean defaultAccount) { this.defaultAccount = defaultAccount; }
     public Instant getCreatedAt() { return createdAt; }

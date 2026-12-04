@@ -11,6 +11,11 @@ public class UserProfileEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    @MapsId
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
+
     @Column(name = "display_name", length = 120, nullable = false)
     private String displayName;
 
@@ -27,6 +32,8 @@ public class UserProfileEntity {
 
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
+    public UserEntity getUser() { return user; }
+    public void setUser(UserEntity user) { this.user = user; }
     public String getDisplayName() { return displayName; }
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public String getAvatarUrl() { return avatarUrl; }

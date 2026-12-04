@@ -11,6 +11,11 @@ public class UserCredentialEntity {
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 
+    @MapsId
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
+
     @Column(name = "password_hash", length = 255, nullable = false)
     private String passwordHash;
 
@@ -27,6 +32,8 @@ public class UserCredentialEntity {
 
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
+    public UserEntity getUser() { return user; }
+    public void setUser(UserEntity user) { this.user = user; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public Instant getPasswordChangedAt() { return passwordChangedAt; }

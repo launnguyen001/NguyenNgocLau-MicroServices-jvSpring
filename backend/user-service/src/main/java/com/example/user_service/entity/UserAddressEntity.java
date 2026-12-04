@@ -1,6 +1,8 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,8 +13,9 @@ public class UserAddressEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "user_id", nullable = false)
-    private UUID userId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserEntity user;
 
     @Column(name = "label", length = 80)
     private String label;
@@ -23,6 +26,7 @@ public class UserAddressEntity {
     @Column(name = "recipient_phone_e164", length = 16, nullable = false)
     private String recipientPhoneE164;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "country_code", length = 2, nullable = false)
     private String countryCode;
 
@@ -63,8 +67,9 @@ public class UserAddressEntity {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public UUID getUserId() { return userId; }
-    public void setUserId(UUID userId) { this.userId = userId; }
+    public UUID getUserId() { return user == null ? null : user.getId(); }
+    public UserEntity getUser() { return user; }
+    public void setUser(UserEntity user) { this.user = user; }
     public String getLabel() { return label; }
     public void setLabel(String label) { this.label = label; }
     public String getRecipientName() { return recipientName; }

@@ -2,6 +2,8 @@ package com.example.user_service.entity;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -20,6 +22,9 @@ public class PermissionEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @OneToMany(mappedBy = "permission")
+    private List<RolePermissionEntity> rolePermissions = new ArrayList<>();
+
     protected PermissionEntity() {}
 
     public UUID getId() { return id; }
@@ -30,4 +35,5 @@ public class PermissionEntity {
     public void setDescription(String description) { this.description = description; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public List<RolePermissionEntity> getRolePermissions() { return rolePermissions; }
 }

@@ -1,6 +1,9 @@
 package com.example.user_service.entity;
 
 import jakarta.persistence.*;
+import com.example.user_service.enums.SellerAddressType;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,11 +14,13 @@ public class SellerAddressEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "seller_id", nullable = false)
-    private UUID sellerId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "seller_id", nullable = false)
+    private SellerProfileEntity sellerProfile;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "address_type", length = 24, nullable = false)
-    private String addressType;
+    private SellerAddressType addressType;
 
     @Column(name = "contact_name", length = 160, nullable = false)
     private String contactName;
@@ -23,6 +28,7 @@ public class SellerAddressEntity {
     @Column(name = "contact_phone_e164", length = 16, nullable = false)
     private String contactPhoneE164;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "country_code", length = 2, nullable = false)
     private String countryCode;
 
@@ -60,10 +66,11 @@ public class SellerAddressEntity {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    public UUID getSellerId() { return sellerId; }
-    public void setSellerId(UUID sellerId) { this.sellerId = sellerId; }
-    public String getAddressType() { return addressType; }
-    public void setAddressType(String addressType) { this.addressType = addressType; }
+    public UUID getSellerId() { return sellerProfile == null ? null : sellerProfile.getId(); }
+    public SellerProfileEntity getSellerProfile() { return sellerProfile; }
+    public void setSellerProfile(SellerProfileEntity sellerProfile) { this.sellerProfile = sellerProfile; }
+    public SellerAddressType getAddressType() { return addressType; }
+    public void setAddressType(SellerAddressType addressType) { this.addressType = addressType; }
     public String getContactName() { return contactName; }
     public void setContactName(String contactName) { this.contactName = contactName; }
     public String getContactPhoneE164() { return contactPhoneE164; }
