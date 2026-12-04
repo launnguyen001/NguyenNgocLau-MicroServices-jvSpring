@@ -3,6 +3,7 @@ import com.example.user_service.dto.*;import com.example.user_service.entity.Sel
 @Service @Transactional public class SellerAddressService {
  private final SellerProfileRepository sellers;private final SellerAddressRepository addresses;private final AddressMapper mapper;public SellerAddressService(SellerProfileRepository s,SellerAddressRepository a,AddressMapper m){sellers=s;addresses=a;mapper=m;}
  public List<SellerAddressResponse> list(UUID sellerId){requireSeller(sellerId);return addresses.findAllBySellerProfile_Id(sellerId).stream().map(mapper::toResponse).toList();}
+ public SellerAddressResponse get(UUID sellerId,UUID id){return mapper.toResponse(find(sellerId,id));}
  public SellerAddressResponse create(UUID sellerId,SellerAddressRequest r){var seller=requireSeller(sellerId);var e=new SellerAddressEntity();e.setSellerProfile(seller);clearDefault(sellerId,null,r);mapper.apply(e,r);return mapper.toResponse(addresses.save(e));}
  public SellerAddressResponse update(UUID sellerId,UUID id,SellerAddressRequest r){var e=find(sellerId,id);clearDefault(sellerId,id,r);mapper.apply(e,r);return mapper.toResponse(addresses.save(e));}
  public void delete(UUID sellerId,UUID id){addresses.delete(find(sellerId,id));}
