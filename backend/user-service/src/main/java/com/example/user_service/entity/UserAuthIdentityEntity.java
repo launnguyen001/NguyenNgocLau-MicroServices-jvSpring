@@ -11,16 +11,16 @@ public class UserAuthIdentityEntity {
     @Column(name = "id", nullable = false)
     private UUID id;
 
-    @Column(name = "userId", nullable = false)
+    @Column(name = "user_id", nullable = false)
     private UUID userId;
 
     @Column(name = "provider", length = 32, nullable = false)
     private String provider;
 
-    @Column(name = "providerSubject", length = 255, nullable = false)
+    @Column(name = "provider_subject", length = 255, nullable = false)
     private String providerSubject;
 
-    @Column(name = "createdAt", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     protected UserAuthIdentityEntity() {}
