@@ -27,7 +27,7 @@ public class SellerPayoutAccountEntity {
     @Column(name = "account_holder_name", length = 160, nullable = false)
     private String accountHolderName;
 
-    @Column(name = "account_reference_ciphertext", nullable = false)
+    @Column(name = "account_reference_ciphertext", nullable = false, columnDefinition = "text")
     private String accountReferenceCiphertext;
 
     @JdbcTypeCode(SqlTypes.CHAR)
