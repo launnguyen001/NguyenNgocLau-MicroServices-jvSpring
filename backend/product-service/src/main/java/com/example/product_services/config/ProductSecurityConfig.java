@@ -11,6 +11,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -44,7 +45,7 @@ public class ProductSecurityConfig {
     return converter;
   }
 
-  private java.util.Collection<SimpleGrantedAuthority> authoritiesFrom(Jwt jwt) {
+  private java.util.Collection<GrantedAuthority> authoritiesFrom(Jwt jwt) {
     Object claim = jwt.getClaims().get("authorities");
     if (!(claim instanceof java.util.Collection<?> values)) {
       return java.util.List.of();
@@ -52,7 +53,7 @@ public class ProductSecurityConfig {
     return values.stream()
         .filter(String.class::isInstance)
         .map(String.class::cast)
-        .map(SimpleGrantedAuthority::new)
+        .map(value -> (GrantedAuthority) new SimpleGrantedAuthority(value))
         .toList();
   }
 
