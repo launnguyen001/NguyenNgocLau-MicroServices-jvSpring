@@ -5,6 +5,8 @@ import com.example.product_services.entity.BrandEntity;
 import com.example.product_services.mapper.BrandMapper;
 import com.example.product_services.repository.BrandRepository;
 import java.util.UUID;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,7 @@ import org.springframework.http.HttpStatus;
 @Service
 @Transactional
 public class BrandService {
+ @PersistenceContext private EntityManager entityManager;
   private final BrandRepository repository;
   private final BrandMapper mapper;
   public BrandService(BrandRepository repository, BrandMapper mapper) {
@@ -23,7 +26,9 @@ public class BrandService {
     String slug = request.slug().trim();
     if (repository.existsBySlugIgnoreCase(slug))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists");
-    return mapper.toResponse(repository.save(mapper.toEntity(request)));
+    BrandEntity saved = repository.saveAndFlush(mapper.toEntity(request));
+    entityManager.refresh(saved);
+    return mapper.toResponse(saved);
   }
   @Transactional(readOnly = true)
   public BrandDtos.Response get(UUID id) { return mapper.toResponse(find(id)); }
@@ -37,7 +42,9 @@ public class BrandService {
     if (!entity.getSlug().equalsIgnoreCase(slug) && repository.existsBySlugIgnoreCase(slug))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists");
     mapper.update(entity, request);
-    return mapper.toResponse(repository.save(entity));
+    BrandEntity saved = repository.saveAndFlush(entity);
+    entityManager.refresh(saved);
+    return mapper.toResponse(saved);
   }
   public void delete(UUID id) { repository.delete(find(id)); }
   private BrandEntity find(UUID id) {
