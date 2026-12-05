@@ -1,0 +1,108 @@
+package com.example.product_services.config;
+
+import java.util.Base64;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class ProductSecurityConfig {
+  @Bean
+  SecretKey jwtSecretKey(@Value("${security.jwt.secret-base64}") String secretBase64) {
+    byte[] secret = Base64.getDecoder().decode(secretBase64);
+    if (secret.length < 32) {
+      throw new IllegalStateException("JWT secret must contain at least 256 bits.");
+    }
+    return new SecretKeySpec(secret, "HmacSHA256");
+  }
+
+  @Bean
+  JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
+    return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+        .macAlgorithm(MacAlgorithm.HS256)
+        .build();
+  }
+
+  @Bean
+  JwtAuthenticationConverter jwtAuthenticationConverter() {
+    JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+    converter.setJwtGrantedAuthoritiesConverter(this::authoritiesFrom);
+    return converter;
+  }
+
+  private java.util.Collection<SimpleGrantedAuthority> authoritiesFrom(Jwt jwt) {
+    Object claim = jwt.getClaims().get("authorities");
+    if (!(claim instanceof java.util.Collection<?> values)) {
+      return java.util.List.of();
+    }
+    return values.stream()
+        .filter(String.class::isInstance)
+        .map(String.class::cast)
+        .map(SimpleGrantedAuthority::new)
+        .toList();
+  }
+
+  @Bean
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+    return http
+        .csrf(AbstractHttpConfigurer::disable)
+        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/actuator/health").permitAll()
+
+            .requestMatchers(HttpMethod.GET,
+                "/api/v1/brands/**", "/api/v1/categories/**", "/api/v1/products/**",
+                "/api/v1/listings/**", "/api/v1/skus/**", "/api/v1/reviews/**",
+                "/api/v1/listing-media/**", "/api/v1/listing-highlights/**",
+                "/api/v1/review-images/**").permitAll()
+
+            .requestMatchers("/api/v1/brands/**").hasAuthority("brand:manage")
+            .requestMatchers("/api/v1/categories/**").hasAuthority("category:manage")
+            .requestMatchers("/api/v1/products/**").hasAuthority("product:manage")
+
+            .requestMatchers("/api/v1/skus/*/specifications/**")
+                .hasAuthority("sku-specification:manage")
+            .requestMatchers("/api/v1/skus/**").hasAuthority("sku:manage")
+
+            .requestMatchers("/api/v1/listings/**").hasAnyAuthority("listing:manage", "ROLE_ADMIN")
+            .requestMatchers("/api/v1/listing-media/**")
+                .hasAnyAuthority("listing-media:manage", "ROLE_ADMIN")
+            .requestMatchers("/api/v1/listing-highlights/**")
+                .hasAnyAuthority("listing-highlight:manage", "ROLE_ADMIN")
+
+            .requestMatchers(HttpMethod.POST, "/api/v1/reviews/**").hasAuthority("review:create")
+            .requestMatchers(HttpMethod.PUT, "/api/v1/reviews/**")
+                .hasAnyAuthority("review:manage-own", "review:moderate")
+            .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**")
+                .hasAnyAuthority("review:manage-own", "review:moderate")
+            .requestMatchers("/api/v1/review-images/**")
+                .hasAnyAuthority("review:create", "review:manage-own", "review:moderate")
+
+            .requestMatchers(HttpMethod.GET, "/api/v1/inventories/**")
+                .hasAnyAuthority("inventory:read", "inventory:adjust", "ROLE_ADMIN")
+            .requestMatchers("/api/v1/inventories/**")
+                .hasAnyAuthority("inventory:adjust", "ROLE_ADMIN")
+            .requestMatchers("/api/v1/inventory-reservations/**")
+                .hasAnyAuthority("inventory:reserve", "ROLE_ADMIN")
+
+            .anyRequest().authenticated())
+        .oauth2ResourceServer(oauth2 -> oauth2
+            .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
+        .build();
+  }
+}
