@@ -13,8 +13,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,16 +23,19 @@ public class ProductListingService {
   private final ProductRepository products;
   private final ProductListingMapper mapper;
   private final UserServiceClient userServiceClient;
+  private final SellerOwnershipGuard sellerOwnershipGuard;
 
   public ProductListingService(
       ProductListingRepository listings,
       ProductRepository products,
       ProductListingMapper mapper,
-      UserServiceClient userServiceClient) {
+      UserServiceClient userServiceClient,
+      SellerOwnershipGuard sellerOwnershipGuard) {
     this.listings = listings;
     this.products = products;
     this.mapper = mapper;
     this.userServiceClient = userServiceClient;
+    this.sellerOwnershipGuard = sellerOwnershipGuard;
   }
 
   public ProductListingDtos.Response create(ProductListingDtos.CreateRequest request) {
@@ -57,15 +58,7 @@ public class ProductListingService {
           HttpStatus.FORBIDDEN, "Seller must be ACTIVE and VERIFIED before creating a listing");
     }
 
-    var authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
-    }
-    UUID callerUserId = UUID.fromString(jwtAuthentication.getToken().getSubject());
-    if (!userServiceClient.isActiveSellerMember(request.sellerId(), callerUserId)) {
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "The authenticated user is not an active member of this seller");
-    }
+    sellerOwnershipGuard.requireActiveMembership(request.sellerId());
 
     if (listings.existsByProductIdAndSellerId(request.productId(), request.sellerId())) {
       throw new ResponseStatusException(
@@ -87,6 +80,8 @@ public class ProductListingService {
 
   public ProductListingDtos.Response update(UUID id, ProductListingDtos.UpdateRequest request) {
     ProductListingEntity entity = find(id);
+    sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
+    sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
     if (!"DRAFT".equals(entity.getListingStatus())
         && !"REJECTED".equals(entity.getListingStatus())) {
       throw new ResponseStatusException(
