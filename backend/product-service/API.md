@@ -1,8 +1,8 @@
 # Product Service API
 
-Base path: `/api/v1`. IDs are UUIDs. Pagination uses Spring Data parameters `page`, `size`, and `sort`. POST returns `201 Created` with a `Location` header, successful PUT returns `200 OK`, and DELETE returns `204 No Content`.
+Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data parameters `page`, `size`, and `sort`. POST returns `201 Created` with a `Location` header, successful PUT returns `200 OK`, and DELETE returns `204 No Content`.
 
-## Implemented PostgreSQL APIs
+## Catalog and seller listing
 
 | Resource | Collection / nested routes | Item routes |
 |---|---|---|
@@ -14,9 +14,31 @@ Base path: `/api/v1`. IDs are UUIDs. Pagination uses Spring Data parameters `pag
 | Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
 | SKU | `POST /skus`, `GET /listings/{listingId}/skus` | `GET, PUT, DELETE /skus/{id}` |
 
-Collection GET routes for Brand, Category, Product, and Listing return paginated Spring `Page` responses. Nested media/highlight/SKU routes return ordered or associated lists.
+## Inventory operations
 
-## Implemented domain constraints
+| Operation | Route |
+|---|---|
+| Create inventory for a SKU | `POST /inventories` |
+| List / get inventory | `GET /inventories`, `GET /inventories/{id}` |
+| Read movement history | `GET /inventories/{id}/movements` |
+| Adjust on-hand stock | `POST /inventories/{id}/adjustments` |
+| Create reservation | `POST /inventory-reservations` |
+| List / get reservations | `GET /inventory-reservations`, `GET /inventory-reservations/{id}` |
+| Release reservation | `POST /inventory-reservations/{id}/release` |
+| Commit reservation | `POST /inventory-reservations/{id}/commit` |
+
+Inventory intentionally has no generic PUT/DELETE. Stock adjustments lock the inventory row, reject on-hand stock below reserved quantity, and append an `ADJUSTMENT` movement. Reservation creation locks the inventory row, checks available stock, and uses a unique idempotency key. Commit consumes both on-hand and reserved quantity; release/expiry only decreases reserved quantity. A scheduled expiry scan runs at `PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS` (default 30000 ms). Movement rows are append-only and have no update/delete endpoint.
+
+## Reviews
+
+| Resource | Collection / nested routes | Item routes |
+|---|---|---|
+| Review | `GET, POST /reviews` | `GET, PUT, DELETE /reviews/{id}` |
+| Review image | `POST /review-images`, `GET /reviews/{reviewId}/images` | `GET, PUT, DELETE /review-images/{id}` |
+
+Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service and moderation/approval endpoints are not implemented yet. Customer and order IDs are external identifiers.
+
+## Domain constraints
 
 - Brand, Category, and Product records start in `PENDING_REVIEW`.
 - Category parent must exist; direct self-parenting is rejected.
@@ -24,23 +46,16 @@ Collection GET routes for Brand, Category, Product, and Listing return paginated
 - Seller Listing can only be created for an `APPROVED` Product. Seller ID is an external User Service identifier.
 - A seller can have at most one Listing for a given Product.
 - Listing content, media, highlights, and SKUs can only be changed while the Listing is `DRAFT` or `REJECTED`.
-- Listing media supports `IMAGE` and `VIDEO`; the database partial unique index enforces at most one primary media item per Listing.
-- SKU price is stored in PostgreSQL as `NUMERIC(19,4)`; currency must be three uppercase letters. Flexible SKU specifications are not yet implemented.
-
-Validation failures return `400`, missing resources return `404`, and database constraint conflicts return `409`. DTOs are used at the API boundary; JPA entities are not returned directly.
+- Listing media supports `IMAGE` and `VIDEO`; a partial unique index enforces at most one primary media item per Listing.
+- SKU price is stored in PostgreSQL as `NUMERIC(19,4)`; currency must be three uppercase letters.
+- Validation failures return `400`, missing resources return `404`, and database constraint conflicts return `409`. DTOs are used at API boundaries; JPA entities are not returned directly.
 
 ## Not implemented yet
 
-The Flyway schema exists, but API/Entity/Repository/Service layers remain to be implemented for:
-
-- Inventory aggregate: `inventories`
-- Inventory reservation lifecycle: `inventory_reservations`
-- Append-only stock ledger: `inventory_movements`
-- Reviews and attachments: `reviews`, `review_images`
-- MongoDB SKU specification documents and category templates.
-
-Inventory must not be exposed as unrestricted CRUD. Stock mutations must lock the inventory row and create append-only movements; reservations must use reserve, release, and commit operations with idempotency.
+- MongoDB SKU specification documents and category-specific specification templates.
+- Product/Listing approval and moderation endpoints, authentication/authorization, and verification of customer purchase through Order Service.
+- OpenSearch indexing and synchronization.
 
 ## Service boundaries
 
-PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. Authentication/authorization and admin approval actions are not included in the current CRUD implementation.
+PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB will store flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch will be a derived search index, never the source of truth.
