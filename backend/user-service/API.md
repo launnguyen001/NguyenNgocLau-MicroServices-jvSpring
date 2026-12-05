@@ -1,40 +1,77 @@
-# User Service CRUD API
-Base path: `/api/v1`. All identifiers are UUIDs. No authentication or authorization is configured in this MVP. These endpoints must remain behind a trusted development network/gateway and must not be exposed publicly until authorization is added.
+# User Service API
 
-| Resource | Method + route | Behavior |
+Base path: `/api/v1`. Identifiers are UUIDs. Authentication uses stateless JWT access tokens. Send `Authorization: Bearer <accessToken>` to protected endpoints.
+
+## Authentication
+
+| Method | Route | Access | Behavior |
+|---|---|---|---|
+| POST | `/auth/register` | Public | Register a customer, create profile + BCrypt credential, assign CUSTOMER role, return JWT |
+| POST | `/auth/login` | Public | Authenticate by email or E.164 phone and return JWT |
+
+Register request:
+```json
+{"email":"customer@example.com","phoneE164":"+84901234567","displayName":"Customer","password":"StrongPass123"}
+```
+
+Login request:
+```json
+{"identifier":"customer@example.com","password":"StrongPass123"}
+```
+
+Auth response contains `tokenType`, `accessToken`, `expiresAt`, and a safe `user` representation. Passwords are BCrypt-hashed; password hashes are never serialized. Registration always assigns CUSTOMER; public registration cannot choose ADMIN or another privileged role.
+
+## User and profile
+
+| Method | Route | Behavior |
 |---|---|---|
-| User | POST `/users` | Create user and initial profile |
-| User | GET `/users?page=0&size=20` | Paginated list |
-| User | GET `/users/{id}` | Read user and profile |
-| User | PUT `/users/{id}` | Update email, phone, account status |
-| Profile | PUT `/users/{id}/profile` | Create/update profile |
-| User | DELETE `/users/{id}` | Soft-close: status becomes CLOSED |
-| User address | GET/POST `/users/{userId}/addresses` | List/create |
-| User address | GET/PUT/DELETE `/users/{userId}/addresses/{id}` | Read/update/delete |
-| User address | PUT/DELETE `/users/{userId}/addresses/{id}` | Update/delete |
-| Seller | POST `/sellers` | Create seller and initial active OWNER membership |
-| Seller | GET `/sellers?page=0&size=20` | Paginated list |
-| Seller | GET `/sellers/{id}` | Read seller |
-| Seller | PUT `/sellers/{id}` | Update profile and basic statuses |
-| Seller | DELETE `/sellers/{id}` | Soft-close: status becomes CLOSED |
-| Seller address | GET/POST `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
-| Seller address | GET/PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Read/update/delete |
-| Seller address | PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Update/delete |
-| Payout account | GET/POST `/sellers/{sellerId}/payout-accounts` | List/create payout destination |
-| Payout account | GET/PUT/DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Read/update/delete; update resets verification to PENDING |
-| Payout account | PUT `/sellers/{sellerId}/payout-accounts/{id}` | Replace destination; resets verification to PENDING |
-| Payout account | DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Delete |
+| POST | `/users` | Create user and initial profile (administrative/internal workflow) |
+| GET | `/users?page=0&size=20` | Paginated list |
+| GET | `/users/{id}` | Read user and profile |
+| PUT | `/users/{id}` | Update email, phone, account status |
+| PUT | `/users/{id}/profile` | Create/update profile |
+| DELETE | `/users/{id}` | Soft-close account: status becomes CLOSED |
+
+## User address
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET, POST | `/users/{userId}/addresses` | List/create |
+| GET, PUT, DELETE | `/users/{userId}/addresses/{id}` | Read/update/delete |
+
+## Seller
+
+| Method | Route | Behavior |
+|---|---|---|
+| POST | `/sellers` | Create seller and initial active OWNER membership |
+| GET | `/sellers?page=0&size=20` | Paginated list |
+| GET | `/sellers/{id}` | Read seller |
+| PUT | `/sellers/{id}` | Update profile and basic statuses |
+| DELETE | `/sellers/{id}` | Soft-close seller: status becomes CLOSED |
+
+## Seller address
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET, POST | `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
+| GET, PUT, DELETE | `/sellers/{sellerId}/addresses/{id}` | Read/update/delete |
+
+## Seller payout account
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET, POST | `/sellers/{sellerId}/payout-accounts` | List/create payout destination |
+| GET, PUT, DELETE | `/sellers/{sellerId}/payout-accounts/{id}` | Read/update/delete; update resets verification to PENDING |
 
 ## Security and data rules
-- Payout references are encrypted by the application using AES-256-GCM. Configure `USER_PAYOUT_ENCRYPTION_KEY_BASE64` as Base64 of exactly 32 random bytes and `USER_PAYOUT_ENCRYPTION_KEY_VERSION` (default `v1`). The application fails the payout-create request if the key is absent/invalid; it does not store plaintext. Responses contain only the last four characters.
-- Use HTTPS for requests containing payout account references. Do not log request bodies.
-- Never return password hashes or payout ciphertext.
-- Order and Shipping must copy address values into immutable snapshots; they must not rely on mutable address rows after checkout/shipment creation.
+
+- JWT secret: set `USER_JWT_SECRET_BASE64` to Base64 of at least 32 cryptographically random bytes. Set `USER_JWT_EXPIRATION_SECONDS` (default 3600).
+- Use HTTPS. Do not log passwords, access tokens, or payout request bodies.
+- Payout references remain AES-256-GCM encrypted; configure `USER_PAYOUT_ENCRYPTION_KEY_BASE64` separately from the JWT secret.
 - User and Seller DELETE are soft-close; address and payout DELETE physically delete records.
-- Default-address uniqueness is enforced by database partial unique indexes; services clear an existing default before assigning a replacement.
+- JWT authentication is enabled for all non-auth endpoints. Fine-grained ownership/admin authorization and role/permission management remain separate follow-up work; do not expose these CRUD endpoints publicly until those policies are implemented.
+- Order and Shipping must copy address values into immutable snapshots; they must not rely on mutable address rows after checkout/shipment creation.
 
 ## HTTP conventions
-POST returns 201 with Location; GET/PUT returns 200; DELETE returns 204; missing resources 404; validation 400; uniqueness/FK conflicts 409.
 
-## Deferred
-Login/password credential workflows, role/permission CRUD and enforcement, granular authorization, KYC, membership lifecycle management beyond initial OWNER creation, and payout verification/default-account management.
+POST returns 201; GET/PUT returns 200; DELETE returns 204; missing resources 404; validation 400; uniqueness conflicts 409; missing/invalid/expired JWT 401.
