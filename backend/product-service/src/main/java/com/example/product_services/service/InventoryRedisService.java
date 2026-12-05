@@ -2,9 +2,12 @@ package com.example.product_services.service;
 
 import com.example.product_services.entity.InventoryEntity;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class InventoryRedisService {
@@ -18,9 +21,9 @@ public class InventoryRedisService {
 
   public InventoryRedisService(
       StringRedisTemplate redis,
-      RedisScript<Long> reserveStockScript,
-      RedisScript<Long> releaseStockScript,
-      RedisScript<Long> confirmStockScript) {
+      @Qualifier("reserveStockScript") RedisScript<Long> reserveStockScript,
+      @Qualifier("releaseStockScript") RedisScript<Long> releaseStockScript,
+      @Qualifier("confirmStockScript") RedisScript<Long> confirmStockScript) {
     this.redis = redis;
     this.reserveStockScript = reserveStockScript;
     this.releaseStockScript = releaseStockScript;
@@ -30,10 +33,10 @@ public class InventoryRedisService {
   public void reserve(InventoryEntity inventory, long quantity) {
     Long result = execute(reserveStockScript, inventory, quantity);
     if (result == null || result == 0L) {
-      throw new IllegalStateException("Redis stock reservation returned no result or insufficient stock");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient available stock");
     }
     if (result != 1L) {
-      throw new IllegalStateException("Redis stock reservation detected inconsistent inventory state");
+      throw inconsistent("reserve");
     }
   }
 
@@ -57,8 +60,13 @@ public class InventoryRedisService {
 
   private void requireSuccess(Long result, String operation) {
     if (result == null || result != 1L) {
-      throw new IllegalStateException("Redis stock " + operation + " failed: inconsistent inventory state");
+      throw inconsistent(operation);
     }
+  }
+
+  private ResponseStatusException inconsistent(String operation) {
+    return new ResponseStatusException(
+        HttpStatus.CONFLICT, "Redis inventory state is inconsistent during " + operation);
   }
 
   private String stockKey(InventoryEntity inventory) {
