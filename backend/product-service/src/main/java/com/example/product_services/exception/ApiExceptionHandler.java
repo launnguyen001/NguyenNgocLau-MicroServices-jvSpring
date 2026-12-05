@@ -22,12 +22,6 @@ public class ApiExceptionHandler {
         .body(body("DATA_CONFLICT", "The operation violates a database constraint."));
   }
 
-  @ExceptionHandler(Exception.class)
-  public ResponseEntity<?> unexpected(Exception ex) {
-    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(body("INTERNAL_ERROR", "An unexpected error occurred."));
-  }
-
   private Map<String, Object> body(String code, String message) {
     return Map.of("timestamp", Instant.now(), "code", code, "message", message);
   }
