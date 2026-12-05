@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +18,11 @@ public class ApiExceptionHandler {
   @ExceptionHandler(ConflictException.class)
   ResponseEntity<?> conflict(ConflictException e) {
     return ResponseEntity.status(409).body(body("CONFLICT", e.getMessage()));
+  }
+
+  @ExceptionHandler(AuthenticationException.class)
+  ResponseEntity<?> unauthorized(AuthenticationException e) {
+    return ResponseEntity.status(401).body(body("UNAUTHORIZED", "Invalid credentials or inactive account."));
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -11,6 +11,8 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
   @Query("select u from UserEntity u where lower(u.email) = lower(:email)")
   Optional<UserEntity> findByEmailIgnoreCase(@Param("email") String email);
 
+  Optional<UserEntity> findByPhoneE164(String phoneE164);
+
   boolean existsByPhoneE164(String phoneE164);
 
   @Query(
