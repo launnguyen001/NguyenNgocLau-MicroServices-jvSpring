@@ -4,6 +4,9 @@ import com.example.product_services.document.SkuSpecificationDocument;
 import com.example.product_services.dto.SkuSpecificationDtos;
 import com.example.product_services.mapper.SkuSpecificationMapper;
 import com.example.product_services.repository.SkuRepository;
+import com.example.product_services.repository.ProductListingRepository;
+import com.example.product_services.entity.SkuEntity;
+import com.example.product_services.entity.ProductListingEntity;
 import com.example.product_services.repository.SkuSpecificationRepository;
 import java.time.Instant;
 import java.util.UUID;
@@ -16,19 +19,25 @@ public class SkuSpecificationService {
   private final SkuSpecificationRepository specifications;
   private final SkuRepository skus;
   private final SkuSpecificationMapper mapper;
+  private final ProductListingRepository listings;
+  private final SellerOwnershipGuard sellerOwnershipGuard;
 
   public SkuSpecificationService(
       SkuSpecificationRepository specifications,
       SkuRepository skus,
-      SkuSpecificationMapper mapper) {
+      SkuSpecificationMapper mapper,
+      ProductListingRepository listings,
+      SellerOwnershipGuard sellerOwnershipGuard) {
     this.specifications = specifications;
     this.skus = skus;
     this.mapper = mapper;
+    this.listings = listings;
+    this.sellerOwnershipGuard = sellerOwnershipGuard;
   }
 
   public SkuSpecificationDtos.Response create(
       UUID skuId, SkuSpecificationDtos.UpsertRequest request) {
-    ensureSkuExists(skuId);
+    ensureSkuEditable(skuId);
     String id = skuId.toString();
     if (specifications.existsById(id)) {
       throw new ResponseStatusException(
@@ -47,6 +56,7 @@ public class SkuSpecificationService {
 
   public SkuSpecificationDtos.Response update(
       UUID skuId, SkuSpecificationDtos.UpsertRequest request) {
+    ensureSkuEditable(skuId);
     SkuSpecificationDocument document = find(skuId);
     document.setAttributes(request.attributes());
     if (request.schemaVersion() != null && !request.schemaVersion().isBlank()) {
@@ -57,6 +67,7 @@ public class SkuSpecificationService {
   }
 
   public void delete(UUID skuId) {
+    ensureSkuEditable(skuId);
     specifications.delete(find(skuId));
   }
 
@@ -65,6 +76,14 @@ public class SkuSpecificationService {
     return specifications.findById(skuId.toString())
         .orElseThrow(() -> new ResponseStatusException(
             HttpStatus.NOT_FOUND, "SKU specifications not found: " + skuId));
+  }
+
+  private void ensureSkuEditable(UUID skuId) {
+    SkuEntity sku = skus.findById(skuId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "SKU not found: " + skuId));
+    ProductListingEntity listing = listings.findById(sku.getListingId())
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found: " + sku.getListingId()));
+    sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
   }
 
   private void ensureSkuExists(UUID skuId) {
