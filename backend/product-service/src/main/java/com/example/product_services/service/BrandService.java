@@ -1,0 +1,47 @@
+package com.example.product_services.service;
+
+import com.example.product_services.dto.BrandDtos;
+import com.example.product_services.entity.BrandEntity;
+import com.example.product_services.mapper.BrandMapper;
+import com.example.product_services.repository.BrandRepository;
+import java.util.UUID;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+@Service
+@Transactional
+public class BrandService {
+  private final BrandRepository repository;
+  private final BrandMapper mapper;
+  public BrandService(BrandRepository repository, BrandMapper mapper) {
+    this.repository = repository; this.mapper = mapper;
+  }
+  public BrandDtos.Response create(BrandDtos.CreateRequest request) {
+    String slug = request.slug().trim();
+    if (repository.existsBySlugIgnoreCase(slug))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists");
+    return mapper.toResponse(repository.save(mapper.toEntity(request)));
+  }
+  @Transactional(readOnly = true)
+  public BrandDtos.Response get(UUID id) { return mapper.toResponse(find(id)); }
+  @Transactional(readOnly = true)
+  public Page<BrandDtos.Response> list(Pageable pageable) {
+    return repository.findAll(pageable).map(mapper::toResponse);
+  }
+  public BrandDtos.Response update(UUID id, BrandDtos.UpdateRequest request) {
+    BrandEntity entity = find(id);
+    String slug = request.slug().trim();
+    if (!entity.getSlug().equalsIgnoreCase(slug) && repository.existsBySlugIgnoreCase(slug))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists");
+    mapper.update(entity, request);
+    return mapper.toResponse(repository.save(entity));
+  }
+  public void delete(UUID id) { repository.delete(find(id)); }
+  private BrandEntity find(UUID id) {
+    return repository.findById(id).orElseThrow(
+        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Brand not found: " + id));
+  }
+}
