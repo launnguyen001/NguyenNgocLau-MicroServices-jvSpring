@@ -6,8 +6,12 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface SellerAddressRepository extends JpaRepository<SellerAddressEntity, UUID> {
+public interface SellerAddressRepository
+  extends JpaRepository<SellerAddressEntity, UUID> {
   List<SellerAddressEntity> findAllBySellerProfile_Id(UUID sellerId);
 
-  Optional<SellerAddressEntity> findByIdAndSellerProfile_Id(UUID id, UUID sellerId);
+  Optional<SellerAddressEntity> findByIdAndSellerProfile_Id(
+    UUID id,
+    UUID sellerId
+  );
 }

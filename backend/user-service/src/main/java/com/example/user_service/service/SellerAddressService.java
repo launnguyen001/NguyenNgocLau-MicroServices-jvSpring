@@ -12,12 +12,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class SellerAddressService {
+
   private final SellerProfileRepository sellers;
   private final SellerAddressRepository addresses;
   private final AddressMapper mapper;
 
   public SellerAddressService(
-      SellerProfileRepository s, SellerAddressRepository a, AddressMapper m) {
+    SellerProfileRepository s,
+    SellerAddressRepository a,
+    AddressMapper m
+  ) {
     sellers = s;
     addresses = a;
     mapper = m;
@@ -25,7 +29,11 @@ public class SellerAddressService {
 
   public List<SellerAddressResponse> list(UUID sellerId) {
     requireSeller(sellerId);
-    return addresses.findAllBySellerProfile_Id(sellerId).stream().map(mapper::toResponse).toList();
+    return addresses
+      .findAllBySellerProfile_Id(sellerId)
+      .stream()
+      .map(mapper::toResponse)
+      .toList();
   }
 
   public SellerAddressResponse get(UUID sellerId, UUID id) {
@@ -41,7 +49,11 @@ public class SellerAddressService {
     return mapper.toResponse(addresses.save(e));
   }
 
-  public SellerAddressResponse update(UUID sellerId, UUID id, SellerAddressRequest r) {
+  public SellerAddressResponse update(
+    UUID sellerId,
+    UUID id,
+    SellerAddressRequest r
+  ) {
     var e = find(sellerId, id);
     clearDefault(sellerId, id, r);
     mapper.apply(e, r);
@@ -53,22 +65,31 @@ public class SellerAddressService {
   }
 
   private void clearDefault(UUID sid, UUID except, SellerAddressRequest r) {
-    if (Boolean.TRUE.equals(r.defaultAddress()))
-      for (var a : addresses.findAllBySellerProfile_Id(sid)) {
-        if ((except == null || !a.getId().equals(except)) && a.getAddressType() == r.addressType())
-          a.setDefaultAddress(false);
-      }
+    if (
+      Boolean.TRUE.equals(r.defaultAddress())
+    ) for (var a : addresses.findAllBySellerProfile_Id(sid)) {
+      if (
+        (except == null || !a.getId().equals(except)) &&
+        a.getAddressType() == r.addressType()
+      ) a.setDefaultAddress(false);
+    }
   }
 
-  private com.example.user_service.entity.SellerProfileEntity requireSeller(UUID id) {
+  private com.example.user_service.entity.SellerProfileEntity requireSeller(
+    UUID id
+  ) {
     return sellers
-        .findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("Seller not found: " + id));
+      .findById(id)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Seller not found: " + id)
+      );
   }
 
   private SellerAddressEntity find(UUID s, UUID id) {
     return addresses
-        .findByIdAndSellerProfile_Id(id, s)
-        .orElseThrow(() -> new ResourceNotFoundException("Seller address not found: " + id));
+      .findByIdAndSellerProfile_Id(id, s)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Seller address not found: " + id)
+      );
   }
 }

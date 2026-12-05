@@ -9,6 +9,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Entity
 @Table(name = "user_credentials")
 public class UserCredentialEntity {
+
   @Id
   @Column(name = "user_id", nullable = false)
   private UUID userId;

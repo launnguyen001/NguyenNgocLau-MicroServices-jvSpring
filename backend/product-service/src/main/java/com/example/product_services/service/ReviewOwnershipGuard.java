@@ -9,27 +9,43 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class ReviewOwnershipGuard {
+
   public void requireOwnerOrModerator(UUID customerId) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
+      throw new ResponseStatusException(
+        HttpStatus.UNAUTHORIZED,
+        "Authenticated user is required"
+      );
     }
-    boolean moderator = authentication.getAuthorities().stream()
-        .anyMatch(authority -> "review:moderate".equals(authority.getAuthority()));
+    boolean moderator = authentication
+      .getAuthorities()
+      .stream()
+      .anyMatch(authority -> "review:moderate".equals(authority.getAuthority())
+      );
     UUID callerId = UUID.fromString(jwtAuthentication.getToken().getSubject());
     if (!moderator && !callerId.equals(customerId)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A user can only manage their own review");
+      throw new ResponseStatusException(
+        HttpStatus.FORBIDDEN,
+        "A user can only manage their own review"
+      );
     }
   }
 
   public void requireCurrentUser(UUID customerId) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
+      throw new ResponseStatusException(
+        HttpStatus.UNAUTHORIZED,
+        "Authenticated user is required"
+      );
     }
     UUID callerId = UUID.fromString(jwtAuthentication.getToken().getSubject());
     if (!callerId.equals(customerId)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Review customerId must match the authenticated user");
+      throw new ResponseStatusException(
+        HttpStatus.FORBIDDEN,
+        "Review customerId must match the authenticated user"
+      );
     }
   }
 }

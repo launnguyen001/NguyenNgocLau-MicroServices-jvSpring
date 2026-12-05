@@ -5,7 +5,9 @@ import jakarta.persistence.*;
 @Entity
 @Table(name = "role_permissions")
 public class RolePermissionEntity {
-  @EmbeddedId private RolePermissionId id;
+
+  @EmbeddedId
+  private RolePermissionId id;
 
   @MapsId("roleId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)

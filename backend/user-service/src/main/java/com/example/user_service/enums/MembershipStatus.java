@@ -4,5 +4,5 @@ public enum MembershipStatus {
   INVITED,
   ACTIVE,
   SUSPENDED,
-  REMOVED
+  REMOVED,
 }

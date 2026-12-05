@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional
 public class InventoryReservationService {
+
   private final InventoryReservationRepository reservations;
   private final InventoryRepository inventories;
   private final InventoryMovementRepository movements;
@@ -24,11 +25,12 @@ public class InventoryReservationService {
   private final InventoryRedisService inventoryRedis;
 
   public InventoryReservationService(
-      InventoryReservationRepository reservations,
-      InventoryRepository inventories,
-      InventoryMovementRepository movements,
-      InventoryReservationMapper mapper,
-      InventoryRedisService inventoryRedis) {
+    InventoryReservationRepository reservations,
+    InventoryRepository inventories,
+    InventoryMovementRepository movements,
+    InventoryReservationMapper mapper,
+    InventoryRedisService inventoryRedis
+  ) {
     this.reservations = reservations;
     this.inventories = inventories;
     this.movements = movements;
@@ -36,22 +38,33 @@ public class InventoryReservationService {
     this.inventoryRedis = inventoryRedis;
   }
 
-  public InventoryReservationDtos.Response reserve(InventoryReservationDtos.CreateRequest request) {
+  public InventoryReservationDtos.Response reserve(
+    InventoryReservationDtos.CreateRequest request
+  ) {
     String idempotencyKey = request.idempotencyKey().trim();
     var existing = reservations.findByIdempotencyKey(idempotencyKey);
     if (existing.isPresent()) return replay(existing.get(), request);
 
-    InventoryEntity inventory = inventories.findByIdForUpdate(request.inventoryId())
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND, "Inventory not found: " + request.inventoryId()));
+    InventoryEntity inventory = inventories
+      .findByIdForUpdate(request.inventoryId())
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Inventory not found: " + request.inventoryId()
+        )
+      );
 
     // Re-check after acquiring the row lock to serialize requests sharing an idempotency key.
     existing = reservations.findByIdempotencyKey(idempotencyKey);
     if (existing.isPresent()) return replay(existing.get(), request);
 
-    long available = inventory.getOnHandQuantity() - inventory.getReservedQuantity();
+    long available =
+      inventory.getOnHandQuantity() - inventory.getReservedQuantity();
     if (available < request.quantity()) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient available stock");
+      throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Insufficient available stock"
+      );
     }
 
     // Lua executes atomically. The DB row lock/version keeps Redis aligned with the
@@ -61,13 +74,21 @@ public class InventoryReservationService {
 
     InventoryReservationEntity reservation = mapper.toEntity(request);
     reservation = reservations.saveAndFlush(reservation);
-    inventory.setReservedQuantity(inventory.getReservedQuantity() + request.quantity());
+    inventory.setReservedQuantity(
+      inventory.getReservedQuantity() + request.quantity()
+    );
     inventory.setVersion(inventory.getVersion() + 1);
     inventories.save(inventory);
 
     recordMovement(
-        inventory.getId(), reservation.getId(), "RESERVE", 0, request.quantity(),
-        request.orderId(), "Order stock reserved");
+      inventory.getId(),
+      reservation.getId(),
+      "RESERVE",
+      0,
+      request.quantity(),
+      request.orderId(),
+      "Order stock reserved"
+    );
     return mapper.toResponse(reservation);
   }
 
@@ -83,13 +104,17 @@ public class InventoryReservationService {
 
   public InventoryReservationDtos.Response release(UUID id) {
     InventoryReservationEntity reservation = lockReservation(id);
-    if ("RELEASED".equals(reservation.getReservationStatus())
-        || "EXPIRED".equals(reservation.getReservationStatus())) {
+    if (
+      "RELEASED".equals(reservation.getReservationStatus()) ||
+      "EXPIRED".equals(reservation.getReservationStatus())
+    ) {
       return mapper.toResponse(reservation);
     }
     if (!"ACTIVE".equals(reservation.getReservationStatus())) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Only active reservations can be released");
+        HttpStatus.CONFLICT,
+        "Only active reservations can be released"
+      );
     }
     releaseLocked(reservation, "RELEASED", "Reservation released");
     return mapper.toResponse(reservation);
@@ -102,23 +127,37 @@ public class InventoryReservationService {
     }
     if (!"ACTIVE".equals(reservation.getReservationStatus())) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Only active reservations can be committed");
+        HttpStatus.CONFLICT,
+        "Only active reservations can be committed"
+      );
     }
     if (!reservation.getExpiresAt().isAfter(Instant.now())) {
-      releaseLocked(reservation, "EXPIRED", "Reservation expired before commit");
+      releaseLocked(
+        reservation,
+        "EXPIRED",
+        "Reservation expired before commit"
+      );
       return mapper.toResponse(reservation);
     }
 
     InventoryEntity inventory = lockInventory(reservation.getInventoryId());
-    if (inventory.getOnHandQuantity() < reservation.getQuantity()
-        || inventory.getReservedQuantity() < reservation.getQuantity()) {
+    if (
+      inventory.getOnHandQuantity() < reservation.getQuantity() ||
+      inventory.getReservedQuantity() < reservation.getQuantity()
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Inventory aggregate is inconsistent with reservation");
+        HttpStatus.CONFLICT,
+        "Inventory aggregate is inconsistent with reservation"
+      );
     }
 
     inventoryRedis.confirm(inventory, reservation.getQuantity());
-    inventory.setOnHandQuantity(inventory.getOnHandQuantity() - reservation.getQuantity());
-    inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+    inventory.setOnHandQuantity(
+      inventory.getOnHandQuantity() - reservation.getQuantity()
+    );
+    inventory.setReservedQuantity(
+      inventory.getReservedQuantity() - reservation.getQuantity()
+    );
     inventory.setVersion(inventory.getVersion() + 1);
     inventories.save(inventory);
 
@@ -126,35 +165,55 @@ public class InventoryReservationService {
     reservation.setCommittedAt(Instant.now());
     reservations.save(reservation);
     recordMovement(
-        inventory.getId(), reservation.getId(), "COMMIT",
-        -reservation.getQuantity(), -reservation.getQuantity(),
-        reservation.getOrderId(), "Reservation committed");
+      inventory.getId(),
+      reservation.getId(),
+      "COMMIT",
+      -reservation.getQuantity(),
+      -reservation.getQuantity(),
+      reservation.getOrderId(),
+      "Reservation committed"
+    );
     return mapper.toResponse(reservation);
   }
 
-  @Scheduled(fixedDelayString = "${PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS:30000}")
+  @Scheduled(
+    fixedDelayString = "${PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS:30000}"
+  )
   public void expireReservations() {
-    for (InventoryReservationEntity candidate :
-        reservations.findTop100ByReservationStatusAndExpiresAtBeforeOrderByExpiresAtAsc( "ACTIVE", Instant.now())) {
-      InventoryReservationEntity reservation =
-          reservations.findByIdForUpdate(candidate.getId()).orElse(null);
-      if (reservation != null
-          && "ACTIVE".equals(reservation.getReservationStatus())
-          && !reservation.getExpiresAt().isAfter(Instant.now())) {
+    for (InventoryReservationEntity candidate : reservations.findTop100ByReservationStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
+      "ACTIVE",
+      Instant.now()
+    )) {
+      InventoryReservationEntity reservation = reservations
+        .findByIdForUpdate(candidate.getId())
+        .orElse(null);
+      if (
+        reservation != null &&
+        "ACTIVE".equals(reservation.getReservationStatus()) &&
+        !reservation.getExpiresAt().isAfter(Instant.now())
+      ) {
         releaseLocked(reservation, "EXPIRED", "Reservation expired");
       }
     }
   }
 
-  private void releaseLocked(InventoryReservationEntity reservation, String status, String reason) {
+  private void releaseLocked(
+    InventoryReservationEntity reservation,
+    String status,
+    String reason
+  ) {
     InventoryEntity inventory = lockInventory(reservation.getInventoryId());
     if (inventory.getReservedQuantity() < reservation.getQuantity()) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Inventory reserved quantity is inconsistent");
+        HttpStatus.CONFLICT,
+        "Inventory reserved quantity is inconsistent"
+      );
     }
 
     inventoryRedis.release(inventory, reservation.getQuantity());
-    inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+    inventory.setReservedQuantity(
+      inventory.getReservedQuantity() - reservation.getQuantity()
+    );
     inventory.setVersion(inventory.getVersion() + 1);
     inventories.save(inventory);
 
@@ -162,13 +221,25 @@ public class InventoryReservationService {
     reservation.setReleasedAt(Instant.now());
     reservations.save(reservation);
     recordMovement(
-        inventory.getId(), reservation.getId(), "RELEASE",
-        0, -reservation.getQuantity(), reservation.getOrderId(), reason);
+      inventory.getId(),
+      reservation.getId(),
+      "RELEASE",
+      0,
+      -reservation.getQuantity(),
+      reservation.getOrderId(),
+      reason
+    );
   }
 
   private void recordMovement(
-      UUID inventoryId, UUID reservationId, String type,
-      long onHandDelta, long reservedDelta, UUID orderId, String reason) {
+    UUID inventoryId,
+    UUID reservationId,
+    String type,
+    long onHandDelta,
+    long reservedDelta,
+    UUID orderId,
+    String reason
+  ) {
     InventoryMovementEntity movement = new InventoryMovementEntity();
     movement.setInventoryId(inventoryId);
     movement.setReservationId(reservationId);
@@ -182,32 +253,52 @@ public class InventoryReservationService {
   }
 
   private InventoryReservationDtos.Response replay(
-      InventoryReservationEntity existing, InventoryReservationDtos.CreateRequest request) {
-    if (!existing.getInventoryId().equals(request.inventoryId())
-        || !existing.getOrderId().equals(request.orderId())
-        || existing.getQuantity() != request.quantity()) {
+    InventoryReservationEntity existing,
+    InventoryReservationDtos.CreateRequest request
+  ) {
+    if (
+      !existing.getInventoryId().equals(request.inventoryId()) ||
+      !existing.getOrderId().equals(request.orderId()) ||
+      existing.getQuantity() != request.quantity()
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT,
-          "Idempotency key was already used for a different reservation");
+        HttpStatus.CONFLICT,
+        "Idempotency key was already used for a different reservation"
+      );
     }
     return mapper.toResponse(existing);
   }
 
   private InventoryEntity lockInventory(UUID id) {
-    return inventories.findByIdForUpdate(id)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND, "Inventory not found: " + id));
+    return inventories
+      .findByIdForUpdate(id)
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Inventory not found: " + id
+        )
+      );
   }
 
   private InventoryReservationEntity find(UUID id) {
-    return reservations.findById(id)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND, "Reservation not found: " + id));
+    return reservations
+      .findById(id)
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Reservation not found: " + id
+        )
+      );
   }
 
   private InventoryReservationEntity lockReservation(UUID id) {
-    return reservations.findByIdForUpdate(id)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND, "Reservation not found: " + id));
+    return reservations
+      .findByIdForUpdate(id)
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Reservation not found: " + id
+        )
+      );
   }
 }

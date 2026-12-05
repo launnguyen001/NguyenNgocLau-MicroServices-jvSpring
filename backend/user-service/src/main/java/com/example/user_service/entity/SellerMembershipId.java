@@ -8,6 +8,7 @@ import java.util.UUID;
 
 @Embeddable
 public class SellerMembershipId implements Serializable {
+
   @Column(name = "seller_id")
   private UUID sellerId;
 
@@ -41,7 +42,10 @@ public class SellerMembershipId implements Serializable {
   public boolean equals(Object o) {
     if (this == o) return true;
     if (!(o instanceof SellerMembershipId that)) return false;
-    return Objects.equals(sellerId, that.sellerId) && Objects.equals(userId, that.userId);
+    return (
+      Objects.equals(sellerId, that.sellerId) &&
+      Objects.equals(userId, that.userId)
+    );
   }
 
   @Override

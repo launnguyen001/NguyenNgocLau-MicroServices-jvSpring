@@ -8,6 +8,7 @@ import java.util.UUID;
 
 @Embeddable
 public class UserRoleId implements Serializable {
+
   @Column(name = "user_id")
   private UUID userId;
 
@@ -41,7 +42,9 @@ public class UserRoleId implements Serializable {
   public boolean equals(Object o) {
     if (this == o) return true;
     if (!(o instanceof UserRoleId that)) return false;
-    return Objects.equals(userId, that.userId) && Objects.equals(roleId, that.roleId);
+    return (
+      Objects.equals(userId, that.userId) && Objects.equals(roleId, that.roleId)
+    );
   }
 
   @Override

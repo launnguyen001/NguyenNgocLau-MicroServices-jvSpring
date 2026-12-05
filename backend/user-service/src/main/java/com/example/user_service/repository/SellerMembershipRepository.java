@@ -7,9 +7,12 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SellerMembershipRepository
-    extends JpaRepository<SellerMembershipEntity, SellerMembershipId> {
+  extends JpaRepository<SellerMembershipEntity, SellerMembershipId> {
   List<SellerMembershipEntity> findAllByUser_Id(UUID userId);
 
   boolean existsBySellerProfile_IdAndUser_IdAndMembershipStatus(
-      UUID sellerId, UUID userId, com.example.user_service.enums.MembershipStatus status);
+    UUID sellerId,
+    UUID userId,
+    com.example.user_service.enums.MembershipStatus status
+  );
 }

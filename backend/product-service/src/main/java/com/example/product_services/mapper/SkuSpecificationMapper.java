@@ -7,23 +7,31 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class SkuSpecificationMapper {
+
   public SkuSpecificationDocument toDocument(
-      UUID skuId, SkuSpecificationDtos.UpsertRequest request) {
+    UUID skuId,
+    SkuSpecificationDtos.UpsertRequest request
+  ) {
     SkuSpecificationDocument document = new SkuSpecificationDocument();
     document.setId(skuId.toString());
     document.setAttributes(request.attributes());
     document.setSchemaVersion(
-        request.schemaVersion() == null || request.schemaVersion().isBlank()
-            ? "1" : request.schemaVersion().trim());
+      request.schemaVersion() == null || request.schemaVersion().isBlank()
+        ? "1"
+        : request.schemaVersion().trim()
+    );
     return document;
   }
 
-  public SkuSpecificationDtos.Response toResponse(SkuSpecificationDocument document) {
+  public SkuSpecificationDtos.Response toResponse(
+    SkuSpecificationDocument document
+  ) {
     return new SkuSpecificationDtos.Response(
-        UUID.fromString(document.getId()),
-        document.getAttributes(),
-        document.getSchemaVersion(),
-        document.getCreatedAt(),
-        document.getUpdatedAt());
+      UUID.fromString(document.getId()),
+      document.getAttributes(),
+      document.getSchemaVersion(),
+      document.getCreatedAt(),
+      document.getUpdatedAt()
+    );
   }
 }

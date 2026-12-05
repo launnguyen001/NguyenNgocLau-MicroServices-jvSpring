@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class UserService {
+
   private final UserRepository users;
   private final UserMapper mapper;
 
@@ -24,12 +25,15 @@ public class UserService {
 
   public UserResponse create(UserCreateRequest r) {
     String email = normalize(r.email());
-    if (email == null && (r.phoneE164() == null || r.phoneE164().isBlank()))
-      throw new ConflictException("Email or phone is required.");
-    if (email != null && users.existsByEmailIgnoreCase(email))
-      throw new ConflictException("Email already exists.");
-    if (r.phoneE164() != null && users.existsByPhoneE164(r.phoneE164()))
-      throw new ConflictException("Phone already exists.");
+    if (
+      email == null && (r.phoneE164() == null || r.phoneE164().isBlank())
+    ) throw new ConflictException("Email or phone is required.");
+    if (
+      email != null && users.existsByEmailIgnoreCase(email)
+    ) throw new ConflictException("Email already exists.");
+    if (
+      r.phoneE164() != null && users.existsByPhoneE164(r.phoneE164())
+    ) throw new ConflictException("Phone already exists.");
     UserEntity e = new UserEntity();
     e.setEmail(email);
     e.setPhoneE164(r.phoneE164());
@@ -53,13 +57,18 @@ public class UserService {
   public UserResponse update(UUID id, UserUpdateRequest r) {
     UserEntity e = find(id);
     String email = normalize(r.email());
-    if (email != null
-        && users.findByEmailIgnoreCase(email).filter(x -> !x.getId().equals(id)).isPresent())
-      throw new ConflictException("Email already exists.");
-    if (r.phoneE164() != null
-        && users.existsByPhoneE164(r.phoneE164())
-        && !r.phoneE164().equals(e.getPhoneE164()))
-      throw new ConflictException("Phone already exists.");
+    if (
+      email != null &&
+      users
+        .findByEmailIgnoreCase(email)
+        .filter(x -> !x.getId().equals(id))
+        .isPresent()
+    ) throw new ConflictException("Email already exists.");
+    if (
+      r.phoneE164() != null &&
+      users.existsByPhoneE164(r.phoneE164()) &&
+      !r.phoneE164().equals(e.getPhoneE164())
+    ) throw new ConflictException("Phone already exists.");
     e.setEmail(email);
     e.setPhoneE164(r.phoneE164());
     if (r.accountStatus() != null) e.setAccountStatus(r.accountStatus());
@@ -80,8 +89,9 @@ public class UserService {
 
   private UserEntity find(UUID id) {
     return users
-        .findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+      .findById(id)
+      .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id)
+      );
   }
 
   private String normalize(String v) {

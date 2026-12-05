@@ -10,7 +10,9 @@ import org.hibernate.annotations.CreationTimestamp;
 @Entity
 @Table(name = "seller_memberships")
 public class SellerMembershipEntity {
-  @EmbeddedId private SellerMembershipId id;
+
+  @EmbeddedId
+  private SellerMembershipId id;
 
   @MapsId("sellerId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)

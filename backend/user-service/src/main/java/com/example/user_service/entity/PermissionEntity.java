@@ -10,6 +10,7 @@ import org.hibernate.annotations.CreationTimestamp;
 @Entity
 @Table(name = "permissions")
 public class PermissionEntity {
+
   @Id
   @Column(name = "id", nullable = false)
   @GeneratedValue(strategy = GenerationType.UUID)

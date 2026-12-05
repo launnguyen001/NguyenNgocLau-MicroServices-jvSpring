@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/skus/{skuId}/specifications")
 public class SkuSpecificationController {
+
   private final SkuSpecificationService service;
 
   public SkuSpecificationController(SkuSpecificationService service) {
@@ -19,11 +20,13 @@ public class SkuSpecificationController {
 
   @PostMapping
   public ResponseEntity<SkuSpecificationDtos.Response> create(
-      @PathVariable UUID skuId,
-      @Valid @RequestBody SkuSpecificationDtos.UpsertRequest request) {
+    @PathVariable UUID skuId,
+    @Valid @RequestBody SkuSpecificationDtos.UpsertRequest request
+  ) {
     var response = service.create(skuId, request);
-    return ResponseEntity.created(URI.create("/api/v1/skus/" + skuId + "/specifications"))
-        .body(response);
+    return ResponseEntity.created(
+      URI.create("/api/v1/skus/" + skuId + "/specifications")
+    ).body(response);
   }
 
   @GetMapping
@@ -33,8 +36,9 @@ public class SkuSpecificationController {
 
   @PutMapping
   public SkuSpecificationDtos.Response update(
-      @PathVariable UUID skuId,
-      @Valid @RequestBody SkuSpecificationDtos.UpsertRequest request) {
+    @PathVariable UUID skuId,
+    @Valid @RequestBody SkuSpecificationDtos.UpsertRequest request
+  ) {
     return service.update(skuId, request);
   }
 

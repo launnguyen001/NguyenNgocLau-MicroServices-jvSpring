@@ -12,6 +12,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "seller_addresses")
 public class SellerAddressEntity {
+
   @Id
   @Column(name = "id", nullable = false)
   @GeneratedValue(strategy = GenerationType.UUID)

@@ -4,5 +4,5 @@ public enum SellerAccountStatus {
   PENDING,
   ACTIVE,
   SUSPENDED,
-  CLOSED
+  CLOSED,
 }

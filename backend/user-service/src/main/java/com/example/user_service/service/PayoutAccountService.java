@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class PayoutAccountService {
+
   private final SellerProfileRepository sellers;
   private final SellerPayoutAccountRepository accounts;
   private final PayoutAccountMapper mapper;
@@ -27,11 +28,12 @@ public class PayoutAccountService {
   private final SecureRandom random = new SecureRandom();
 
   public PayoutAccountService(
-      SellerProfileRepository s,
-      SellerPayoutAccountRepository a,
-      PayoutAccountMapper m,
-      @Value("${USER_PAYOUT_ENCRYPTION_KEY_BASE64:}") String k,
-      @Value("${USER_PAYOUT_ENCRYPTION_KEY_VERSION:v1}") String v) {
+    SellerProfileRepository s,
+    SellerPayoutAccountRepository a,
+    PayoutAccountMapper m,
+    @Value("${USER_PAYOUT_ENCRYPTION_KEY_BASE64:}") String k,
+    @Value("${USER_PAYOUT_ENCRYPTION_KEY_VERSION:v1}") String v
+  ) {
     sellers = s;
     accounts = a;
     mapper = m;
@@ -41,14 +43,21 @@ public class PayoutAccountService {
 
   public List<PayoutAccountResponse> list(UUID sellerId) {
     requireSeller(sellerId);
-    return accounts.findAllBySellerProfile_Id(sellerId).stream().map(mapper::toResponse).toList();
+    return accounts
+      .findAllBySellerProfile_Id(sellerId)
+      .stream()
+      .map(mapper::toResponse)
+      .toList();
   }
 
   public PayoutAccountResponse get(UUID sellerId, UUID id) {
     return mapper.toResponse(
-        accounts
-            .findByIdAndSellerProfile_Id(id, sellerId)
-            .orElseThrow(() -> new ResourceNotFoundException("Payout account not found: " + id)));
+      accounts
+        .findByIdAndSellerProfile_Id(id, sellerId)
+        .orElseThrow(() ->
+          new ResourceNotFoundException("Payout account not found: " + id)
+        )
+    );
   }
 
   public PayoutAccountResponse create(UUID sellerId, PayoutAccountRequest r) {
@@ -65,11 +74,16 @@ public class PayoutAccountService {
     return mapper.toResponse(accounts.save(e));
   }
 
-  public PayoutAccountResponse update(UUID sellerId, UUID id, PayoutAccountRequest r) {
-    var e =
-        accounts
-            .findByIdAndSellerProfile_Id(id, sellerId)
-            .orElseThrow(() -> new ResourceNotFoundException("Payout account not found: " + id));
+  public PayoutAccountResponse update(
+    UUID sellerId,
+    UUID id,
+    PayoutAccountRequest r
+  ) {
+    var e = accounts
+      .findByIdAndSellerProfile_Id(id, sellerId)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Payout account not found: " + id)
+      );
     e.setProviderCode(r.providerCode().trim().toUpperCase());
     e.setAccountHolderName(r.accountHolderName().trim());
     e.setAccountReferenceCiphertext(encrypt(r.accountReference()));
@@ -82,33 +96,48 @@ public class PayoutAccountService {
 
   public void delete(UUID sellerId, UUID id) {
     accounts.delete(
-        accounts
-            .findByIdAndSellerProfile_Id(id, sellerId)
-            .orElseThrow(() -> new ResourceNotFoundException("Payout account not found: " + id)));
+      accounts
+        .findByIdAndSellerProfile_Id(id, sellerId)
+        .orElseThrow(() ->
+          new ResourceNotFoundException("Payout account not found: " + id)
+        )
+    );
   }
 
-  private com.example.user_service.entity.SellerProfileEntity requireSeller(UUID id) {
+  private com.example.user_service.entity.SellerProfileEntity requireSeller(
+    UUID id
+  ) {
     return sellers
-        .findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("Seller not found: " + id));
+      .findById(id)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Seller not found: " + id)
+      );
   }
 
   private String encrypt(String plain) {
     try {
       byte[] key = Base64.getDecoder().decode(encodedKey);
-      if (key.length != 32)
-        throw new IllegalStateException(
-            "USER_PAYOUT_ENCRYPTION_KEY_BASE64 must decode to 32 bytes.");
+      if (key.length != 32) throw new IllegalStateException(
+        "USER_PAYOUT_ENCRYPTION_KEY_BASE64 must decode to 32 bytes."
+      );
       byte[] iv = new byte[12];
       random.nextBytes(iv);
       Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-      c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+      c.init(
+        Cipher.ENCRYPT_MODE,
+        new SecretKeySpec(key, "AES"),
+        new GCMParameterSpec(128, iv)
+      );
       byte[] out = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
       return Base64.getEncoder()
-          .encodeToString(ByteBuffer.allocate(iv.length + out.length).put(iv).put(out).array());
+        .encodeToString(
+          ByteBuffer.allocate(iv.length + out.length).put(iv).put(out).array()
+        );
     } catch (IllegalArgumentException e) {
       throw new IllegalStateException(
-          "Configure USER_PAYOUT_ENCRYPTION_KEY_BASE64 with a Base64-encoded 32-byte key.", e);
+        "Configure USER_PAYOUT_ENCRYPTION_KEY_BASE64 with a Base64-encoded 32-byte key.",
+        e
+      );
     } catch (Exception e) {
       throw new IllegalStateException("Unable to encrypt payout reference.", e);
     }

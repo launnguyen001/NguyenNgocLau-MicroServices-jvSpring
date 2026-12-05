@@ -4,5 +4,5 @@ public enum SellerVerificationStatus {
   DRAFT,
   PENDING_REVIEW,
   VERIFIED,
-  REJECTED
+  REJECTED,
 }

@@ -22,11 +22,16 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 public class ProductSecurityConfig {
+
   @Bean
-  SecretKey jwtSecretKey(@Value("${security.jwt.secret-base64}") String secretBase64) {
+  SecretKey jwtSecretKey(
+    @Value("${security.jwt.secret-base64}") String secretBase64
+  ) {
     byte[] secret = Base64.getDecoder().decode(secretBase64);
     if (secret.length < 32) {
-      throw new IllegalStateException("JWT secret must contain at least 256 bits.");
+      throw new IllegalStateException(
+        "JWT secret must contain at least 256 bits."
+      );
     }
     return new SecretKeySpec(secret, "HmacSHA256");
   }
@@ -34,8 +39,8 @@ public class ProductSecurityConfig {
   @Bean
   JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
     return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
-        .macAlgorithm(MacAlgorithm.HS256)
-        .build();
+      .macAlgorithm(MacAlgorithm.HS256)
+      .build();
   }
 
   @Bean
@@ -50,58 +55,84 @@ public class ProductSecurityConfig {
     if (!(claim instanceof java.util.Collection<?> values)) {
       return java.util.List.of();
     }
-    return values.stream()
-        .filter(String.class::isInstance)
-        .map(String.class::cast)
-        .map(value -> (GrantedAuthority) new SimpleGrantedAuthority(value))
-        .toList();
+    return values
+      .stream()
+      .filter(String.class::isInstance)
+      .map(String.class::cast)
+      .map(value -> (GrantedAuthority) new SimpleGrantedAuthority(value))
+      .toList();
   }
 
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+    HttpSecurity http,
+    JwtAuthenticationConverter jwtAuthenticationConverter
+  ) throws Exception {
     return http
-        .csrf(AbstractHttpConfigurer::disable)
-        .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(auth -> auth
-            .requestMatchers("/actuator/health").permitAll()
-
-            .requestMatchers(HttpMethod.GET,
-                "/api/v1/brands/**", "/api/v1/categories/**", "/api/v1/products/**",
-                "/api/v1/listings/**", "/api/v1/skus/**", "/api/v1/reviews/**",
-                "/api/v1/listing-media/**", "/api/v1/listing-highlights/**",
-                "/api/v1/review-images/**").permitAll()
-
-            .requestMatchers("/api/v1/brands/**").hasAuthority("brand:manage")
-            .requestMatchers("/api/v1/categories/**").hasAuthority("category:manage")
-            .requestMatchers("/api/v1/products/**").hasAuthority("product:manage")
-
-            .requestMatchers("/api/v1/skus/*/specifications/**")
-                .hasAuthority("sku-specification:manage")
-            .requestMatchers("/api/v1/skus/**").hasAuthority("sku:manage")
-
-            .requestMatchers("/api/v1/listings/**").hasAnyAuthority("listing:manage", "ROLE_ADMIN")
-            .requestMatchers("/api/v1/listing-media/**")
-                .hasAnyAuthority("listing-media:manage", "ROLE_ADMIN")
-            .requestMatchers("/api/v1/listing-highlights/**")
-                .hasAnyAuthority("listing-highlight:manage", "ROLE_ADMIN")
-
-            .requestMatchers(HttpMethod.POST, "/api/v1/reviews/**").hasAuthority("review:create")
-            .requestMatchers(HttpMethod.PUT, "/api/v1/reviews/**")
-                .hasAnyAuthority("review:manage-own", "review:moderate")
-            .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**")
-                .hasAnyAuthority("review:manage-own", "review:moderate")
-            .requestMatchers("/api/v1/review-images/**")
-                .hasAnyAuthority("review:create", "review:manage-own", "review:moderate")
-
-            // Inventory and reservation endpoints remain admin-only until seller ownership
-            // is enforced against the SKU -> Listing aggregate for every operation.
-            .requestMatchers("/api/v1/inventories/**", "/api/v1/inventory-reservations/**")
-                .hasAuthority("ROLE_ADMIN")
-
-            .anyRequest().authenticated())
-        .oauth2ResourceServer(oauth2 -> oauth2
-            .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
-        .build();
+      .csrf(AbstractHttpConfigurer::disable)
+      .sessionManagement(session ->
+        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+      )
+      .authorizeHttpRequests(auth ->
+        auth
+          .requestMatchers("/actuator/health")
+          .permitAll()
+          .requestMatchers(
+            HttpMethod.GET,
+            "/api/v1/brands/**",
+            "/api/v1/categories/**",
+            "/api/v1/products/**",
+            "/api/v1/listings/**",
+            "/api/v1/skus/**",
+            "/api/v1/reviews/**",
+            "/api/v1/listing-media/**",
+            "/api/v1/listing-highlights/**",
+            "/api/v1/review-images/**"
+          )
+          .permitAll()
+          .requestMatchers("/api/v1/brands/**")
+          .hasAuthority("brand:manage")
+          .requestMatchers("/api/v1/categories/**")
+          .hasAuthority("category:manage")
+          .requestMatchers("/api/v1/products/**")
+          .hasAuthority("product:manage")
+          .requestMatchers("/api/v1/skus/*/specifications/**")
+          .hasAuthority("sku-specification:manage")
+          .requestMatchers("/api/v1/skus/**")
+          .hasAuthority("sku:manage")
+          .requestMatchers("/api/v1/listings/**")
+          .hasAnyAuthority("listing:manage", "ROLE_ADMIN")
+          .requestMatchers("/api/v1/listing-media/**")
+          .hasAnyAuthority("listing-media:manage", "ROLE_ADMIN")
+          .requestMatchers("/api/v1/listing-highlights/**")
+          .hasAnyAuthority("listing-highlight:manage", "ROLE_ADMIN")
+          .requestMatchers(HttpMethod.POST, "/api/v1/reviews/**")
+          .hasAuthority("review:create")
+          .requestMatchers(HttpMethod.PUT, "/api/v1/reviews/**")
+          .hasAnyAuthority("review:manage-own", "review:moderate")
+          .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**")
+          .hasAnyAuthority("review:manage-own", "review:moderate")
+          .requestMatchers("/api/v1/review-images/**")
+          .hasAnyAuthority(
+            "review:create",
+            "review:manage-own",
+            "review:moderate"
+          )
+          // Inventory and reservation endpoints remain admin-only until seller ownership
+          // is enforced against the SKU -> Listing aggregate for every operation.
+          .requestMatchers(
+            "/api/v1/inventories/**",
+            "/api/v1/inventory-reservations/**"
+          )
+          .hasAuthority("ROLE_ADMIN")
+          .anyRequest()
+          .authenticated()
+      )
+      .oauth2ResourceServer(oauth2 ->
+        oauth2.jwt(jwt ->
+          jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
+        )
+      )
+      .build();
   }
 }

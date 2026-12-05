@@ -1,8 +1,10 @@
 package com.example.product_services.repository;
+
 import com.example.product_services.entity.SkuEntity;
 import java.util.*;
 import org.springframework.data.jpa.repository.JpaRepository;
-public interface SkuRepository extends JpaRepository<SkuEntity,UUID>{
- boolean existsByListingIdAndSellerSku(UUID listingId,String sellerSku);
- List<SkuEntity> findByListingId(UUID listingId);
+
+public interface SkuRepository extends JpaRepository<SkuEntity, UUID> {
+  boolean existsByListingIdAndSellerSku(UUID listingId, String sellerSku);
+  List<SkuEntity> findByListingId(UUID listingId);
 }

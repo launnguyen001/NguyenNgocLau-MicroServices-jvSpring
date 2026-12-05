@@ -6,17 +6,19 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class UserMapper {
+
   public UserResponse toResponse(UserEntity e) {
     UserProfileEntity p = e.getProfile();
     return new UserResponse(
-        e.getId(),
-        e.getEmail(),
-        e.getPhoneE164(),
-        e.getAccountStatus(),
-        p == null ? null : p.getDisplayName(),
-        p == null ? null : p.getAvatarUrl(),
-        e.getCreatedAt(),
-        e.getUpdatedAt());
+      e.getId(),
+      e.getEmail(),
+      e.getPhoneE164(),
+      e.getAccountStatus(),
+      p == null ? null : p.getDisplayName(),
+      p == null ? null : p.getAvatarUrl(),
+      e.getCreatedAt(),
+      e.getUpdatedAt()
+    );
   }
 
   public void apply(UserEntity e, UserUpdateRequest r) {

@@ -13,6 +13,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 @Entity
 @Table(name = "seller_profiles")
 public class SellerProfileEntity {
+
   @Id
   @Column(name = "id", nullable = false)
   @GeneratedValue(strategy = GenerationType.UUID)
@@ -29,7 +30,8 @@ public class SellerProfileEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "verification_status", length = 24, nullable = false)
-  private SellerVerificationStatus verificationStatus = SellerVerificationStatus.DRAFT;
+  private SellerVerificationStatus verificationStatus =
+    SellerVerificationStatus.DRAFT;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "account_status", length = 24, nullable = false)
@@ -43,13 +45,25 @@ public class SellerProfileEntity {
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
-  @OneToMany(mappedBy = "sellerProfile", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OneToMany(
+    mappedBy = "sellerProfile",
+    cascade = CascadeType.ALL,
+    orphanRemoval = true
+  )
   private List<SellerMembershipEntity> memberships = new ArrayList<>();
 
-  @OneToMany(mappedBy = "sellerProfile", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OneToMany(
+    mappedBy = "sellerProfile",
+    cascade = CascadeType.ALL,
+    orphanRemoval = true
+  )
   private List<SellerAddressEntity> addresses = new ArrayList<>();
 
-  @OneToMany(mappedBy = "sellerProfile", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OneToMany(
+    mappedBy = "sellerProfile",
+    cascade = CascadeType.ALL,
+    orphanRemoval = true
+  )
   private List<SellerPayoutAccountEntity> payoutAccounts = new ArrayList<>();
 
   public SellerProfileEntity() {}
@@ -90,7 +104,9 @@ public class SellerProfileEntity {
     return verificationStatus;
   }
 
-  public void setVerificationStatus(SellerVerificationStatus verificationStatus) {
+  public void setVerificationStatus(
+    SellerVerificationStatus verificationStatus
+  ) {
     this.verificationStatus = verificationStatus;
   }
 

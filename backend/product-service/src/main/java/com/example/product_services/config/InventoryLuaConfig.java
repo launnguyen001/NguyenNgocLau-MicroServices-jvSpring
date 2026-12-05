@@ -8,6 +8,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 
 @Configuration
 public class InventoryLuaConfig {
+
   private RedisScript<Long> script(String path) {
     DefaultRedisScript<Long> script = new DefaultRedisScript<>();
     script.setLocation(new ClassPathResource(path));

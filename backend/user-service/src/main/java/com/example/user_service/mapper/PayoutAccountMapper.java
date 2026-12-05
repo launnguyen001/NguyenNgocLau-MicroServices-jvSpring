@@ -6,16 +6,18 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class PayoutAccountMapper {
+
   public PayoutAccountResponse toResponse(SellerPayoutAccountEntity e) {
     return new PayoutAccountResponse(
-        e.getId(),
-        e.getSellerId(),
-        e.getProviderCode(),
-        e.getAccountHolderName(),
-        e.getAccountReferenceLast4(),
-        e.getVerificationStatus(),
-        Boolean.TRUE.equals(e.getDefaultAccount()),
-        e.getCreatedAt(),
-        e.getUpdatedAt());
+      e.getId(),
+      e.getSellerId(),
+      e.getProviderCode(),
+      e.getAccountHolderName(),
+      e.getAccountReferenceLast4(),
+      e.getVerificationStatus(),
+      Boolean.TRUE.equals(e.getDefaultAccount()),
+      e.getCreatedAt(),
+      e.getUpdatedAt()
+    );
   }
 }

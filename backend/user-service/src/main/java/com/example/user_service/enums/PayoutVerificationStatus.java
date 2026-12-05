@@ -4,5 +4,5 @@ public enum PayoutVerificationStatus {
   PENDING,
   VERIFIED,
   REJECTED,
-  DISABLED
+  DISABLED,
 }

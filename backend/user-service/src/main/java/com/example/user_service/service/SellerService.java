@@ -14,13 +14,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class SellerService {
+
   private final SellerProfileRepository sellers;
   private final UserRepository users;
   private final SellerMembershipRepository memberships;
   private final SellerMapper mapper;
 
   public SellerService(
-      SellerProfileRepository s, UserRepository u, SellerMembershipRepository m, SellerMapper x) {
+    SellerProfileRepository s,
+    UserRepository u,
+    SellerMembershipRepository m,
+    SellerMapper x
+  ) {
     sellers = s;
     users = u;
     memberships = m;
@@ -29,13 +34,16 @@ public class SellerService {
 
   public SellerResponse create(SellerCreateRequest r) {
     String slug = r.slug().trim().toLowerCase();
-    if (sellers.existsBySlug(slug)) throw new ConflictException("Seller slug already exists.");
-    UserEntity owner =
-        users
-            .findById(r.ownerUserId())
-            .orElseThrow(() -> new ResourceNotFoundException("Owner user not found."));
-    if (owner.getAccountStatus() != AccountStatus.ACTIVE)
-      throw new ConflictException("Owner user must be ACTIVE.");
+    if (sellers.existsBySlug(slug)) throw new ConflictException(
+      "Seller slug already exists."
+    );
+    UserEntity owner = users
+      .findById(r.ownerUserId())
+      .orElseThrow(() -> new ResourceNotFoundException("Owner user not found.")
+      );
+    if (
+      owner.getAccountStatus() != AccountStatus.ACTIVE
+    ) throw new ConflictException("Owner user must be ACTIVE.");
     SellerProfileEntity e = new SellerProfileEntity();
     e.setSlug(slug);
     e.setDisplayName(r.displayName().trim());
@@ -75,7 +83,9 @@ public class SellerService {
 
   private SellerProfileEntity find(UUID id) {
     return sellers
-        .findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("Seller not found: " + id));
+      .findById(id)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Seller not found: " + id)
+      );
   }
 }

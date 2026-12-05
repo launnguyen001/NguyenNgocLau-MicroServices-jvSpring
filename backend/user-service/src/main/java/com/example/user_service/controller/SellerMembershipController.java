@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/sellers/{sellerId}/members")
 public class SellerMembershipController {
+
   private final SellerMembershipRepository memberships;
 
   public SellerMembershipController(SellerMembershipRepository memberships) {
@@ -18,8 +19,13 @@ public class SellerMembershipController {
 
   @GetMapping("/{userId}/active")
   public boolean isActiveMember(
-      @PathVariable UUID sellerId, @PathVariable UUID userId) {
+    @PathVariable UUID sellerId,
+    @PathVariable UUID userId
+  ) {
     return memberships.existsBySellerProfile_IdAndUser_IdAndMembershipStatus(
-        sellerId, userId, MembershipStatus.ACTIVE);
+      sellerId,
+      userId,
+      MembershipStatus.ACTIVE
+    );
   }
 }

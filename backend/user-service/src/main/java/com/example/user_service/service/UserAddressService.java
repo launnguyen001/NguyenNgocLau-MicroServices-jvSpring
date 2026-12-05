@@ -12,11 +12,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class UserAddressService {
+
   private final UserRepository users;
   private final UserAddressRepository addresses;
   private final AddressMapper mapper;
 
-  public UserAddressService(UserRepository u, UserAddressRepository a, AddressMapper m) {
+  public UserAddressService(
+    UserRepository u,
+    UserAddressRepository a,
+    AddressMapper m
+  ) {
     users = u;
     addresses = a;
     mapper = m;
@@ -24,7 +29,11 @@ public class UserAddressService {
 
   public List<UserAddressResponse> list(UUID userId) {
     requireUser(userId);
-    return addresses.findAllByUser_Id(userId).stream().map(mapper::toResponse).toList();
+    return addresses
+      .findAllByUser_Id(userId)
+      .stream()
+      .map(mapper::toResponse)
+      .toList();
   }
 
   public UserAddressResponse get(UUID userId, UUID id) {
@@ -52,24 +61,31 @@ public class UserAddressService {
   }
 
   private void applyDefaultRules(UUID userId, UUID except, AddressRequest r) {
-    if (Boolean.TRUE.equals(r.defaultShipping()) || Boolean.TRUE.equals(r.defaultBilling()))
-      for (var a : addresses.findAllByUser_Id(userId)) {
-        if (except == null || !a.getId().equals(except)) {
-          if (Boolean.TRUE.equals(r.defaultShipping())) a.setDefaultShipping(false);
-          if (Boolean.TRUE.equals(r.defaultBilling())) a.setDefaultBilling(false);
-        }
+    if (
+      Boolean.TRUE.equals(r.defaultShipping()) ||
+      Boolean.TRUE.equals(r.defaultBilling())
+    ) for (var a : addresses.findAllByUser_Id(userId)) {
+      if (except == null || !a.getId().equals(except)) {
+        if (Boolean.TRUE.equals(r.defaultShipping())) a.setDefaultShipping(
+          false
+        );
+        if (Boolean.TRUE.equals(r.defaultBilling())) a.setDefaultBilling(false);
       }
+    }
   }
 
   private com.example.user_service.entity.UserEntity requireUser(UUID id) {
     return users
-        .findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+      .findById(id)
+      .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id)
+      );
   }
 
   private UserAddressEntity find(UUID u, UUID id) {
     return addresses
-        .findByIdAndUser_Id(id, u)
-        .orElseThrow(() -> new ResourceNotFoundException("Address not found: " + id));
+      .findByIdAndUser_Id(id, u)
+      .orElseThrow(() ->
+        new ResourceNotFoundException("Address not found: " + id)
+      );
   }
 }

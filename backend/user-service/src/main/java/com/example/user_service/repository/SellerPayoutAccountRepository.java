@@ -7,8 +7,11 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SellerPayoutAccountRepository
-    extends JpaRepository<SellerPayoutAccountEntity, UUID> {
+  extends JpaRepository<SellerPayoutAccountEntity, UUID> {
   List<SellerPayoutAccountEntity> findAllBySellerProfile_Id(UUID sellerId);
 
-  Optional<SellerPayoutAccountEntity> findByIdAndSellerProfile_Id(UUID id, UUID sellerId);
+  Optional<SellerPayoutAccountEntity> findByIdAndSellerProfile_Id(
+    UUID id,
+    UUID sellerId
+  );
 }

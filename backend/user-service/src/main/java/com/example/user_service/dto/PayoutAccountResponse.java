@@ -5,12 +5,13 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record PayoutAccountResponse(
-    UUID id,
-    UUID sellerId,
-    String providerCode,
-    String accountHolderName,
-    String accountReferenceLast4,
-    PayoutVerificationStatus verificationStatus,
-    boolean defaultAccount,
-    Instant createdAt,
-    Instant updatedAt) {}
+  UUID id,
+  UUID sellerId,
+  String providerCode,
+  String accountHolderName,
+  String accountReferenceLast4,
+  PayoutVerificationStatus verificationStatus,
+  boolean defaultAccount,
+  Instant createdAt,
+  Instant updatedAt
+) {}

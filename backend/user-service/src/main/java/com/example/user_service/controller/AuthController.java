@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+
   private final AuthService authService;
 
   public AuthController(AuthService authService) {
@@ -17,7 +18,8 @@ public class AuthController {
 
   @PostMapping("/login")
   public ResponseEntity<AuthDtos.TokenResponse> login(
-      @Valid @RequestBody AuthDtos.LoginRequest request) {
+    @Valid @RequestBody AuthDtos.LoginRequest request
+  ) {
     return ResponseEntity.ok(authService.login(request));
   }
 }

@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class InventoryRedisService {
+
   private static final String STOCK_KEY_PREFIX = "product:inventory:{";
   private static final String STOCK_KEY_SUFFIX = "}:stock";
 
@@ -20,10 +21,11 @@ public class InventoryRedisService {
   private final RedisScript<Long> confirmStockScript;
 
   public InventoryRedisService(
-      StringRedisTemplate redis,
-      @Qualifier("reserveStockScript") RedisScript<Long> reserveStockScript,
-      @Qualifier("releaseStockScript") RedisScript<Long> releaseStockScript,
-      @Qualifier("confirmStockScript") RedisScript<Long> confirmStockScript) {
+    StringRedisTemplate redis,
+    @Qualifier("reserveStockScript") RedisScript<Long> reserveStockScript,
+    @Qualifier("releaseStockScript") RedisScript<Long> releaseStockScript,
+    @Qualifier("confirmStockScript") RedisScript<Long> confirmStockScript
+  ) {
     this.redis = redis;
     this.reserveStockScript = reserveStockScript;
     this.releaseStockScript = releaseStockScript;
@@ -33,7 +35,10 @@ public class InventoryRedisService {
   public void reserve(InventoryEntity inventory, long quantity) {
     Long result = execute(reserveStockScript, inventory, quantity);
     if (result == null || result == 0L) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient available stock");
+      throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Insufficient available stock"
+      );
     }
     if (result != 1L) {
       throw inconsistent("reserve");
@@ -48,14 +53,19 @@ public class InventoryRedisService {
     requireSuccess(execute(confirmStockScript, inventory, quantity), "confirm");
   }
 
-  private Long execute(RedisScript<Long> script, InventoryEntity inventory, long quantity) {
+  private Long execute(
+    RedisScript<Long> script,
+    InventoryEntity inventory,
+    long quantity
+  ) {
     return redis.execute(
-        script,
-        List.of(stockKey(inventory)),
-        Long.toString(inventory.getVersion()),
-        Long.toString(inventory.getOnHandQuantity()),
-        Long.toString(inventory.getReservedQuantity()),
-        Long.toString(quantity));
+      script,
+      List.of(stockKey(inventory)),
+      Long.toString(inventory.getVersion()),
+      Long.toString(inventory.getOnHandQuantity()),
+      Long.toString(inventory.getReservedQuantity()),
+      Long.toString(quantity)
+    );
   }
 
   private void requireSuccess(Long result, String operation) {
@@ -66,7 +76,9 @@ public class InventoryRedisService {
 
   private ResponseStatusException inconsistent(String operation) {
     return new ResponseStatusException(
-        HttpStatus.CONFLICT, "Redis inventory state is inconsistent during " + operation);
+      HttpStatus.CONFLICT,
+      "Redis inventory state is inconsistent during " + operation
+    );
   }
 
   private String stockKey(InventoryEntity inventory) {

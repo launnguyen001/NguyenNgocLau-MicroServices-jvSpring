@@ -6,7 +6,9 @@ import java.time.Instant;
 @Entity
 @Table(name = "user_roles")
 public class UserRoleEntity {
-  @EmbeddedId private UserRoleId id;
+
+  @EmbeddedId
+  private UserRoleId id;
 
   @MapsId("userId")
   @ManyToOne(fetch = FetchType.LAZY, optional = false)

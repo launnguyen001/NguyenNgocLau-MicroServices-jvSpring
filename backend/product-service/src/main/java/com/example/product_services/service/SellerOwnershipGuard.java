@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class SellerOwnershipGuard {
+
   private final UserServiceClient userServiceClient;
 
   public SellerOwnershipGuard(UserServiceClient userServiceClient) {
@@ -19,17 +20,24 @@ public class SellerOwnershipGuard {
   public void requireActiveMembership(UUID sellerId) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
+      throw new ResponseStatusException(
+        HttpStatus.UNAUTHORIZED,
+        "Authenticated user is required"
+      );
     }
-    boolean administrator = authentication.getAuthorities().stream()
-        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    boolean administrator = authentication
+      .getAuthorities()
+      .stream()
+      .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     if (administrator) {
       return;
     }
     UUID userId = UUID.fromString(jwtAuthentication.getToken().getSubject());
     if (!userServiceClient.isActiveSellerMember(sellerId, userId)) {
       throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "The authenticated user is not an active member of this seller");
+        HttpStatus.FORBIDDEN,
+        "The authenticated user is not an active member of this seller"
+      );
     }
   }
 }

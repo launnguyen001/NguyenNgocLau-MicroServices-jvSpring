@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @Transactional
 public class ProductListingService {
+
   private final ProductListingRepository listings;
   private final ProductRepository products;
   private final ProductListingMapper mapper;
@@ -26,11 +27,12 @@ public class ProductListingService {
   private final SellerOwnershipGuard sellerOwnershipGuard;
 
   public ProductListingService(
-      ProductListingRepository listings,
-      ProductRepository products,
-      ProductListingMapper mapper,
-      UserServiceClient userServiceClient,
-      SellerOwnershipGuard sellerOwnershipGuard) {
+    ProductListingRepository listings,
+    ProductRepository products,
+    ProductListingMapper mapper,
+    UserServiceClient userServiceClient,
+    SellerOwnershipGuard sellerOwnershipGuard
+  ) {
     this.listings = listings;
     this.products = products;
     this.mapper = mapper;
@@ -38,31 +40,50 @@ public class ProductListingService {
     this.sellerOwnershipGuard = sellerOwnershipGuard;
   }
 
-  public ProductListingDtos.Response create(ProductListingDtos.CreateRequest request) {
+  public ProductListingDtos.Response create(
+    ProductListingDtos.CreateRequest request
+  ) {
     // PostgreSQL remains the source of truth for catalog approval.
-    ProductEntity product =
-        products.findById(request.productId())
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Product not found: " + request.productId()));
+    ProductEntity product = products
+      .findById(request.productId())
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Product not found: " + request.productId()
+        )
+      );
 
     if (!"APPROVED".equals(product.getApprovalStatus())) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Only approved products can be listed by sellers");
+        HttpStatus.CONFLICT,
+        "Only approved products can be listed by sellers"
+      );
     }
 
     // Seller lifecycle is owned by User Service; do not duplicate seller data locally.
     SellerSnapshot seller = userServiceClient.getSeller(request.sellerId());
-    if (!"ACTIVE".equals(seller.accountStatus())
-        || !"VERIFIED".equals(seller.verificationStatus())) {
+    if (
+      !"ACTIVE".equals(seller.accountStatus()) ||
+      !"VERIFIED".equals(seller.verificationStatus())
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Seller must be ACTIVE and VERIFIED before creating a listing");
+        HttpStatus.FORBIDDEN,
+        "Seller must be ACTIVE and VERIFIED before creating a listing"
+      );
     }
 
     sellerOwnershipGuard.requireActiveMembership(request.sellerId());
 
-    if (listings.existsByProductIdAndSellerId(request.productId(), request.sellerId())) {
+    if (
+      listings.existsByProductIdAndSellerId(
+        request.productId(),
+        request.sellerId()
+      )
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Seller already has a listing for this product");
+        HttpStatus.CONFLICT,
+        "Seller already has a listing for this product"
+      );
     }
 
     return mapper.toResponse(listings.save(mapper.toEntity(request)));
@@ -78,13 +99,20 @@ public class ProductListingService {
     return listings.findAll(pageable).map(mapper::toResponse);
   }
 
-  public ProductListingDtos.Response update(UUID id, ProductListingDtos.UpdateRequest request) {
+  public ProductListingDtos.Response update(
+    UUID id,
+    ProductListingDtos.UpdateRequest request
+  ) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (!"DRAFT".equals(entity.getListingStatus())
-        && !"REJECTED".equals(entity.getListingStatus())) {
+    if (
+      !"DRAFT".equals(entity.getListingStatus()) &&
+      !"REJECTED".equals(entity.getListingStatus())
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Only draft or rejected listings can be edited");
+        HttpStatus.CONFLICT,
+        "Only draft or rejected listings can be edited"
+      );
     }
     mapper.update(entity, request);
     return mapper.toResponse(listings.save(entity));
@@ -93,17 +121,26 @@ public class ProductListingService {
   public void delete(UUID id) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (!"DRAFT".equals(entity.getListingStatus())
-        && !"REJECTED".equals(entity.getListingStatus())) {
+    if (
+      !"DRAFT".equals(entity.getListingStatus()) &&
+      !"REJECTED".equals(entity.getListingStatus())
+    ) {
       throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Only draft or rejected listings can be deleted");
+        HttpStatus.CONFLICT,
+        "Only draft or rejected listings can be deleted"
+      );
     }
     listings.delete(entity);
   }
 
   private ProductListingEntity find(UUID id) {
-    return listings.findById(id)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND, "Listing not found: " + id));
+    return listings
+      .findById(id)
+      .orElseThrow(() ->
+        new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "Listing not found: " + id
+        )
+      );
   }
 }

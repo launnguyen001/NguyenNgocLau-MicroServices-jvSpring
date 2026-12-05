@@ -12,28 +12,40 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class UserServiceClient {
+
   private final RestClient restClient;
 
   public UserServiceClient(
-      RestClient.Builder builder,
-      @Value("${services.user-service.base-url}") String baseUrl) {
+    RestClient.Builder builder,
+    @Value("${services.user-service.base-url}") String baseUrl
+  ) {
     this.restClient = builder.baseUrl(baseUrl).build();
   }
 
   public SellerSnapshot getSeller(UUID sellerId) {
-    return withCallerToken(() -> restClient.get()
+    return withCallerToken(() ->
+      restClient
+        .get()
         .uri("/api/v1/sellers/{sellerId}", sellerId)
         .headers(headers -> headers.setBearerAuth(currentToken()))
         .retrieve()
-        .body(SellerSnapshot.class));
+        .body(SellerSnapshot.class)
+    );
   }
 
   public boolean isActiveSellerMember(UUID sellerId, UUID userId) {
-    Boolean result = withCallerToken(() -> restClient.get()
-        .uri("/api/v1/sellers/{sellerId}/members/{userId}/active", sellerId, userId)
+    Boolean result = withCallerToken(() ->
+      restClient
+        .get()
+        .uri(
+          "/api/v1/sellers/{sellerId}/members/{userId}/active",
+          sellerId,
+          userId
+        )
         .headers(headers -> headers.setBearerAuth(currentToken()))
         .retrieve()
-        .body(Boolean.class));
+        .body(Boolean.class)
+    );
     return Boolean.TRUE.equals(result);
   }
 
@@ -42,28 +54,37 @@ public class UserServiceClient {
     if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
       return jwtAuthentication.getToken().getTokenValue();
     }
-    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A valid user access token is required.");
+    throw new ResponseStatusException(
+      HttpStatus.UNAUTHORIZED,
+      "A valid user access token is required."
+    );
   }
 
   private <T> T withCallerToken(java.util.function.Supplier<T> request) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
       throw new ResponseStatusException(
-          HttpStatus.UNAUTHORIZED, "A valid user access token is required for User Service calls.");
+        HttpStatus.UNAUTHORIZED,
+        "A valid user access token is required for User Service calls."
+      );
     }
     try {
       return request.get();
     } catch (RestClientException ex) {
       throw new ResponseStatusException(
-          HttpStatus.SERVICE_UNAVAILABLE, "User Service is unavailable or could not verify the request.", ex);
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "User Service is unavailable or could not verify the request.",
+        ex
+      );
     }
   }
 
   public record SellerSnapshot(
-      UUID id,
-      String slug,
-      String displayName,
-      String legalName,
-      String accountStatus,
-      String verificationStatus) {}
+    UUID id,
+    String slug,
+    String displayName,
+    String legalName,
+    String accountStatus,
+    String verificationStatus
+  ) {}
 }

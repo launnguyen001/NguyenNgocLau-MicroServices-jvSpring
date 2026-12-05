@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class AddressMapper {
+
   public void apply(UserAddressEntity e, AddressRequest r) {
     e.setLabel(r.label());
     e.setRecipientName(r.recipientName());
@@ -24,23 +25,24 @@ public class AddressMapper {
 
   public UserAddressResponse toResponse(UserAddressEntity e) {
     return new UserAddressResponse(
-        e.getId(),
-        e.getUserId(),
-        e.getLabel(),
-        e.getRecipientName(),
-        e.getRecipientPhoneE164(),
-        e.getCountryCode(),
-        e.getPostalCode(),
-        e.getRegion(),
-        e.getCity(),
-        e.getDistrict(),
-        e.getWard(),
-        e.getAddressLine1(),
-        e.getAddressLine2(),
-        Boolean.TRUE.equals(e.getDefaultShipping()),
-        Boolean.TRUE.equals(e.getDefaultBilling()),
-        e.getCreatedAt(),
-        e.getUpdatedAt());
+      e.getId(),
+      e.getUserId(),
+      e.getLabel(),
+      e.getRecipientName(),
+      e.getRecipientPhoneE164(),
+      e.getCountryCode(),
+      e.getPostalCode(),
+      e.getRegion(),
+      e.getCity(),
+      e.getDistrict(),
+      e.getWard(),
+      e.getAddressLine1(),
+      e.getAddressLine2(),
+      Boolean.TRUE.equals(e.getDefaultShipping()),
+      Boolean.TRUE.equals(e.getDefaultBilling()),
+      e.getCreatedAt(),
+      e.getUpdatedAt()
+    );
   }
 
   public void apply(SellerAddressEntity e, SellerAddressRequest r) {
@@ -60,21 +62,22 @@ public class AddressMapper {
 
   public SellerAddressResponse toResponse(SellerAddressEntity e) {
     return new SellerAddressResponse(
-        e.getId(),
-        e.getSellerId(),
-        e.getAddressType(),
-        e.getContactName(),
-        e.getContactPhoneE164(),
-        e.getCountryCode(),
-        e.getPostalCode(),
-        e.getRegion(),
-        e.getCity(),
-        e.getDistrict(),
-        e.getWard(),
-        e.getAddressLine1(),
-        e.getAddressLine2(),
-        Boolean.TRUE.equals(e.getDefaultAddress()),
-        e.getCreatedAt(),
-        e.getUpdatedAt());
+      e.getId(),
+      e.getSellerId(),
+      e.getAddressType(),
+      e.getContactName(),
+      e.getContactPhoneE164(),
+      e.getCountryCode(),
+      e.getPostalCode(),
+      e.getRegion(),
+      e.getCity(),
+      e.getDistrict(),
+      e.getWard(),
+      e.getAddressLine1(),
+      e.getAddressLine2(),
+      Boolean.TRUE.equals(e.getDefaultAddress()),
+      e.getCreatedAt(),
+      e.getUpdatedAt()
+    );
   }
 }

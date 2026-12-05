@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/users")
 public class UserController {
+
   private final UserService service;
 
   public UserController(UserService s) {
@@ -19,14 +20,23 @@ public class UserController {
   }
 
   @PostMapping
-  public ResponseEntity<UserResponse> create(@Valid @RequestBody UserCreateRequest r) {
+  public ResponseEntity<UserResponse> create(
+    @Valid @RequestBody UserCreateRequest r
+  ) {
     var v = service.create(r);
-    return ResponseEntity.created(java.net.URI.create("/api/v1/users/" + v.id())).body(v);
+    return ResponseEntity.created(
+      java.net.URI.create("/api/v1/users/" + v.id())
+    ).body(v);
   }
 
   @GetMapping
   public Page<UserResponse> list(
-      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable p) {
+    @PageableDefault(
+      size = 20,
+      sort = "createdAt",
+      direction = Sort.Direction.DESC
+    ) Pageable p
+  ) {
     return service.list(p);
   }
 
@@ -36,12 +46,18 @@ public class UserController {
   }
 
   @PutMapping("/{id}")
-  public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UserUpdateRequest r) {
+  public UserResponse update(
+    @PathVariable UUID id,
+    @Valid @RequestBody UserUpdateRequest r
+  ) {
     return service.update(id, r);
   }
 
   @PutMapping("/{id}/profile")
-  public UserResponse profile(@PathVariable UUID id, @Valid @RequestBody UserProfileRequest r) {
+  public UserResponse profile(
+    @PathVariable UUID id,
+    @Valid @RequestBody UserProfileRequest r
+  ) {
     return service.updateProfile(id, r);
   }
 

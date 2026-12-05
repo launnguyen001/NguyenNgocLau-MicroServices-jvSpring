@@ -16,7 +16,8 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
   boolean existsByPhoneE164(String phoneE164);
 
   @Query(
-      "select case when count(u)>0 then true else false end from UserEntity u where"
-          + " lower(u.email)=lower(:email)")
+    "select case when count(u)>0 then true else false end from UserEntity u where" +
+    " lower(u.email)=lower(:email)"
+  )
   boolean existsByEmailIgnoreCase(@Param("email") String email);
 }

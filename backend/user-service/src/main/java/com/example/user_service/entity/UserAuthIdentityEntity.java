@@ -8,6 +8,7 @@ import org.hibernate.annotations.CreationTimestamp;
 @Entity
 @Table(name = "user_auth_identities")
 public class UserAuthIdentityEntity {
+
   @Id
   @Column(name = "id", nullable = false)
   @GeneratedValue(strategy = GenerationType.UUID)

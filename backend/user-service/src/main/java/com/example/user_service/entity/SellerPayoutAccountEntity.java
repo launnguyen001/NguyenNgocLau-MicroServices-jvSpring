@@ -12,6 +12,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "seller_payout_accounts")
 public class SellerPayoutAccountEntity {
+
   @Id
   @Column(name = "id", nullable = false)
   @GeneratedValue(strategy = GenerationType.UUID)
@@ -27,7 +28,11 @@ public class SellerPayoutAccountEntity {
   @Column(name = "account_holder_name", length = 160, nullable = false)
   private String accountHolderName;
 
-  @Column(name = "account_reference_ciphertext", nullable = false, columnDefinition = "text")
+  @Column(
+    name = "account_reference_ciphertext",
+    nullable = false,
+    columnDefinition = "text"
+  )
   private String accountReferenceCiphertext;
 
   @JdbcTypeCode(SqlTypes.CHAR)
@@ -39,7 +44,8 @@ public class SellerPayoutAccountEntity {
 
   @Enumerated(EnumType.STRING)
   @Column(name = "verification_status", length = 24, nullable = false)
-  private PayoutVerificationStatus verificationStatus = PayoutVerificationStatus.PENDING;
+  private PayoutVerificationStatus verificationStatus =
+    PayoutVerificationStatus.PENDING;
 
   @Column(name = "is_default", nullable = false)
   private Boolean defaultAccount = false;
@@ -118,7 +124,9 @@ public class SellerPayoutAccountEntity {
     return verificationStatus;
   }
 
-  public void setVerificationStatus(PayoutVerificationStatus verificationStatus) {
+  public void setVerificationStatus(
+    PayoutVerificationStatus verificationStatus
+  ) {
     this.verificationStatus = verificationStatus;
   }
 

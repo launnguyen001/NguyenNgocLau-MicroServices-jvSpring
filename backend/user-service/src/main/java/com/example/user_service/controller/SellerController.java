@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/sellers")
 public class SellerController {
+
   private final SellerService service;
 
   public SellerController(SellerService s) {
@@ -19,14 +20,23 @@ public class SellerController {
   }
 
   @PostMapping
-  public ResponseEntity<SellerResponse> create(@Valid @RequestBody SellerCreateRequest r) {
+  public ResponseEntity<SellerResponse> create(
+    @Valid @RequestBody SellerCreateRequest r
+  ) {
     var v = service.create(r);
-    return ResponseEntity.created(java.net.URI.create("/api/v1/sellers/" + v.id())).body(v);
+    return ResponseEntity.created(
+      java.net.URI.create("/api/v1/sellers/" + v.id())
+    ).body(v);
   }
 
   @GetMapping
   public Page<SellerResponse> list(
-      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable p) {
+    @PageableDefault(
+      size = 20,
+      sort = "createdAt",
+      direction = Sort.Direction.DESC
+    ) Pageable p
+  ) {
     return service.list(p);
   }
 
@@ -36,7 +46,10 @@ public class SellerController {
   }
 
   @PutMapping("/{id}")
-  public SellerResponse update(@PathVariable UUID id, @Valid @RequestBody SellerUpdateRequest r) {
+  public SellerResponse update(
+    @PathVariable UUID id,
+    @Valid @RequestBody SellerUpdateRequest r
+  ) {
     return service.update(id, r);
   }
 

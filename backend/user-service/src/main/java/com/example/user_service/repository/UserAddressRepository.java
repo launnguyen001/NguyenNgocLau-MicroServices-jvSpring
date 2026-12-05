@@ -6,7 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface UserAddressRepository extends JpaRepository<UserAddressEntity, UUID> {
+public interface UserAddressRepository
+  extends JpaRepository<UserAddressEntity, UUID> {
   List<UserAddressEntity> findAllByUser_Id(UUID userId);
 
   Optional<UserAddressEntity> findByIdAndUser_Id(UUID id, UUID userId);

@@ -5,11 +5,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record UserResponse(
-    UUID id,
-    String email,
-    String phoneE164,
-    AccountStatus accountStatus,
-    String displayName,
-    String avatarUrl,
-    Instant createdAt,
-    Instant updatedAt) {}
+  UUID id,
+  String email,
+  String phoneE164,
+  AccountStatus accountStatus,
+  String displayName,
+  String avatarUrl,
+  Instant createdAt,
+  Instant updatedAt
+) {}
