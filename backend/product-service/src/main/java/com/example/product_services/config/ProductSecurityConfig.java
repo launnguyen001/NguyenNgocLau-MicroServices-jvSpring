@@ -94,12 +94,10 @@ public class ProductSecurityConfig {
             .requestMatchers("/api/v1/review-images/**")
                 .hasAnyAuthority("review:create", "review:manage-own", "review:moderate")
 
-            .requestMatchers(HttpMethod.GET, "/api/v1/inventories/**")
-                .hasAnyAuthority("inventory:read", "inventory:adjust", "ROLE_ADMIN")
-            .requestMatchers("/api/v1/inventories/**")
-                .hasAnyAuthority("inventory:adjust", "ROLE_ADMIN")
-            .requestMatchers("/api/v1/inventory-reservations/**")
-                .hasAnyAuthority("inventory:reserve", "ROLE_ADMIN")
+            // Inventory and reservation endpoints remain admin-only until seller ownership
+            // is enforced against the SKU -> Listing aggregate for every operation.
+            .requestMatchers("/api/v1/inventories/**", "/api/v1/inventory-reservations/**")
+                .hasAuthority("ROLE_ADMIN")
 
             .anyRequest().authenticated())
         .oauth2ResourceServer(oauth2 -> oauth2
