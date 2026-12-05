@@ -81,7 +81,6 @@ public class ProductListingService {
   public ProductListingDtos.Response update(UUID id, ProductListingDtos.UpdateRequest request) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
     if (!"DRAFT".equals(entity.getListingStatus())
         && !"REJECTED".equals(entity.getListingStatus())) {
       throw new ResponseStatusException(
@@ -93,6 +92,7 @@ public class ProductListingService {
 
   public void delete(UUID id) {
     ProductListingEntity entity = find(id);
+    sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
     if (!"DRAFT".equals(entity.getListingStatus())
         && !"REJECTED".equals(entity.getListingStatus())) {
       throw new ResponseStatusException(
