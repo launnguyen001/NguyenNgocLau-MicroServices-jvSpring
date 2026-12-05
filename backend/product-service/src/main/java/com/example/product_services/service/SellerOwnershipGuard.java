@@ -21,6 +21,11 @@ public class SellerOwnershipGuard {
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
     }
+    boolean administrator = authentication.getAuthorities().stream()
+        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    if (administrator) {
+      return;
+    }
     UUID userId = UUID.fromString(jwtAuthentication.getToken().getSubject());
     if (!userServiceClient.isActiveSellerMember(sellerId, userId)) {
       throw new ResponseStatusException(
