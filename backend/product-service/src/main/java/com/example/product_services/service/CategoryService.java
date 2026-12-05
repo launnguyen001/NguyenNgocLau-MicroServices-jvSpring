@@ -1,0 +1,29 @@
+package com.example.product_services.service;
+import com.example.product_services.config.RedisCacheConfig;
+import com.example.product_services.dto.CategoryDtos;
+import com.example.product_services.entity.CategoryEntity;
+import com.example.product_services.mapper.CategoryMapper;
+import com.example.product_services.repository.CategoryRepository;
+import java.util.UUID;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+@Service @Transactional public class CategoryService {
+ @PersistenceContext private EntityManager entityManager;
+ private final CategoryRepository repo; private final CategoryMapper mapper;
+ public CategoryService(CategoryRepository repo,CategoryMapper mapper){this.repo=repo;this.mapper=mapper;}
+ public CategoryDtos.Response create(CategoryDtos.CreateRequest r){validateParent(r.parentCategoryId(),null);if(repo.existsBySlugIgnoreCase(r.slug().trim()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Category slug already exists");CategoryEntity saved=repo.saveAndFlush(mapper.toEntity(r));entityManager.refresh(saved);return mapper.toResponse(saved);}
+ @Transactional(readOnly=true) @Cacheable(cacheNames=RedisCacheConfig.CATEGORY_BY_ID,key="#id.toString()") public CategoryDtos.Response get(UUID id){return mapper.toResponse(find(id));}
+ @Transactional(readOnly=true) public Page<CategoryDtos.Response> list(Pageable p){return repo.findAll(p).map(mapper::toResponse);}
+ @CachePut(cacheNames=RedisCacheConfig.CATEGORY_BY_ID,key="#id.toString()") public CategoryDtos.Response update(UUID id,CategoryDtos.UpdateRequest r){CategoryEntity e=find(id);validateParent(r.parentCategoryId(),id);String slug=r.slug().trim();if(!e.getSlug().equalsIgnoreCase(slug)&&repo.existsBySlugIgnoreCase(slug))throw new ResponseStatusException(HttpStatus.CONFLICT,"Category slug already exists");mapper.update(e,r);CategoryEntity saved=repo.saveAndFlush(e);entityManager.refresh(saved);return mapper.toResponse(saved);}
+ @CacheEvict(cacheNames=RedisCacheConfig.CATEGORY_BY_ID,key="#id.toString()") public void delete(UUID id){repo.delete(find(id));}
+ private void validateParent(UUID parent,UUID self){if(parent==null)return;if(parent.equals(self))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Category cannot be its own parent");if(!repo.existsById(parent))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Parent category not found: "+parent);}
+ private CategoryEntity find(UUID id){return repo.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Category not found: "+id));}
+}

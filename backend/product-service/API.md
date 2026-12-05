@@ -1,40 +1,80 @@
-# Product Service CRUD API
+# Product Service API
 
-Base path: `/api/v1`. IDs are UUIDs unless the Mongo document endpoint explicitly uses a string ID. POST returns `201 Created` and a `Location` header; successful PUT returns `200`; DELETE returns `204`. Missing resources return `404`, validation failures return `400`, and unique/FK conflicts return `409`.
+Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data parameters `page`, `size`, and `sort`. POST returns `201 Created` with a `Location` header, successful PUT returns `200 OK`, and DELETE returns `204 No Content`.
 
-## PostgreSQL resources
+## Catalog and seller listing
 
-| Resource | Collection routes | Item routes | Fields |
-|---|---|---|---|
-| Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` | `name`, `slug`, `description`, `active` |
-| Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` | `name`, `slug`, `description`, `parentCategoryId`, `active` |
-| Product | `GET, POST /products` | `GET, PUT, DELETE /products/{id}` | `name`, `slug`, `description`, `brandId`, `categoryId`, `status` |
-| Product image | `GET, POST /product-images` | `GET, PUT, DELETE /product-images/{id}` | `productId`, `imageUrl`, `altText`, `sortOrder`, `primary` |
-| Product listing | `GET, POST /listings` | `GET, PUT, DELETE /listings/{id}` | `productId`, external `sellerId`, `sku`, `price`, `currency`, `status` |
-| Inventory | `GET, POST /inventories` | `GET, PUT, DELETE /inventories/{id}` | `listingId`, `availableQuantity`, `reservedQuantity` |
-| Review | `GET, POST /reviews` | `GET, PUT, DELETE /reviews/{id}` | `productId`, optional `listingId`, external `customerId`/`orderId`, `rating`, `title`, `body`, `status` |
-| Review image | `GET, POST /review-images` | `GET, PUT, DELETE /review-images/{id}` | `reviewId`, `imageUrl`, `sortOrder` |
+| Resource | Collection / nested routes | Item routes |
+|---|---|---|
+| Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
+| Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
+| Product | `GET, POST /products` | `GET, PUT, DELETE /products/{id}` |
+| Seller Listing | `GET, POST /listings` | `GET, PUT, DELETE /listings/{id}` |
+| Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
+| Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
+| SKU | `POST /skus`, `GET /listings/{listingId}/skus` | `GET, PUT, DELETE /skus/{id}` |
+| SKU specifications (MongoDB) | `POST, GET /skus/{skuId}/specifications` | `PUT, DELETE /skus/{skuId}/specifications` |
 
-Product listing queries can filter by `brandId`/`categoryId`; listings can filter by `productId`/`sellerId`; reviews can filter by `productId`/`customerId`. Product and listing references are checked within this service. Seller, customer, and order IDs remain external IDs and have no cross-service foreign keys.
+## Inventory operations
 
-## MongoDB resources
+| Operation | Route |
+|---|---|
+| Create inventory for a SKU | `POST /inventories` |
+| List / get inventory | `GET /inventories`, `GET /inventories/{id}` |
+| Read movement history | `GET /inventories/{id}/movements` |
+| Adjust on-hand stock | `POST /inventories/{id}/adjustments` |
+| Create reservation | `POST /inventory-reservations` |
+| List / get reservations | `GET /inventory-reservations`, `GET /inventory-reservations/{id}` |
+| Release reservation | `POST /inventory-reservations/{id}/release` |
+| Commit reservation | `POST /inventory-reservations/{id}/commit` |
 
-- `GET, PUT, DELETE /products/{productId}/specification`: read, upsert, or delete the flexible specification document in Product's logical database. PUT creates or replaces the document; the document ID is the product UUID.
-- `GET, POST /specification-templates`, `GET, PUT, DELETE /specification-templates/{id}`: manage category-specific flexible templates in the same Product database. `categoryId` references this service's Category by ID.
+Inventory intentionally has no generic PUT/DELETE. Stock adjustments lock the inventory row, reject on-hand stock below reserved quantity, and append an `ADJUSTMENT` movement. Reservation creation locks the inventory row, checks available stock, and uses a unique idempotency key. The reserve/release/commit paths also execute atomic Redis Lua scripts (`redis/lua/*.lua`) against `product:inventory:{inventoryId}:stock`. The scripts use the PostgreSQL inventory version and locked row values to rebuild missing or stale Redis state; PostgreSQL remains authoritative. Commit consumes both on-hand and reserved quantity; release/expiry only decreases reserved quantity. A scheduled expiry scan runs at `PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS` (default 30000 ms). Movement rows are append-only and have no update/delete endpoint.
 
-Chat data is not stored in either collection. Chat continues to use its separate `chat` logical database.
+## MongoDB SKU specifications
 
-## Inventory lifecycle
+`sku_specifications` is a MongoDB collection. Its document `_id` is the string form of the PostgreSQL `skus.id` UUID; there is deliberately no cross-database foreign key. `attributes` is a flexible nested JSON object for seller-defined technical attributes (for example `color`, `size`, `material`, or `cpu`, `ram`, `storage`). `schemaVersion` identifies the attribute contract version. The API validates that the referenced SKU exists in PostgreSQL when creating a document.
 
-- `GET /inventories/{inventoryId}/movements` and `GET /inventory-movements/{id}` read the append-only movement history.
-- `POST /inventories/{inventoryId}/movements` applies a manual available-stock adjustment (`availableDelta`, `reason`, optional `referenceId`).
-- `GET, POST /inventory-reservations` lists reservations (optional `listingId`) or reserves stock with `listingId`, external `orderId`, positive `quantity`, unique `idempotencyKey`, and future `expiresAt`.
-- `POST /inventory-reservations/{id}/release` releases held quantity; `POST /inventory-reservations/{id}/commit` consumes the held quantity.
-- Held reservations expire automatically, using `PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS` (default `30000`). A repeated idempotency key with the same listing/order/quantity returns the original reservation.
-- Movement records cannot be updated or deleted. Inventory cannot be removed once it has reservation or movement history.
+Example document:
 
-## Schema and behavior notes
+```json
+{
+  "_id": "<sku-uuid>",
+  "attributes": { "color": "Black", "ramGb": 16, "storageGb": 512 },
+  "schemaVersion": "1",
+  "createdAt": "2026-12-05T00:00:00Z",
+  "updatedAt": "2026-12-05T00:00:00Z"
+}
+```
 
-The PostgreSQL tables are created by the reviewed Flyway migration `src/main/resources/db/migration/V1__product_catalog.sql`; Hibernate remains in `validate` mode. Foreign keys exist only between Product-owned tables. Seller, customer, and order identifiers are not foreign keys.
+MongoDB document writes are atomic per document, but are not part of a PostgreSQL transaction. SKU deletion and cross-store orphan cleanup must therefore be handled as an explicit lifecycle/reconciliation workflow.
 
-Review creation always starts in `PENDING`; updating a review cannot approve it. Purchase verification and moderation require an Order contract and authorization policy. Inventory operations lock the inventory row and record stock deltas as movements. Authentication/authorization is not added by this CRUD layer.
+## Reviews
+
+| Resource | Collection / nested routes | Item routes |
+|---|---|---|
+| Review | `GET, POST /reviews` | `GET, PUT, DELETE /reviews/{id}` |
+| Review image | `POST /review-images`, `GET /reviews/{reviewId}/images` | `GET, PUT, DELETE /review-images/{id}` |
+
+Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service and moderation/approval endpoints are not implemented yet. Customer and order IDs are external identifiers.
+
+## Domain constraints
+
+- Brand, Category, and Product records start in `PENDING_REVIEW`.
+- Category parent must exist; direct self-parenting is rejected.
+- Product must reference an existing Brand and Category in this service.
+- Seller Listing can only be created for an `APPROVED` Product. Seller ID is an external User Service identifier.
+- A seller can have at most one Listing for a given Product.
+- Listing content, media, highlights, and SKUs can only be changed while the Listing is `DRAFT` or `REJECTED`.
+- Listing media supports `IMAGE` and `VIDEO`; a partial unique index enforces at most one primary media item per Listing.
+- SKU price is stored in PostgreSQL as `NUMERIC(19,4)`; currency must be three uppercase letters.
+- Validation failures return `400`, missing resources return `404`, and database constraint conflicts return `409`. DTOs are used at API boundaries; JPA entities are not returned directly.
+
+## Not implemented yet
+
+- Category-specific specification templates and validation against category schemas.
+- Product/Listing approval and moderation endpoints, authentication/authorization, and verification of customer purchase through Order Service.
+- OpenSearch indexing and synchronization.
+
+## Service boundaries
+
+PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB will store flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch will be a derived search index, never the source of truth.
