@@ -2,34 +2,44 @@
 
 Base path: `/api/v1`. IDs are UUIDs. Pagination uses Spring Data parameters `page`, `size`, and `sort`. POST returns `201 Created` with a `Location` header, successful PUT returns `200 OK`, and DELETE returns `204 No Content`.
 
-## Implemented PostgreSQL CRUD
+## Implemented PostgreSQL APIs
 
-| Resource | Collection routes | Item routes | Notes |
-|---|---|---|---|
-| Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` | New records start as `PENDING_REVIEW`. |
-| Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` | Supports optional `parentCategoryId`; self-parenting is rejected. |
-| Product | `GET, POST /products` | `GET, PUT, DELETE /products/{id}` | Requires existing local `brandId` and `categoryId`; new records start as `PENDING_REVIEW`. |
+| Resource | Collection / nested routes | Item routes |
+|---|---|---|
+| Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
+| Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
+| Product | `GET, POST /products` | `GET, PUT, DELETE /products/{id}` |
+| Seller Listing | `GET, POST /listings` | `GET, PUT, DELETE /listings/{id}` |
+| Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
+| Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
+| SKU | `POST /skus`, `GET /listings/{listingId}/skus` | `GET, PUT, DELETE /skus/{id}` |
 
-All three collection GET routes return a paginated Spring `Page`. DTOs are used for request/response boundaries; JPA entities are not returned directly. Validation errors return `400`, missing resources return `404`, and database constraint conflicts return `409`.
+Collection GET routes for Brand, Category, Product, and Listing return paginated Spring `Page` responses. Nested media/highlight/SKU routes return ordered or associated lists.
 
-## Planned PostgreSQL resources
+## Implemented domain constraints
 
-The schema exists in Flyway V1, but CRUD endpoints and JPA mappings are not implemented yet for:
+- Brand, Category, and Product records start in `PENDING_REVIEW`.
+- Category parent must exist; direct self-parenting is rejected.
+- Product must reference an existing Brand and Category in this service.
+- Seller Listing can only be created for an `APPROVED` Product. Seller ID is an external User Service identifier.
+- A seller can have at most one Listing for a given Product.
+- Listing content, media, highlights, and SKUs can only be changed while the Listing is `DRAFT` or `REJECTED`.
+- Listing media supports `IMAGE` and `VIDEO`; the database partial unique index enforces at most one primary media item per Listing.
+- SKU price is stored in PostgreSQL as `NUMERIC(19,4)`; currency must be three uppercase letters. Flexible SKU specifications are not yet implemented.
 
-- Seller Listings: `product_listings`
-- Seller media: `listing_media` (supports IMAGE and VIDEO)
-- Seller highlights: `listing_highlights`
-- Seller SKUs and prices: `skus`
+Validation failures return `400`, missing resources return `404`, and database constraint conflicts return `409`. DTOs are used at the API boundary; JPA entities are not returned directly.
+
+## Not implemented yet
+
+The Flyway schema exists, but API/Entity/Repository/Service layers remain to be implemented for:
+
 - Inventory aggregate: `inventories`
 - Inventory reservation lifecycle: `inventory_reservations`
 - Append-only stock ledger: `inventory_movements`
 - Reviews and attachments: `reviews`, `review_images`
+- MongoDB SKU specification documents and category templates.
 
-Inventory movements will be read-only for ordinary CRUD; stock changes must use domain operations that create compensating/append-only movements. Reservations must use reserve, release, and commit operations rather than unrestricted updates.
-
-## MongoDB
-
-The flexible SKU specification document model and endpoints are not implemented yet. Mongo documents will reference PostgreSQL SKU IDs as values only; no cross-database foreign key exists.
+Inventory must not be exposed as unrestricted CRUD. Stock mutations must lock the inventory row and create append-only movements; reservations must use reserve, release, and commit operations with idempotency.
 
 ## Service boundaries
 
