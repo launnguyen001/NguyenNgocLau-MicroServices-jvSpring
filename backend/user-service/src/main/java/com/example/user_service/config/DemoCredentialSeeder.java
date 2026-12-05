@@ -41,7 +41,7 @@ public class DemoCredentialSeeder implements ApplicationRunner {
           """
           INSERT INTO user_credentials
               (user_id, password_hash, password_changed_at, password_reset_required)
-          VALUES (?, ?, now(), TRUE)
+          VALUES (?, ?, now(), FALSE)
           ON CONFLICT (user_id) DO NOTHING
           """,
           account.userId(),
