@@ -61,6 +61,7 @@ public class SkuSpecificationService {
   }
 
   private SkuSpecificationDocument find(UUID skuId) {
+    ensureSkuExists(skuId);
     return specifications.findById(skuId.toString())
         .orElseThrow(() -> new ResponseStatusException(
             HttpStatus.NOT_FOUND, "SKU specifications not found: " + skuId));
