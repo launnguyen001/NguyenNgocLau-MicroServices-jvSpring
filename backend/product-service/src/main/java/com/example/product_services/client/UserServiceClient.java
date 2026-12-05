@@ -21,23 +21,41 @@ public class UserServiceClient {
   }
 
   public SellerSnapshot getSeller(UUID sellerId) {
+    return withCallerToken(() -> restClient.get()
+        .uri("/api/v1/sellers/{sellerId}", sellerId)
+        .headers(headers -> headers.setBearerAuth(currentToken()))
+        .retrieve()
+        .body(SellerSnapshot.class));
+  }
+
+  public boolean isActiveSellerMember(UUID sellerId, UUID userId) {
+    Boolean result = withCallerToken(() -> restClient.get()
+        .uri("/api/v1/sellers/{sellerId}/members/{userId}/active", sellerId, userId)
+        .headers(headers -> headers.setBearerAuth(currentToken()))
+        .retrieve()
+        .body(Boolean.class));
+    return Boolean.TRUE.equals(result);
+  }
+
+  private String currentToken() {
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
+      return jwtAuthentication.getToken().getTokenValue();
+    }
+    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A valid user access token is required.");
+  }
+
+  private <T> T withCallerToken(java.util.function.Supplier<T> request) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
       throw new ResponseStatusException(
-          HttpStatus.UNAUTHORIZED, "A valid user access token is required to verify seller.");
+          HttpStatus.UNAUTHORIZED, "A valid user access token is required for User Service calls.");
     }
-
     try {
-      return restClient.get()
-          .uri("/api/v1/sellers/{sellerId}", sellerId)
-          .headers(headers -> headers.setBearerAuth(jwtAuthentication.getToken().getTokenValue()))
-          .retrieve()
-          .body(SellerSnapshot.class);
+      return request.get();
     } catch (RestClientException ex) {
       throw new ResponseStatusException(
-          HttpStatus.SERVICE_UNAVAILABLE,
-          "User Service is unavailable or could not verify seller.",
-          ex);
+          HttpStatus.SERVICE_UNAVAILABLE, "User Service is unavailable or could not verify the request.", ex);
     }
   }
 
