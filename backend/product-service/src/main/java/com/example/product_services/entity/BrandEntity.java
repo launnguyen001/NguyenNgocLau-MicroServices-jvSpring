@@ -3,6 +3,8 @@ package com.example.product_services.entity;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
 @Table(name = "brands")
@@ -28,9 +30,11 @@ public class BrandEntity {
   private UUID reviewedByUserId;
   @Column(name = "rejection_reason")
   private String rejectionReason;
-  @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+  @CreationTimestamp
+  @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
-  @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
+  @UpdateTimestamp
+  @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
 
   public BrandEntity() {}

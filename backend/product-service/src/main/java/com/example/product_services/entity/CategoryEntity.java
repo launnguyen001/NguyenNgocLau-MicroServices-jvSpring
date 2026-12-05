@@ -2,6 +2,8 @@ package com.example.product_services.entity;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 @Entity @Table(name="categories")
 public class CategoryEntity {
  @Id @GeneratedValue(strategy=GenerationType.UUID) @Column(name="id",nullable=false) private UUID id;
@@ -16,8 +18,8 @@ public class CategoryEntity {
  @Column(name="reviewed_at") private Instant reviewedAt;
  @Column(name="reviewed_by_user_id") private UUID reviewedByUserId;
  @Column(name="rejection_reason") private String rejectionReason;
- @Column(name="created_at",nullable=false,insertable=false,updatable=false) private Instant createdAt;
- @Column(name="updated_at",nullable=false,insertable=false,updatable=false) private Instant updatedAt;
+ @CreationTimestamp @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
+ @UpdateTimestamp @Column(name="updated_at",nullable=false) private Instant updatedAt;
  public CategoryEntity(){}
  public UUID getId(){return id;} public UUID getParentCategoryId(){return parentCategoryId;} public void setParentCategoryId(UUID v){parentCategoryId=v;}
  public String getName(){return name;} public void setName(String v){name=v;} public String getSlug(){return slug;} public void setSlug(String v){slug=v;}
