@@ -18,8 +18,13 @@ public class InventoryMovementEntity {
  @CreationTimestamp @Column(name="created_at",nullable=false,updatable=false) private Instant createdAt;
  public InventoryMovementEntity(){}
  public UUID getId(){return id;} public UUID getInventoryId(){return inventoryId;} public void setInventoryId(UUID v){inventoryId=v;}
- public void setMovementType(String v){movementType=v;} public void setOnHandDelta(long v){onHandDelta=v;} public void setReservedDelta(long v){reservedDelta=v;}
- public void setReferenceType(String v){referenceType=v;} public void setReferenceId(UUID v){referenceId=v;} public void setReason(String v){reason=v;}
+ public UUID getReservationId(){return reservationId;} public void setReservationId(UUID v){reservationId=v;}
+ public String getMovementType(){return movementType;} public void setMovementType(String v){movementType=v;}
+ public long getOnHandDelta(){return onHandDelta;} public void setOnHandDelta(long v){onHandDelta=v;}
+ public long getReservedDelta(){return reservedDelta;} public void setReservedDelta(long v){reservedDelta=v;}
+ public String getReferenceType(){return referenceType;} public void setReferenceType(String v){referenceType=v;}
+ public UUID getReferenceId(){return referenceId;} public void setReferenceId(UUID v){referenceId=v;}
+ public String getReason(){return reason;} public void setReason(String v){reason=v;}
  public String getIdempotencyKey(){return idempotencyKey;} public void setIdempotencyKey(String v){idempotencyKey=v;}
- public long getOnHandDelta(){return onHandDelta;} public Instant getCreatedAt(){return createdAt;}
+ public Instant getCreatedAt(){return createdAt;}
 }

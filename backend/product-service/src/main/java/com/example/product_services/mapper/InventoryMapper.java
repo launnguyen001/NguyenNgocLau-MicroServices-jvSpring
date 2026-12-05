@@ -5,5 +5,5 @@ import org.springframework.stereotype.Component;
 @Component public class InventoryMapper {
  public InventoryEntity toEntity(InventoryDtos.CreateRequest r){InventoryEntity e=new InventoryEntity();e.setSkuId(r.skuId());return e;}
  public InventoryDtos.Response toResponse(InventoryEntity e){return new InventoryDtos.Response(e.getId(),e.getSkuId(),e.getOnHandQuantity(),e.getReservedQuantity(),e.getOnHandQuantity()-e.getReservedQuantity(),e.getVersion(),e.getCreatedAt(),e.getUpdatedAt());}
- public InventoryDtos.MovementResponse toMovementResponse(InventoryMovementEntity e){return new InventoryDtos.MovementResponse(e.getId(),e.getInventoryId(), "ADJUSTMENT",e.getOnHandDelta(),0,null,null,null,e.getIdempotencyKey(),e.getCreatedAt());}
+ public InventoryDtos.MovementResponse toMovementResponse(InventoryMovementEntity e){return new InventoryDtos.MovementResponse(e.getId(),e.getInventoryId(),e.getMovementType(),e.getOnHandDelta(),e.getReservedDelta(),e.getReferenceType(),e.getReferenceId(),e.getReason(),e.getIdempotencyKey(),e.getCreatedAt());}
 }
