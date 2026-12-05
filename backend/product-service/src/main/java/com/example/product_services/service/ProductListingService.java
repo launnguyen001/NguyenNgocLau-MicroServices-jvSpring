@@ -13,6 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -53,6 +55,16 @@ public class ProductListingService {
         || !"VERIFIED".equals(seller.verificationStatus())) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "Seller must be ACTIVE and VERIFIED before creating a listing");
+    }
+
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user is required");
+    }
+    UUID callerUserId = UUID.fromString(jwtAuthentication.getToken().getSubject());
+    if (!userServiceClient.isActiveSellerMember(request.sellerId(), callerUserId)) {
+      throw new ResponseStatusException(
+          HttpStatus.FORBIDDEN, "The authenticated user is not an active member of this seller");
     }
 
     if (listings.existsByProductIdAndSellerId(request.productId(), request.sellerId())) {
