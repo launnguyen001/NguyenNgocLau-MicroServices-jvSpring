@@ -5,6 +5,7 @@ import com.example.product_services.repository.SkuSpecificationRepository;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -200,12 +201,18 @@ public class ListingSearchService {
     if (brandId != null) filters.add(Map.of("term", Map.of("brandId", brandId.toString())));
     if (categoryId != null) filters.add(Map.of("term", Map.of("categoryId", categoryId.toString())));
     if (sellerId != null) filters.add(Map.of("term", Map.of("sellerId", sellerId.toString())));
-    if (minPrice != null || maxPrice != null) {
-      Map<String, Object> range = new LinkedHashMap<>();
-      if (minPrice != null) range.put("gte", minPrice);
-      if (maxPrice != null) range.put("lte", maxPrice);
-      String field = "priceMinByCurrency." + currency.toUpperCase(Locale.ROOT);
-      filters.add(Map.of("range", Map.of(field, range)));
+    String currencyCode = currency.toUpperCase(Locale.ROOT);
+    if (minPrice != null) {
+      filters.add(Map.of("range", Map.of(
+        "priceMaxByCurrency." + currencyCode,
+        Map.of("gte", minPrice)
+      )));
+    }
+    if (maxPrice != null) {
+      filters.add(Map.of("range", Map.of(
+        "priceMinByCurrency." + currencyCode,
+        Map.of("lte", maxPrice)
+      )));
     }
 
     Map<String, Object> query = q == null || q.isBlank()
