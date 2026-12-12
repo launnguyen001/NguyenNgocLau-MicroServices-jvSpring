@@ -44,14 +44,21 @@ public class SkuService {
 
   @Transactional(readOnly = true)
   public SkuDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    SkuEntity sku = find(id);
+    sellerOwnershipGuard.requireCanViewListing(ensureExists(sku.getListingId()));
+    if (!sellerOwnershipGuard.isAdministrator() && !sellerOwnershipGuard.isSeller() && !"ACTIVE".equals(sku.getSkuStatus())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "SKU not found: " + id);
+    }
+    return mapper.toResponse(sku);
   }
 
   @Transactional(readOnly = true)
   public List<SkuDtos.Response> list(UUID listingId) {
-    ensureExists(listingId);
-    return skus
-      .findByListingId(listingId)
+    sellerOwnershipGuard.requireCanViewListing(ensureExists(listingId));
+    List<SkuEntity> visible = sellerOwnershipGuard.isAdministrator() || sellerOwnershipGuard.isSeller()
+      ? skus.findByListingId(listingId)
+      : skus.findByListingIdAndSkuStatus(listingId, "ACTIVE");
+    return visible
       .stream()
       .map(mapper::toResponse)
       .toList();
@@ -81,10 +88,10 @@ public class SkuService {
   private void ensureEditable(UUID id) {
     ProductListingEntity l = ensureExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
-    if (
+    if (!sellerOwnershipGuard.isAdministrator() && (
       !"DRAFT".equals(l.getListingStatus()) &&
       !"REJECTED".equals(l.getListingStatus())
-    ) throw new ResponseStatusException(
+    )) throw new ResponseStatusException(
       HttpStatus.CONFLICT,
       "SKUs can only be changed on draft or rejected listings"
     );

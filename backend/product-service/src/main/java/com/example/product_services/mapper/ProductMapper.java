@@ -34,6 +34,7 @@ public class ProductMapper {
       e.getSlug(),
       e.getDescription(),
       e.getApprovalStatus(),
+      e.isActive(),
       e.getCreatedAt(),
       e.getUpdatedAt()
     );

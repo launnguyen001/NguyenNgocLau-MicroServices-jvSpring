@@ -7,6 +7,8 @@ import com.example.user_service.enums.AccountStatus;
 import com.example.user_service.exception.AuthenticationException;
 import com.example.user_service.repository.UserCredentialRepository;
 import com.example.user_service.repository.UserRepository;
+import com.example.user_service.repository.SellerMembershipRepository;
+import com.example.user_service.enums.MembershipStatus;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
   private final UserRepository users;
+  private final SellerMembershipRepository sellerMemberships;
   private final UserCredentialRepository credentials;
   private final JdbcTemplate jdbc;
   private final PasswordEncoder passwordEncoder;
@@ -35,6 +38,7 @@ public class AuthService {
 
   public AuthService(
     UserRepository users,
+    SellerMembershipRepository sellerMemberships,
     UserCredentialRepository credentials,
     JdbcTemplate jdbc,
     PasswordEncoder passwordEncoder,
@@ -42,6 +46,7 @@ public class AuthService {
     @Value("${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds
   ) {
     this.users = users;
+    this.sellerMemberships = sellerMemberships;
     this.credentials = credentials;
     this.jdbc = jdbc;
     this.passwordEncoder = passwordEncoder;
@@ -91,6 +96,11 @@ public class AuthService {
         user.getId()
       )
     );
+    List<String> sellerIds = sellerMemberships.findAllByUser_Id(user.getId())
+      .stream()
+      .filter(membership -> membership.getMembershipStatus() == MembershipStatus.ACTIVE)
+      .map(membership -> membership.getId().getSellerId().toString())
+      .toList();
 
     Instant now = Instant.now();
     JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -102,6 +112,7 @@ public class AuthService {
       .claim("email", user.getEmail())
       .claim("roles", roles)
       .claim("authorities", authorities)
+      .claim("seller_ids", sellerIds)
       .build();
 
     String token = jwtEncoder

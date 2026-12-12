@@ -33,6 +33,9 @@ public class ProductEntity {
   @Column(name = "approval_status", nullable = false, length = 24)
   private String approvalStatus = "PENDING_REVIEW";
 
+  @Column(name = "is_active", nullable = false)
+  private boolean active = true;
+
   @Column(name = "submitted_at")
   private Instant submittedAt;
 
@@ -103,11 +106,39 @@ public class ProductEntity {
     return approvalStatus;
   }
 
+  public void setApprovalStatus(String approvalStatus) {
+    this.approvalStatus = approvalStatus;
+  }
+
+  public boolean isActive() {
+    return active;
+  }
+
+  public void setActive(boolean active) {
+    this.active = active;
+  }
+
   public Instant getCreatedAt() {
     return createdAt;
   }
 
   public Instant getUpdatedAt() {
     return updatedAt;
+  }
+
+  public void setSubmittedAt(Instant submittedAt) {
+    this.submittedAt = submittedAt;
+  }
+
+  public void setReviewedAt(Instant reviewedAt) {
+    this.reviewedAt = reviewedAt;
+  }
+
+  public void setReviewedByUserId(UUID reviewedByUserId) {
+    this.reviewedByUserId = reviewedByUserId;
+  }
+
+  public void setRejectionReason(String rejectionReason) {
+    this.rejectionReason = rejectionReason;
   }
 }

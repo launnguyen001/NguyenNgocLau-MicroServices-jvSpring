@@ -9,6 +9,9 @@ import com.example.product_services.mapper.ProductListingMapper;
 import com.example.product_services.repository.ProductListingRepository;
 import com.example.product_services.repository.ProductRepository;
 import java.util.UUID;
+import java.time.Instant;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -74,19 +77,49 @@ public class ProductListingService {
 
   @Transactional(readOnly = true)
   public ProductListingDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    ProductListingEntity listing = find(id);
+    sellerOwnershipGuard.requireCanViewListing(listing);
+    return mapper.toResponse(listing);
   }
 
   @Transactional(readOnly = true)
   public Page<ProductListingDtos.Response> list(Pageable pageable) {
-    return listings.findAll(pageable).map(mapper::toResponse);
+    Page<ProductListingEntity> result;
+    if (sellerOwnershipGuard.isAdministrator()) {
+      result = listings.findAll(pageable);
+    } else if (sellerOwnershipGuard.isSeller()) {
+      var sellerIds = sellerOwnershipGuard.activeSellerIds();
+      result = sellerIds.isEmpty()
+        ? Page.empty(pageable)
+        : listings.findBySellerIdIn(sellerIds, pageable);
+    } else {
+      result = listings.findPublicListings(pageable);
+    }
+    return result.map(mapper::toResponse);
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ProductListingDtos.Response> listMine(Pageable pageable) {
+    if (sellerOwnershipGuard.isAdministrator()) return listings.findAll(pageable).map(mapper::toResponse);
+    if (!sellerOwnershipGuard.isSeller()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
+    var sellerIds = sellerOwnershipGuard.activeSellerIds();
+    return sellerIds.isEmpty()
+      ? Page.empty(pageable)
+      : listings.findBySellerIdIn(sellerIds, pageable).map(mapper::toResponse);
   }
 
   public ProductListingDtos.Response update(UUID id, ProductListingDtos.UpdateRequest request) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (!"DRAFT".equals(entity.getListingStatus()) && !"REJECTED".equals(entity.getListingStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only draft or rejected listings can be edited");
+    if (
+      !sellerOwnershipGuard.isAdministrator() &&
+      !"DRAFT".equals(entity.getListingStatus()) &&
+      !"REJECTED".equals(entity.getListingStatus())
+    ) {
+      throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Only draft or rejected listings can be edited"
+      );
     }
     mapper.update(entity, request);
     ProductListingEntity saved = listings.saveAndFlush(entity);
@@ -95,11 +128,47 @@ public class ProductListingService {
     return response;
   }
 
+  public ProductListingDtos.Response updateStatus(
+    UUID id,
+    ProductListingDtos.StatusRequest request
+  ) {
+    ProductListingEntity listing = find(id);
+    String status = request.listingStatus();
+    if (sellerOwnershipGuard.isAdministrator()) {
+      listing.setListingStatus(status);
+      listing.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason() : null);
+      if ("PENDING_REVIEW".equals(status)) {
+        listing.setSubmittedAt(Instant.now());
+        listing.setReviewedAt(null);
+        listing.setReviewedByUserId(null);
+      } else if ("APPROVED".equals(status) || "REJECTED".equals(status)) {
+        listing.setReviewedAt(Instant.now());
+        listing.setReviewedByUserId(currentUserId());
+      }
+    } else {
+      sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
+      if (!"PENDING_REVIEW".equals(status) ||
+        (!"DRAFT".equals(listing.getListingStatus()) && !"REJECTED".equals(listing.getListingStatus()))) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Sellers can submit only draft or rejected listings for review");
+      }
+      listing.setListingStatus("PENDING_REVIEW");
+      listing.setSubmittedAt(Instant.now());
+      listing.setRejectionReason(null);
+    }
+    return mapper.toResponse(listings.saveAndFlush(listing));
+  }
+
   public void delete(UUID id) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (!"DRAFT".equals(entity.getListingStatus()) && !"REJECTED".equals(entity.getListingStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only draft or rejected listings can be deleted");
+    if (!sellerOwnershipGuard.isAdministrator() && (
+      !"DRAFT".equals(entity.getListingStatus()) &&
+      !"REJECTED".equals(entity.getListingStatus())
+    )) {
+      throw new ResponseStatusException(
+        HttpStatus.CONFLICT,
+        "Only draft or rejected listings can be deleted"
+      );
     }
     listings.delete(entity);
     afterCommit(() -> listingSearch.delete(id));
@@ -119,5 +188,13 @@ public class ProductListingService {
     return listings.findById(id).orElseThrow(() ->
       new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found: " + id)
     );
+  }
+
+  private UUID currentUserId() {
+    var authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication instanceof JwtAuthenticationToken jwt) {
+      return UUID.fromString(jwt.getToken().getSubject());
+    }
+    return null;
   }
 }

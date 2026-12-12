@@ -23,7 +23,9 @@ public class DemoCredentialSeeder implements ApplicationRunner {
     PasswordEncoder passwordEncoder,
     @Value("${DEMO_ADMIN_PASSWORD:}") String adminPassword,
     @Value("${DEMO_CUSTOMER_PASSWORD:}") String customerPassword,
-    @Value("${DEMO_SELLER_PASSWORD:}") String sellerPassword
+    @Value("${DEMO_SELLER_PASSWORD:}") String sellerPassword,
+    @Value("${DEMO_SELLER_2_PASSWORD:}") String seller2Password,
+    @Value("${DEMO_SELLER_3_PASSWORD:}") String seller3Password
   ) {
     this.jdbc = jdbc;
     this.passwordEncoder = passwordEncoder;
@@ -39,6 +41,14 @@ public class DemoCredentialSeeder implements ApplicationRunner {
       new DemoAccount(
         UUID.fromString("30000000-0000-4000-8000-000000000003"),
         sellerPassword
+      ),
+      new DemoAccount(
+        UUID.fromString("30000000-0000-4000-8000-000000000004"),
+        seller2Password
+      ),
+      new DemoAccount(
+        UUID.fromString("30000000-0000-4000-8000-000000000005"),
+        seller3Password
       )
     );
   }

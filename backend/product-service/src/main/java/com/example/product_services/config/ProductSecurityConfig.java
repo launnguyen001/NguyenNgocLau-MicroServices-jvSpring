@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -78,6 +77,12 @@ public class ProductSecurityConfig {
           .requestMatchers("/actuator/health")
           .permitAll()
           .requestMatchers(
+            HttpMethod.PATCH,
+            "/api/v1/products/*/approval",
+            "/api/v1/products/*/active"
+          )
+          .hasAuthority("ROLE_ADMIN")
+          .requestMatchers(
             HttpMethod.GET,
             "/api/v1/brands/**",
             "/api/v1/categories/**",
@@ -91,15 +96,15 @@ public class ProductSecurityConfig {
           )
           .permitAll()
           .requestMatchers("/api/v1/brands/**")
-          .hasAuthority("brand:manage")
+          .hasAnyAuthority("brand:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/categories/**")
-          .hasAuthority("category:manage")
+          .hasAnyAuthority("category:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/products/**")
-          .hasAuthority("product:manage")
+          .hasAnyAuthority("product:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/skus/*/specifications/**")
-          .hasAuthority("sku-specification:manage")
+          .hasAnyAuthority("sku-specification:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/skus/**")
-          .hasAuthority("sku:manage")
+          .hasAnyAuthority("sku:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/listings/**")
           .hasAnyAuthority("listing:manage", "ROLE_ADMIN")
           .requestMatchers("/api/v1/listing-media/**")
@@ -107,16 +112,17 @@ public class ProductSecurityConfig {
           .requestMatchers("/api/v1/listing-highlights/**")
           .hasAnyAuthority("listing-highlight:manage", "ROLE_ADMIN")
           .requestMatchers(HttpMethod.POST, "/api/v1/reviews/**")
-          .hasAuthority("review:create")
+          .hasAnyAuthority("review:create", "ROLE_ADMIN")
           .requestMatchers(HttpMethod.PUT, "/api/v1/reviews/**")
-          .hasAnyAuthority("review:manage-own", "review:moderate")
+          .hasAnyAuthority("review:manage-own", "review:moderate", "ROLE_ADMIN")
           .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**")
-          .hasAnyAuthority("review:manage-own", "review:moderate")
+          .hasAnyAuthority("review:manage-own", "review:moderate", "ROLE_ADMIN")
           .requestMatchers("/api/v1/review-images/**")
           .hasAnyAuthority(
             "review:create",
             "review:manage-own",
-            "review:moderate"
+            "review:moderate",
+            "ROLE_ADMIN"
           )
           // Inventory and reservation endpoints remain admin-only until seller ownership
           // is enforced against the SKU -> Listing aggregate for every operation.

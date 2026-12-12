@@ -8,8 +8,8 @@ Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data paramet
 |---|---|---|
 | Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
 | Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
-| Product | `GET, POST /products`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}` |
-| Seller Listing | `GET, POST /listings`, `GET /listings/search` | `GET, PUT, DELETE /listings/{id}` |
+| Product | `GET, POST /products`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}`, admin `PATCH /products/{id}/approval`, `PATCH /products/{id}/active` |
+| Seller Listing | `GET, POST /listings`, seller `GET /listings/mine` | `GET, PUT, DELETE /listings/{id}`, seller/admin `PATCH /listings/{id}/status` |
 | Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
 | Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
 | SKU | `POST /skus`, `GET /listings/{listingId}/skus` | `GET, PUT, DELETE /skus/{id}` |
@@ -30,7 +30,7 @@ Example: `GET /api/v1/listings/search?q=iphone&brandId={uuid}&minPrice=10000000&
 
 The response contains `items`, `total`, `page`, `size`, and OpenSearch `aggregations` for brands, categories, and sellers. Each item includes its denormalized product, listing, seller identity, SKU, media, and per-currency price range data.
 
-Only listings with `listing_status = APPROVED`, whose Product, Brand, and Category are approved (and Brand/Category active), are indexed. Search applies the approved-listing filter again. The current service does not yet expose Listing moderation endpoints; an administrator workflow must set the existing status before a listing becomes searchable.
+Only listings with `listing_status = APPROVED`, whose Product is approved and active and whose Brand and Category are approved (and active), are indexed. Search applies these visibility filters again.
 
 Seller display name and slug are copied from User Service at listing creation into `product_listings` for indexing. A seller profile rename requires a later refresh/synchronization from User Service.
 
@@ -68,16 +68,29 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 ## Domain constraints
 
-- Brand, Category, and Product records start in `PENDING_REVIEW`.
-- Seller Listing can only be created for an `APPROVED` Product.
+- Brand, Category, and Product records start in `PENDING_REVIEW`. Products also have a separate `active` flag; public product reads require both `APPROVED` and active.
+- Category parent must exist; direct self-parenting is rejected.
+- Product must reference an existing Brand and Category in this service.
+- Seller Listing can only be created for an `APPROVED` Product. Seller ID is an external User Service identifier. Public listing reads expose only approved listings for public products; sellers see only their own listings and admins can see all listings.
 - A seller can have at most one Listing for a given Product.
 - Listing content, media, highlights, and SKUs can only be changed while the Listing is `DRAFT` or `REJECTED`.
 - SKU price is stored in PostgreSQL `NUMERIC(19,4)`; currency must be three uppercase letters.
 - PostgreSQL is authoritative; MongoDB stores flexible SKU attributes; OpenSearch stores derived search projections.
 
+## Catalog and listing access
+
+- Anonymous users and customers may browse only products with `approvalStatus=APPROVED` and `active=true`; direct item reads, pagination, and OpenSearch queries use the same rule. Other statuses return `404` on item reads.
+- Admins can read all products and use `PATCH /products/{id}/approval` with `{"approvalStatus":"APPROVED"}` (or `REJECTED`, `PENDING_REVIEW`, `DRAFT`) and `PATCH /products/{id}/active` with `{"active":false}`.
+- Public listing reads expose approved listings attached to approved, active products. Sellers get only listings for their active memberships from `GET /listings` or `/listings/mine`; reads of another seller's listing and its SKU/media/highlight/specification data return `404`.
+- Sellers may edit only their own draft or rejected listings and their child data; they can submit a draft/rejected listing with `PATCH /listings/{id}/status` and `{"listingStatus":"PENDING_REVIEW"}`. Admins can read/edit all listings and set any allowed listing status through that endpoint.
+- User Service login JWTs include active seller membership IDs in `seller_ids`. Product Service also checks membership with User Service before seller reads/writes, so removed memberships are denied even while an older token remains valid. Log in again after a new membership is created to refresh that claim.
+
 ## Not implemented yet
 
 - Category-specific specification templates and validation against category schemas.
-- Product/Listing approval and moderation endpoints, authentication/authorization, and verification of customer purchase through Order Service.
-- Event-driven seller profile rename propagation from User Service.
-- A durable transactional outbox; scheduled full reconciliation is the current recovery mechanism.
+- Authentication/authorization outside product and listing ownership rules, and verification of customer purchase through Order Service.
+- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged, and search returns `503` while OpenSearch is unavailable.
+
+## Service boundaries
+
+PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product writes update the index after PostgreSQL commits. Search uses `name`, `slug`, and `description` through `GET /api/v1/products/search?q=...` (default page size 20, maximum 100); non-admin search is filtered to approved, active products. Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).

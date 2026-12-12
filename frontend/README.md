@@ -1,0 +1,252 @@
+# NNL Marketplace — Frontend
+
+Giao diện Next.js (App Router, JavaScript, Tailwind CSS) cho hệ thống marketplace
+đa nhà bán. Frontend gọi trực tiếp các API hiện có của **User Service** và
+**Product Service** thông qua rewrite proxy của Next.js, không cần cấu hình CORS
+ở backend.
+
+## Công nghệ
+
+- Next.js `16.5.1` (App Router, Turbopack)
+- React `19.3.1`
+- Tailwind CSS `4.3.3`
+- ESLint (`eslint-config-next`)
+- JavaScript thuần, không dùng TypeScript
+
+## Yêu cầu
+
+- Node.js 20+ và npm
+- User Service chạy ở `http://127.0.0.1:8082`
+- Product Service chạy ở `http://127.0.0.1:8081`
+- PostgreSQL / Redis / OpenSearch / MongoDB theo hướng dẫn của từng backend
+
+## Cài đặt
+
+```bash
+cd frontend
+npm install
+```
+
+Tạo file `.env.local` nếu backend không chạy ở cổng mặc định:
+
+```bash
+cp .env.example .env.local
+```
+
+```dotenv
+USER_SERVICE_URL=http://127.0.0.1:8082
+PRODUCT_SERVICE_URL=http://127.0.0.1:8081
+```
+
+## Chạy backend
+
+Từ thư mục gốc dự án, khởi động hạ tầng (DDEV) và chạy từng service:
+
+```bash
+ddev start
+
+# Terminal 1 — Product Service (:8081)
+cd backend/product-service
+./mvnw spring-boot:run
+
+# Terminal 2 — User Service (:8082)
+cd backend/user-service
+./mvnw spring-boot:run
+```
+
+Kiểm tra nhanh:
+
+```bash
+curl http://127.0.0.1:8081/actuator/health
+curl http://127.0.0.1:8082/actuator/health
+```
+
+## Chạy frontend
+
+```bash
+cd frontend
+npm run dev
+```
+
+Mở <http://localhost:3000>.
+
+Các script khác:
+
+```bash
+npm run lint    # ESLint
+npm run build   # Production build
+npm run start   # Chạy bản build production
+```
+
+## Proxy API
+
+`next.config.mjs` cấu hình rewrite để tránh CORS:
+
+| Đường dẫn frontend | Đích backend |
+|---|---|
+| `/api/user/*` | `USER_SERVICE_URL/api/v1/*` |
+| `/api/product/*` | `PRODUCT_SERVICE_URL/api/v1/*` |
+| `/health/user` | `USER_SERVICE_URL/actuator/health` |
+| `/health/product` | `PRODUCT_SERVICE_URL/api/v1/products?size=1` (public probe) |
+
+`api.js` tự gắn `Authorization: Bearer <token>` cho mọi request (trừ login).
+Khi gặp `401`, frontend phát sự kiện `marketplace:unauthorized` và tự đăng xuất.
+
+## Đăng nhập và phân quyền
+
+- JWT được lưu ở `localStorage` với key `nnl-marketplace.auth`.
+- Payload JWT được giải mã để lấy `user_id`, `email`, `roles`, `authorities`.
+- Khu vực `/admin/*` yêu cầu role `ADMIN`; tài khoản không phải admin sẽ thấy
+  màn hình từ chối truy cập.
+- Khu vực `/seller/*` yêu cầu đăng nhập và tài khoản phải là thành viên đang
+  hoạt động của ít nhất một nhà bán. Seller chưa có membership sẽ thấy hướng dẫn
+  liên hệ quản trị viên.
+- Sau khi đăng nhập, admin được chuyển tới `/admin`, seller tới `/seller`, khách
+  hàng tới `/account` (trừ khi có tham số `?next=`).
+- Đây là mô hình dành cho môi trường phát triển. Khi triển khai thật, nên dùng
+  cookie `HttpOnly` và backend authorization đầy đủ.
+
+### Tài khoản demo
+
+Các tài khoản này được seed bởi User Service
+(`V2__seed_demo_users_profiles_and_rbac.sql`):
+
+| Vai trò | Email | Mật khẩu |
+|---|---|---|
+| Admin | `admin@example.test` | `demo-admin-123` |
+| Customer | `customer@example.test` | `demo-customer-123` |
+| Seller | `seller@example.test` | `demo-seller-123` |
+
+## Phạm vi giao diện
+
+### Cửa hàng (client)
+
+| Route | Chức năng |
+|---|---|
+| `/` | Trang chủ, sản phẩm nổi bật, danh mục, thương hiệu |
+| `/products` | Tìm kiếm, lọc theo danh mục/thương hiệu, sắp xếp, phân trang |
+| `/products/[id]` | Chi tiết sản phẩm, listing, media, highlight, SKU, đánh giá |
+| `/login` | Đăng nhập JWT, chọn nhanh tài khoản demo |
+| `/account` | Hồ sơ, cập nhật tài khoản, CRUD địa chỉ |
+
+Tìm kiếm dùng `/products/search?q=...` (OpenSearch). Nếu OpenSearch chưa sẵn
+sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
+
+### Quản trị (admin)
+
+| Route | Chức năng |
+|---|---|
+| `/admin` | Dashboard số liệu, quick actions, trạng thái kết nối service |
+| `/admin/products` | CRUD sản phẩm, tìm kiếm, liên kết brand/category |
+| `/admin/brands` | CRUD thương hiệu |
+| `/admin/categories` | CRUD danh mục (kể cả danh mục cha) |
+| `/admin/listings` | Danh sách và CRUD listing |
+| `/admin/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications (MongoDB) |
+| `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement |
+| `/admin/reservations` | Danh sách reservation, tạo giữ hàng, release/commit |
+| `/admin/reviews` | Đánh giá đã duyệt, lọc theo sản phẩm, xem chi tiết + ảnh |
+| `/admin/users` | CRUD người dùng, soft-close |
+| `/admin/users/[id]` | Hồ sơ người dùng và CRUD địa chỉ |
+| `/admin/sellers` | CRUD nhà bán |
+| `/admin/sellers/[id]` | Hồ sơ seller, địa chỉ BUSINESS/WAREHOUSE/RETURN, payout account |
+
+### Kênh người bán (seller)
+
+Kênh riêng tại `/seller`, tách khỏi `/admin`. Dữ liệu listing, SKU, media,
+highlight, specification và review được giới hạn theo seller đang chọn.
+
+| Route | Chức năng |
+|---|---|
+| `/seller` | Dashboard listing/SKU/sản phẩm, việc cần làm, trạng thái cửa hàng |
+| `/seller/listings` | Danh sách listing của seller, tạo/sửa/xoá listing DRAFT/REJECTED |
+| `/seller/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications |
+| `/seller/products` | Catalog read-only, chọn sản phẩm `APPROVED` để tạo listing |
+| `/seller/reviews` | Đánh giá đã duyệt của sản phẩm thuộc seller, xem chi tiết + ảnh |
+| `/seller/settings` | Thông tin cửa hàng, địa chỉ, tài khoản nhận tiền |
+
+## Endpoint đã sử dụng
+
+### User Service
+
+- `POST /auth/login`
+- `GET/POST /users`, `GET/PUT/DELETE /users/{id}`
+- `PUT /users/{id}/profile`
+- `GET/POST /users/{userId}/addresses`, `GET/PUT/DELETE /users/{userId}/addresses/{id}`
+- `GET/POST /sellers`, `GET/PUT/DELETE /sellers/{id}`
+- `GET /sellers/{sellerId}/members/{userId}/active` (kiểm tra membership của seller)
+- `GET/POST /sellers/{sellerId}/addresses`, `GET/PUT/DELETE /sellers/{sellerId}/addresses/{id}`
+- `GET/POST /sellers/{sellerId}/payout-accounts`, `GET/PUT/DELETE /sellers/{sellerId}/payout-accounts/{id}`
+
+### Product Service
+
+- `GET/POST /brands`, `GET/PUT/DELETE /brands/{id}`
+- `GET/POST /categories`, `GET/PUT/DELETE /categories/{id}`
+- `GET/POST /products`, `GET/PUT/DELETE /products/{id}`, `GET /products/search?q=`
+- `GET/POST /listings`, `GET/PUT/DELETE /listings/{id}`
+- `POST /listing-media`, `GET /listings/{listingId}/media`, `GET/PUT/DELETE /listing-media/{id}`
+- `POST /listing-highlights`, `GET /listings/{listingId}/highlights`, `GET/PUT/DELETE /listing-highlights/{id}`
+- `POST /skus`, `GET /listings/{listingId}/skus`, `GET/PUT/DELETE /skus/{id}`
+- `GET/POST /skus/{skuId}/specifications`, `PUT/DELETE /skus/{skuId}/specifications`
+- `POST /inventories`, `GET /inventories`, `GET /inventories/{id}`, `GET /inventories/{id}/movements`, `POST /inventories/{id}/adjustments`
+- `GET/POST /inventory-reservations`, `GET /inventory-reservations/{id}`, `POST /inventory-reservations/{id}/release`, `POST /inventory-reservations/{id}/commit`
+- `GET/POST /reviews`, `GET/PUT/DELETE /reviews/{id}`
+- `GET /reviews/{reviewId}/images`
+
+## Giới hạn hiện tại
+
+Các giới hạn dưới đây đến từ backend, không phải từ frontend:
+
+- **Order / Cart / Payment / Shipping / Admin / Chat**: các service mới là stub,
+  chưa có controller. Vì vậy giao diện chưa có giỏ hàng hay checkout.
+- **Duyệt sản phẩm**: sản phẩm mới tạo ở `PENDING_REVIEW` nhưng chưa có endpoint
+  duyệt. Listing chỉ tạo được cho sản phẩm `APPROVED`, nên cần duyệt dữ liệu ở
+  database trước khi thử luồng listing.
+- **Duyệt đánh giá**: đánh giá mới ở `PENDING`; API public chỉ trả về `APPROVED`
+  và chưa có endpoint moderation. Trang `/admin/reviews` chỉ xem được đánh giá
+  đã duyệt.
+- **Inventory**: không có PUT/DELETE; mọi thay đổi phải qua adjustment với
+  `idempotencyKey`.
+- **Reservation**: cần `orderId` từ Order Service (chưa triển khai), hiện phải
+  nhập UUID thủ công.
+- **Payout account**: `accountReference` chỉ trả về 4 ký tự cuối; khi cập nhật
+  phải nhập lại toàn bộ tham chiếu và verification reset về `PENDING`.
+- **Payout encryption key**: User Service cần biến
+  `USER_PAYOUT_ENCRYPTION_KEY_BASE64` (Base64 của đúng 32 byte). Nếu thiếu,
+  endpoint tạo/cập nhật payout trả HTTP 500; xem `backend/user-service/.env.example`.
+- **Seller membership**: User Service chưa có endpoint “list seller của tôi”.
+  Frontend tải `/sellers?size=200` rồi kiểm tra
+  `/sellers/{sellerId}/members/{userId}/active` cho từng seller. Cách này đúng
+  nhưng không mở rộng tốt khi có rất nhiều seller.
+- **Seller inventory**: Product Service đang giới hạn `/inventories/**` và
+  `/inventory-reservations/**` cho `ROLE_ADMIN`, nên kênh người bán chưa có màn
+  hình tồn kho dù JWT seller có authority `inventory:*`.
+- **Seller catalog**: seller không có `product:manage`, nên `/seller/products`
+  chỉ đọc catalog và tạo listing từ sản phẩm `APPROVED`.
+- **Seller review**: `GET /reviews` chỉ lọc theo `productId`, không có
+  `sellerId`/`listingId`; trang seller tải tối đa 200 đánh giá gần nhất rồi lọc
+  theo sản phẩm của cửa hàng.
+- **User create**: API tạo user không đặt mật khẩu đăng nhập.
+
+## Cấu trúc thư mục
+
+```text
+src/
+├── app/
+│   ├── (shop)/            # Cửa hàng: home, products, login, account
+│   ├── admin/             # Khu quản trị
+│   └── seller/            # Kênh người bán
+├── components/
+│   ├── admin/             # Admin shell/layout
+│   ├── catalog/           # Listing workspace dùng chung admin/seller
+│   ├── seller/            # Seller shell/layout
+│   ├── shop/              # Header, footer, layout, product card
+│   ├── icons.js           # Bộ icon SVG nội bộ
+│   └── ui.js              # Button, Card, Modal, Form, Table, Pagination…
+└── lib/
+    ├── api.js             # API client, proxy mapping, lỗi, health check
+    ├── auth-context.js    # JWT login/logout và role helpers
+    ├── seller-context.js  # Seller hiện tại, membership, seller switcher
+    ├── seller-fields.js   # Field config cho địa chỉ/payout seller
+    ├── format.js          # Định dạng tiền, ngày, trạng thái, UUID
+    └── hooks.js           # useAsync, useDebouncedValue, useMediaQuery
+```

@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface SkuRepository extends JpaRepository<SkuEntity, UUID> {
   boolean existsByListingIdAndSellerSku(UUID listingId, String sellerSku);
   List<SkuEntity> findByListingId(UUID listingId);
+  List<SkuEntity> findByListingIdAndSkuStatus(UUID listingId, String skuStatus);
 }

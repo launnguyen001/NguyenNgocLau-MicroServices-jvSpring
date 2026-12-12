@@ -10,8 +10,8 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 import com.example.product_services.service.ProductSearchService;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @RestController
 @RequestMapping("/api/v1/products")
@@ -56,7 +56,10 @@ public class ProductController {
     if (page < 0 || size < 1 || size > 100) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be non-negative and size must be between 1 and 100");
     }
-    return search.search(q.trim(), page, size);
+    boolean administrator = SecurityContextHolder.getContext().getAuthentication() != null &&
+      SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
+        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    return search.search(q.trim(), page, size, administrator);
   }
 
   @GetMapping("/{id}")
@@ -70,6 +73,22 @@ public class ProductController {
     @Valid @RequestBody ProductDtos.UpdateRequest r
   ) {
     return service.update(id, r);
+  }
+
+  @PatchMapping("/{id}/approval")
+  public ProductDtos.Response updateApproval(
+    @PathVariable UUID id,
+    @Valid @RequestBody ProductDtos.ApprovalRequest request
+  ) {
+    return service.updateApproval(id, request);
+  }
+
+  @PatchMapping("/{id}/active")
+  public ProductDtos.Response updateActive(
+    @PathVariable UUID id,
+    @Valid @RequestBody ProductDtos.ActiveRequest request
+  ) {
+    return service.updateActive(id, request.active());
   }
 
   @DeleteMapping("/{id}")

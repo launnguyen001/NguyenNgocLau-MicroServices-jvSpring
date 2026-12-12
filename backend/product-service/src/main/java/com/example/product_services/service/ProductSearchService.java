@@ -93,19 +93,29 @@ public class ProductSearchService {
     }
   }
 
-  public Page<ProductDtos.Response> search(String query, int page, int size) {
+  public Page<ProductDtos.Response> search(String query, int page, int size, boolean administrator) {
     try {
+      Map<String, Object> textQuery = Map.of("multi_match", Map.of(
+        "query", query,
+        "fields", new String[] { "name^3", "slug^2", "description" },
+        "type", "best_fields",
+        "operator", "and"
+      ));
+      Object searchQuery = administrator
+        ? textQuery
+        : Map.of("bool", Map.of(
+          "must", textQuery,
+          "filter", java.util.List.of(
+            Map.of("term", Map.of("approvalStatus.keyword", "APPROVED")),
+            Map.of("term", Map.of("active", true))
+          )
+        ));
       JsonNode result = client.post()
         .uri("/{index}/_search", index)
         .body(Map.of(
           "from", page * size,
           "size", size,
-          "query", Map.of("multi_match", Map.of(
-            "query", query,
-            "fields", new String[] { "name^3", "slug^2", "description" },
-            "type", "best_fields",
-            "operator", "and"
-          ))
+          "query", searchQuery
         ))
         .retrieve()
         .body(JsonNode.class);
@@ -124,6 +134,7 @@ public class ProductSearchService {
             source.path("slug").asText(),
             source.path("description").isNull() ? null : source.path("description").asText(),
             source.path("approvalStatus").asText(),
+            source.path("active").asBoolean(false),
             java.time.Instant.parse(source.path("createdAt").asText()),
             java.time.Instant.parse(source.path("updatedAt").asText())
           ));

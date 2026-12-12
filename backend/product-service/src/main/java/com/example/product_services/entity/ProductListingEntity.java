@@ -72,6 +72,15 @@ public class ProductListingEntity {
   public String getDescription() { return description; }
   public void setDescription(String v) { description = v; }
   public String getListingStatus() { return listingStatus; }
+  public void setListingStatus(String v) { listingStatus = v; }
+  public Instant getSubmittedAt() { return submittedAt; }
+  public void setSubmittedAt(Instant v) { submittedAt = v; }
+  public Instant getReviewedAt() { return reviewedAt; }
+  public void setReviewedAt(Instant v) { reviewedAt = v; }
+  public UUID getReviewedByUserId() { return reviewedByUserId; }
+  public void setReviewedByUserId(UUID v) { reviewedByUserId = v; }
+  public String getRejectionReason() { return rejectionReason; }
+  public void setRejectionReason(String v) { rejectionReason = v; }
   public Instant getCreatedAt() { return createdAt; }
   public Instant getUpdatedAt() { return updatedAt; }
 }

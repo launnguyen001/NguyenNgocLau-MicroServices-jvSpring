@@ -57,6 +57,7 @@ public class SkuSpecificationService {
   }
 
   public SkuSpecificationDtos.Response get(UUID skuId) {
+    ensureSkuViewable(skuId);
     return mapper.toResponse(find(skuId));
   }
 
@@ -109,6 +110,23 @@ public class SkuSpecificationService {
         )
       );
     sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
+    if (!sellerOwnershipGuard.isAdministrator() &&
+      !"DRAFT".equals(listing.getListingStatus()) &&
+      !"REJECTED".equals(listing.getListingStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Specifications can only be changed on draft or rejected listings");
+    }
+  }
+
+  private void ensureSkuViewable(UUID skuId) {
+    SkuEntity sku = skus.findById(skuId)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "SKU not found: " + skuId));
+    ProductListingEntity listing = listings.findById(sku.getListingId())
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found: " + sku.getListingId()));
+    sellerOwnershipGuard.requireCanViewListing(listing);
+    if (!sellerOwnershipGuard.isAdministrator() && !sellerOwnershipGuard.isSeller() &&
+      !"ACTIVE".equals(sku.getSkuStatus())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "SKU specifications not found: " + skuId);
+    }
   }
 
   private void ensureSkuExists(UUID skuId) {

@@ -41,6 +41,17 @@ public class ProductListingController {
     return service.list(p);
   }
 
+  @GetMapping("/mine")
+  public Page<ProductListingDtos.Response> mine(
+    @PageableDefault(
+      size = 20,
+      sort = "createdAt",
+      direction = Sort.Direction.DESC
+    ) Pageable p
+  ) {
+    return service.listMine(p);
+  }
+
   @GetMapping("/{id}")
   public ProductListingDtos.Response get(@PathVariable UUID id) {
     return service.get(id);
@@ -52,6 +63,14 @@ public class ProductListingController {
     @Valid @RequestBody ProductListingDtos.UpdateRequest r
   ) {
     return service.update(id, r);
+  }
+
+  @PatchMapping("/{id}/status")
+  public ProductListingDtos.Response updateStatus(
+    @PathVariable UUID id,
+    @Valid @RequestBody ProductListingDtos.StatusRequest request
+  ) {
+    return service.updateStatus(id, request);
   }
 
   @DeleteMapping("/{id}")

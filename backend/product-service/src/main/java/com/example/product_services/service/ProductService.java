@@ -8,12 +8,16 @@ import com.example.product_services.repository.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.UUID;
+import java.time.Instant;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -70,12 +74,20 @@ public class ProductService {
     key = "#id.toString()"
   )
   public ProductDtos.Response get(UUID id) {
+    if (isAdministrator()) return mapper.toResponse(find(id));
+    if (!products.isPublicProduct(id)) throw new ResponseStatusException(
+      HttpStatus.NOT_FOUND,
+      "Product not found: " + id
+    );
     return mapper.toResponse(find(id));
   }
 
   @Transactional(readOnly = true)
   public Page<ProductDtos.Response> list(Pageable p) {
-    return products.findAll(p).map(mapper::toResponse);
+    Page<ProductEntity> page = isAdministrator()
+      ? products.findAll(p)
+      : products.findPublicProducts(p);
+    return page.map(mapper::toResponse);
   }
 
   @EventListener(ApplicationReadyEvent.class)
@@ -104,6 +116,41 @@ public class ProductService {
     );
     mapper.update(e, r);
     ProductEntity saved = products.saveAndFlush(e);
+    entityManager.refresh(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> search.index(response));
+    return response;
+  }
+
+  @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
+  public ProductDtos.Response updateApproval(
+    UUID id,
+    ProductDtos.ApprovalRequest request
+  ) {
+    ProductEntity product = find(id);
+    String status = request.approvalStatus();
+    product.setApprovalStatus(status);
+    product.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason() : null);
+    if ("PENDING_REVIEW".equals(status)) {
+      product.setSubmittedAt(Instant.now());
+      product.setReviewedAt(null);
+      product.setReviewedByUserId(null);
+    } else {
+      product.setReviewedAt(Instant.now());
+      product.setReviewedByUserId(currentUserId());
+    }
+    ProductEntity saved = products.saveAndFlush(product);
+    entityManager.refresh(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> search.index(response));
+    return response;
+  }
+
+  @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
+  public ProductDtos.Response updateActive(UUID id, boolean active) {
+    ProductEntity product = find(id);
+    product.setActive(active);
+    ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
     afterCommit(() -> search.index(response));
@@ -152,5 +199,19 @@ public class ProductService {
           "Product not found: " + id
         )
       );
+  }
+
+  private boolean isAdministrator() {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    return authentication != null && authentication.getAuthorities().stream()
+      .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+  }
+
+  private UUID currentUserId() {
+    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    if (authentication instanceof JwtAuthenticationToken jwt) {
+      return UUID.fromString(jwt.getToken().getSubject());
+    }
+    return null;
   }
 }

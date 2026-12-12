@@ -1,5 +1,5 @@
 # User Service CRUD API
-Base path: `/api/v1`. All identifiers are UUIDs. No authentication or authorization is configured in this MVP. These endpoints must remain behind a trusted development network/gateway and must not be exposed publicly until authorization is added.
+Base path: `/api/v1`. All identifiers are UUIDs. Login tokens include the authenticated user ID, role/permission authorities, and active seller membership IDs (`seller_ids`) for downstream ownership checks. Most CRUD endpoints in this service still have no authentication or authorization and must remain behind a trusted development network/gateway.
 
 | Resource | Method + route | Behavior |
 |---|---|---|

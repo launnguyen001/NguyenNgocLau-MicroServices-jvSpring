@@ -40,12 +40,14 @@ public class ListingHighlightService {
 
   @Transactional(readOnly = true)
   public ListingHighlightDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    ListingHighlightEntity entity = find(id);
+    sellerOwnershipGuard.requireCanViewListing(ensureExists(entity.getListingId()));
+    return mapper.toResponse(entity);
   }
 
   @Transactional(readOnly = true)
   public List<ListingHighlightDtos.Response> list(UUID listingId) {
-    ensureExists(listingId);
+    sellerOwnershipGuard.requireCanViewListing(ensureExists(listingId));
     return highlights
       .findByListingIdOrderByDisplayOrderAsc(listingId)
       .stream()
@@ -72,10 +74,10 @@ public class ListingHighlightService {
   private void ensureEditable(UUID id) {
     ProductListingEntity l = ensureExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
-    if (
+    if (!sellerOwnershipGuard.isAdministrator() && (
       !"DRAFT".equals(l.getListingStatus()) &&
       !"REJECTED".equals(l.getListingStatus())
-    ) throw new ResponseStatusException(
+    )) throw new ResponseStatusException(
       HttpStatus.CONFLICT,
       "Highlights can only be changed on draft or rejected listings"
     );

@@ -3,6 +3,8 @@ package com.example.product_services.dto;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.UUID;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 public final class ProductDtos {
 
@@ -32,7 +34,15 @@ public final class ProductDtos {
     String slug,
     String description,
     String approvalStatus,
+    boolean active,
     Instant createdAt,
     Instant updatedAt
   ) {}
+
+  public record ApprovalRequest(
+    @NotBlank @Pattern(regexp = "DRAFT|PENDING_REVIEW|APPROVED|REJECTED") String approvalStatus,
+    @Size(max = 2000) String rejectionReason
+  ) {}
+
+  public record ActiveRequest(boolean active) {}
 }

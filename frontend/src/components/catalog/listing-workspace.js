@@ -1,0 +1,879 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import Icon from "@/components/icons";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmModal,
+  EmptyState,
+  EntityFormModal,
+  Field,
+  Input,
+  LoadingPanel,
+  Modal,
+  PageHeader,
+  SectionHeading,
+  StatusBadge,
+  Textarea,
+  buttonClass,
+} from "@/components/ui";
+import { useAsync } from "@/lib/hooks";
+import { api } from "@/lib/api";
+import {
+  formatDateTime,
+  formatMoney,
+  shortId,
+  valueOrDash,
+} from "@/lib/format";
+
+const MEDIA_FIELDS = [
+  {
+    name: "mediaType",
+    label: "Loại media",
+    type: "select",
+    required: true,
+    options: [
+      { value: "IMAGE", label: "IMAGE" },
+      { value: "VIDEO", label: "VIDEO" },
+    ],
+    defaultValue: "IMAGE",
+  },
+  {
+    name: "mediaUrl",
+    label: "URL media",
+    required: true,
+    fullWidth: true,
+    placeholder: "https://…",
+  },
+  { name: "thumbnailUrl", label: "URL thumbnail", fullWidth: true },
+  { name: "altText", label: "Alt text", fullWidth: true },
+  { name: "displayOrder", label: "Thứ tự", type: "number", min: 0, defaultValue: 0 },
+  { name: "primary", label: "Đặt làm media chính", type: "checkbox" },
+];
+
+const HIGHLIGHT_FIELDS = [
+  {
+    name: "content",
+    label: "Nội dung highlight",
+    type: "textarea",
+    required: true,
+    rows: 3,
+    fullWidth: true,
+  },
+  { name: "displayOrder", label: "Thứ tự", type: "number", min: 0, defaultValue: 0 },
+];
+
+const SKU_FIELDS = [
+  { name: "sellerSku", label: "Mã SKU của seller", required: true },
+  {
+    name: "price",
+    label: "Giá",
+    type: "number",
+    min: 0,
+    step: "0.0001",
+    required: true,
+  },
+  {
+    name: "currency",
+    label: "Tiền tệ",
+    required: true,
+    defaultValue: "VND",
+    help: "Ba chữ in hoa, ví dụ VND hoặc USD.",
+  },
+  {
+    name: "skuStatus",
+    label: "Trạng thái SKU",
+    type: "select",
+    options: [
+      { value: "ACTIVE", label: "ACTIVE" },
+      { value: "INACTIVE", label: "INACTIVE" },
+    ],
+    defaultValue: "ACTIVE",
+  },
+];
+
+function mediaPayload(values) {
+  return {
+    mediaType: values.mediaType,
+    mediaUrl: values.mediaUrl.trim(),
+    thumbnailUrl: values.thumbnailUrl.trim() || null,
+    altText: values.altText.trim() || null,
+    displayOrder: Math.max(0, Number(values.displayOrder) || 0),
+    primary: Boolean(values.primary),
+  };
+}
+
+function highlightPayload(values) {
+  return {
+    content: values.content.trim(),
+    displayOrder: Math.max(0, Number(values.displayOrder) || 0),
+  };
+}
+
+function SkuSpecsModal({ sku, open, onClose, onSaved }) {
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [existing, setExisting] = useState(false);
+  const [schemaVersion, setSchemaVersion] = useState("1");
+  const [json, setJson] = useState("{\n  \"color\": \"Black\"\n}");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open || !sku) return;
+    let active = true;
+    setLoading(true);
+    setError("");
+    api.product
+      .get(`/skus/${sku.id}/specifications`)
+      .then((data) => {
+        if (!active) return;
+        setExisting(true);
+        setSchemaVersion(data.schemaVersion || "1");
+        setJson(JSON.stringify(data.attributes || {}, null, 2));
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err?.status === 404) {
+          setExisting(false);
+          setSchemaVersion("1");
+          setJson("{\n  \"color\": \"Black\"\n}");
+        } else {
+          setError(err?.message || "Không tải được specifications.");
+        }
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [open, sku]);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      let attributes;
+      try {
+        attributes = JSON.parse(json);
+      } catch {
+        throw new Error("Attributes không phải JSON hợp lệ.");
+      }
+      if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) {
+        throw new Error("Attributes phải là một JSON object.");
+      }
+      if (!Object.keys(attributes).length) {
+        throw new Error("Attributes phải có ít nhất một thuộc tính.");
+      }
+      const payload = {
+        attributes,
+        schemaVersion: schemaVersion.trim() || null,
+      };
+      if (existing) {
+        await api.product.put(`/skus/${sku.id}/specifications`, payload);
+      } else {
+        await api.product.post(`/skus/${sku.id}/specifications`, payload);
+      }
+      onSaved?.();
+      onClose?.();
+    } catch (err) {
+      setError(err?.message || "Không lưu được specifications.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={saving ? undefined : onClose}
+      title={`Thông số kỹ thuật · ${sku?.sellerSku || ""}`}
+      description="Lưu trong MongoDB theo SKU ID. Attributes là JSON object tùy ý."
+      size="lg"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Đóng
+          </Button>
+          <Button type="submit" form="sku-spec-form" loading={saving} disabled={loading}>
+            {existing ? "Cập nhật thông số" : "Tạo thông số"}
+          </Button>
+        </>
+      }
+    >
+      {loading ? (
+        <LoadingPanel label="Đang tải specifications…" rows={3} />
+      ) : (
+        <form id="sku-spec-form" onSubmit={submit} className="space-y-4">
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Alert tone="info">
+            {existing
+              ? "Đã có document. PUT sẽ ghi đè toàn bộ attributes."
+              : "Chưa có document. POST sẽ tạo mới."}
+          </Alert>
+          <Field label="Schema version" help="Tối đa 32 ký tự.">
+            <Input
+              value={schemaVersion}
+              onChange={(event) => setSchemaVersion(event.target.value)}
+              maxLength={32}
+            />
+          </Field>
+          <Field
+            label="Attributes (JSON)"
+            help='Ví dụ: {"color":"Black","ramGb":16,"storageGb":512}'
+          >
+            <Textarea
+              value={json}
+              onChange={(event) => setJson(event.target.value)}
+              rows={12}
+              className="font-mono text-xs"
+              spellCheck={false}
+            />
+          </Field>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+export default function ListingWorkspace({
+  listingId,
+  basePath = "/admin",
+  scope = "admin",
+  expectedSellerId = null,
+}) {
+  const id = listingId;
+  const router = useRouter();
+  const [notice, setNotice] = useState("");
+  const [listingFormOpen, setListingFormOpen] = useState(false);
+  const [deleteListingOpen, setDeleteListingOpen] = useState(false);
+  const [mediaForm, setMediaForm] = useState({ open: false, editing: null });
+  const [highlightForm, setHighlightForm] = useState({ open: false, editing: null });
+  const [skuForm, setSkuForm] = useState({ open: false, editing: null });
+  const [specSku, setSpecSku] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const data = useAsync(async () => {
+    const listing = await api.product.get(`/listings/${id}`);
+    const [product, seller, media, highlights, skus] = await Promise.allSettled([
+      api.product.get(`/products/${listing.productId}`),
+      api.user.get(`/sellers/${listing.sellerId}`),
+      api.product.get(`/listings/${id}/media`),
+      api.product.get(`/listings/${id}/highlights`),
+      api.product.get(`/listings/${id}/skus`),
+    ]);
+    return {
+      listing,
+      product: product.status === "fulfilled" ? product.value : null,
+      seller: seller.status === "fulfilled" ? seller.value : null,
+      media: media.status === "fulfilled" ? media.value : [],
+      highlights: highlights.status === "fulfilled" ? highlights.value : [],
+      skus: skus.status === "fulfilled" ? skus.value : [],
+    };
+  }, [id]);
+
+  const reload = data.reload;
+
+  const deleteConfig = {
+    media: {
+      title: "Xoá media",
+      description: (item) => `Xoá media “${item.altText || item.mediaUrl}”?`,
+      confirm: "Xoá media",
+      run: (item) => api.product.delete(`/listing-media/${item.id}`),
+      message: "Đã xoá media.",
+    },
+    highlight: {
+      title: "Xoá highlight",
+      description: (item) => `Xoá highlight “${item.content}”?`,
+      confirm: "Xoá highlight",
+      run: (item) => api.product.delete(`/listing-highlights/${item.id}`),
+      message: "Đã xoá highlight.",
+    },
+    sku: {
+      title: "Xoá SKU",
+      description: (item) => `Xoá SKU “${item.sellerSku}”?`,
+      confirm: "Xoá SKU",
+      run: (item) => api.product.delete(`/skus/${item.id}`),
+      message: "Đã xoá SKU.",
+    },
+  };
+
+  if (data.loading) {
+    return (
+      <div>
+        <LoadingPanel label="Đang tải listing…" rows={6} />
+      </div>
+    );
+  }
+
+  if (data.error || !data.data?.listing) {
+    return (
+      <div>
+        <Alert tone="danger" title="Không tải được listing">
+          {data.error?.message || "Listing không tồn tại."}
+        </Alert>
+        <Link
+          href={`${basePath}/listings`}
+          className={buttonClass("secondary", "md", "mt-4")}
+        >
+          <Icon name="arrowLeft" size={16} />
+          Danh sách listing
+        </Link>
+      </div>
+    );
+  }
+
+  if (expectedSellerId && data.data.listing.sellerId !== expectedSellerId) {
+    return (
+      <div>
+        <Alert tone="danger" title="Listing không thuộc cửa hàng của bạn">
+          Listing này thuộc seller{" "}
+          <span className="font-mono text-xs">
+            {shortId(data.data.listing.sellerId, 12)}
+          </span>
+          . Tài khoản hiện tại chỉ quản lý seller{" "}
+          <span className="font-mono text-xs">{shortId(expectedSellerId, 12)}</span>.
+        </Alert>
+        <Link
+          href={`${basePath}/listings`}
+          className={buttonClass("secondary", "md", "mt-4")}
+        >
+          <Icon name="arrowLeft" size={16} />
+          Danh sách listing
+        </Link>
+      </div>
+    );
+  }
+
+  const { listing, product, seller, media, highlights, skus } = data.data;
+  const editable = listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED";
+  const currentDelete = deleteTarget ? deleteConfig[deleteTarget.type] : null;
+
+  return (
+    <div>
+      <Link
+        href={`${basePath}/listings`}
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800"
+      >
+        <Icon name="arrowLeft" size={15} />
+        Tất cả listing
+      </Link>
+
+      <PageHeader
+        eyebrow={scope === "seller" ? "Listing của tôi" : "Listing detail"}
+        title={listing.title || `Listing ${shortId(listing.id)}`}
+        description={`Product ${shortId(listing.productId)} · Seller ${shortId(listing.sellerId)} · ${listing.id}`}
+        actions={
+          <>
+            <Link
+              href={`/products/${listing.productId}`}
+              target="_blank"
+              className={buttonClass("secondary", "md")}
+            >
+              <Icon name="external" size={16} />
+              Storefront
+            </Link>
+            <Button variant="secondary" onClick={() => setListingFormOpen(true)}>
+              <Icon name="edit" size={16} />
+              Sửa listing
+            </Button>
+            <Button variant="danger" onClick={() => setDeleteListingOpen(true)}>
+              <Icon name="trash" size={16} />
+              Xoá
+            </Button>
+          </>
+        }
+      />
+
+      {notice && (
+        <Alert tone="success" className="mt-5" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      )}
+
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <StatusBadge status={listing.listingStatus} />
+        {!editable && (
+          <Badge tone="amber">
+            Chỉ listing DRAFT/REJECTED mới sửa được media, highlight, SKU
+          </Badge>
+        )}
+        <span className="text-xs text-slate-500">
+          Cập nhật {formatDateTime(listing.updatedAt)}
+        </span>
+      </div>
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2">
+          <SectionHeading
+            icon="tag"
+            title="Thông tin listing"
+            description="Nội dung hiển thị trên storefront cho nhà bán này."
+          />
+          <p className="mt-4 whitespace-pre-line text-sm leading-7 text-slate-600">
+            {listing.description || "Listing chưa có mô tả."}
+          </p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Listing ID
+              </div>
+              <div className="mt-1 break-all font-mono text-xs text-slate-700">
+                {listing.id}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                Tạo lúc
+              </div>
+              <div className="mt-1 text-sm text-slate-700">
+                {formatDateTime(listing.createdAt)}
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <div className="space-y-5">
+          <Card className="p-5">
+            <SectionHeading icon="box" title="Sản phẩm" />
+            {product ? (
+              <div className="mt-3">
+                <Link
+                  href={`${basePath}/products`}
+                  className="text-sm font-bold text-slate-900 hover:text-brand-700"
+                >
+                  {product.name}
+                </Link>
+                <div className="mt-1 text-xs text-slate-500">{product.slug}</div>
+                <div className="mt-2">
+                  <StatusBadge status={product.approvalStatus} />
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">Không tải được sản phẩm.</p>
+            )}
+          </Card>
+          <Card className="p-5">
+            <SectionHeading icon="store" title="Nhà bán" />
+            {seller ? (
+              <div className="mt-3">
+                <Link
+                  href={
+                    scope === "seller"
+                      ? "/seller/settings"
+                      : `/admin/sellers/${seller.id}`
+                  }
+                  className="text-sm font-bold text-slate-900 hover:text-brand-700"
+                >
+                  {seller.displayName}
+                </Link>
+                <div className="mt-1 text-xs text-slate-500">{seller.slug}</div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <StatusBadge status={seller.accountStatus} />
+                  <StatusBadge status={seller.verificationStatus} />
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3">
+                <div className="font-mono text-xs text-slate-500">
+                  {listing.sellerId}
+                </div>
+                <p className="mt-2 text-xs text-slate-500">
+                  Không tải được thông tin seller từ User Service.
+                </p>
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <div className="mt-6 space-y-6">
+        <Card className="p-5">
+          <SectionHeading
+            icon="image"
+            title="Media"
+            description="Ảnh/video của listing. Chỉ một media được đặt primary."
+            actions={
+              <Button
+                size="sm"
+                onClick={() => setMediaForm({ open: true, editing: null })}
+              >
+                <Icon name="plus" size={14} />
+                Thêm media
+              </Button>
+            }
+          />
+          {media.length ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {media.map((item) => (
+                <div
+                  key={item.id}
+                  className="overflow-hidden rounded-xl border border-slate-200"
+                >
+                  <div className="flex aspect-video items-center justify-center bg-slate-100">
+                    {item.mediaType === "IMAGE" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.thumbnailUrl || item.mediaUrl}
+                        alt={item.altText || "Listing media"}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Icon name="video" size={32} className="text-slate-400" />
+                    )}
+                  </div>
+                  <div className="p-3">
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge status={item.mediaType} />
+                      {item.primary && <Badge tone="green">Primary</Badge>}
+                      <span className="ml-auto text-[11px] text-slate-400">
+                        #{item.displayOrder}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 truncate text-xs text-slate-500">
+                      {item.altText || item.mediaUrl}
+                    </div>
+                    <div className="mt-2 flex justify-end gap-1">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm px-2"
+                        onClick={() => setMediaForm({ open: true, editing: item })}
+                        aria-label="Sửa media"
+                      >
+                        <Icon name="edit" size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                        onClick={() => setDeleteTarget({ type: "media", item })}
+                        aria-label="Xoá media"
+                      >
+                        <Icon name="trash" size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4">
+              <EmptyState
+                icon="image"
+                title="Chưa có media"
+                description="Thêm ảnh/video để hiển thị gallery trên storefront."
+              />
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <SectionHeading
+            icon="sparkles"
+            title="Highlight"
+            description="Các điểm nổi bật ngắn gọn của listing."
+            actions={
+              <Button
+                size="sm"
+                onClick={() => setHighlightForm({ open: true, editing: null })}
+              >
+                <Icon name="plus" size={14} />
+                Thêm highlight
+              </Button>
+            }
+          />
+          {highlights.length ? (
+            <div className="mt-4 space-y-2">
+              {highlights.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 rounded-xl border border-slate-200 px-4 py-3"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-50 text-brand-700">
+                    <Icon name="check" size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1 text-sm text-slate-700">
+                    {item.content}
+                  </span>
+                  <span className="text-[11px] text-slate-400">#{item.displayOrder}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm px-2"
+                    onClick={() => setHighlightForm({ open: true, editing: item })}
+                    aria-label="Sửa highlight"
+                  >
+                    <Icon name="edit" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                    onClick={() => setDeleteTarget({ type: "highlight", item })}
+                    aria-label="Xoá highlight"
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4">
+              <EmptyState
+                icon="sparkles"
+                title="Chưa có highlight"
+                description="Thêm các điểm nổi bật để khách hàng dễ so sánh."
+              />
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-5">
+          <SectionHeading
+            icon="layers"
+            title="SKU & thông số"
+            description="Giá và trạng thái SKU lưu ở PostgreSQL; specifications lưu ở MongoDB."
+            actions={
+              <Button
+                size="sm"
+                onClick={() => setSkuForm({ open: true, editing: null })}
+              >
+                <Icon name="plus" size={14} />
+                Thêm SKU
+              </Button>
+            }
+          />
+
+          {skus.length ? (
+            <div className="mt-4 overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Seller SKU</th>
+                    <th>Giá</th>
+                    <th>Trạng thái</th>
+                    <th>Cập nhật</th>
+                    <th className="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {skus.map((sku) => (
+                    <tr key={sku.id}>
+                      <td>
+                        <div className="font-semibold text-slate-900">{sku.sellerSku}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                          {sku.id}
+                        </div>
+                      </td>
+                      <td className="font-semibold text-slate-800">
+                        {formatMoney(sku.price, sku.currency)}
+                      </td>
+                      <td>
+                        <StatusBadge status={sku.skuStatus} />
+                      </td>
+                      <td className="text-xs text-slate-500">
+                        {formatDateTime(sku.updatedAt)}
+                      </td>
+                      <td>
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2"
+                            onClick={() => setSpecSku(sku)}
+                            title="Thông số kỹ thuật"
+                          >
+                            <Icon name="code" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2"
+                            onClick={() => setSkuForm({ open: true, editing: sku })}
+                            aria-label="Sửa SKU"
+                          >
+                            <Icon name="edit" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                            onClick={() => setDeleteTarget({ type: "sku", item: sku })}
+                            aria-label="Xoá SKU"
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="mt-4">
+              <EmptyState
+                icon="layers"
+                title="Chưa có SKU"
+                description="Tạo SKU để đặt giá và quản lý tồn kho."
+              />
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <EntityFormModal
+        open={listingFormOpen}
+        onClose={() => setListingFormOpen(false)}
+        title="Sửa listing"
+        description={`Trạng thái: ${listing.listingStatus}. Chỉ DRAFT/REJECTED mới cập nhật được.`}
+        fields={[
+          { name: "title", label: "Tiêu đề" },
+          {
+            name: "description",
+            label: "Mô tả",
+            type: "textarea",
+            rows: 6,
+            fullWidth: true,
+          },
+        ]}
+        initialValues={{
+          title: listing.title || "",
+          description: listing.description || "",
+        }}
+        onSubmit={async (values) => {
+          await api.product.put(`/listings/${id}`, {
+            title: values.title.trim() || null,
+            description: values.description.trim() || null,
+          });
+          setNotice("Đã cập nhật listing.");
+          await reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={mediaForm.open}
+        onClose={() => setMediaForm({ open: false, editing: null })}
+        title={mediaForm.editing ? "Sửa media" : "Thêm media"}
+        description="POST /listing-media hoặc PUT /listing-media/{id}."
+        fields={MEDIA_FIELDS}
+        initialValues={{
+          mediaType: mediaForm.editing?.mediaType || "IMAGE",
+          mediaUrl: mediaForm.editing?.mediaUrl || "",
+          thumbnailUrl: mediaForm.editing?.thumbnailUrl || "",
+          altText: mediaForm.editing?.altText || "",
+          displayOrder: mediaForm.editing?.displayOrder ?? 0,
+          primary: mediaForm.editing?.primary ?? false,
+        }}
+        size="lg"
+        onSubmit={async (values) => {
+          if (mediaForm.editing) {
+            await api.product.put(
+              `/listing-media/${mediaForm.editing.id}`,
+              mediaPayload(values),
+            );
+            setNotice("Đã cập nhật media.");
+          } else {
+            await api.product.post("/listing-media", {
+              listingId: id,
+              ...mediaPayload(values),
+            });
+            setNotice("Đã thêm media.");
+          }
+          await reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={highlightForm.open}
+        onClose={() => setHighlightForm({ open: false, editing: null })}
+        title={highlightForm.editing ? "Sửa highlight" : "Thêm highlight"}
+        fields={HIGHLIGHT_FIELDS}
+        initialValues={{
+          content: highlightForm.editing?.content || "",
+          displayOrder: highlightForm.editing?.displayOrder ?? 0,
+        }}
+        onSubmit={async (values) => {
+          if (highlightForm.editing) {
+            await api.product.put(
+              `/listing-highlights/${highlightForm.editing.id}`,
+              highlightPayload(values),
+            );
+            setNotice("Đã cập nhật highlight.");
+          } else {
+            await api.product.post("/listing-highlights", {
+              listingId: id,
+              ...highlightPayload(values),
+            });
+            setNotice("Đã thêm highlight.");
+          }
+          await reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={skuForm.open}
+        onClose={() => setSkuForm({ open: false, editing: null })}
+        title={skuForm.editing ? "Sửa SKU" : "Thêm SKU"}
+        description="Giá là NUMERIC(19,4), currency gồm 3 chữ in hoa."
+        fields={skuForm.editing ? SKU_FIELDS : SKU_FIELDS.filter((field) => field.name !== "skuStatus")}
+        initialValues={{
+          sellerSku: skuForm.editing?.sellerSku || "",
+          price: skuForm.editing?.price ?? "",
+          currency: skuForm.editing?.currency || "VND",
+          skuStatus: skuForm.editing?.skuStatus || "ACTIVE",
+        }}
+        onSubmit={async (values) => {
+          const payload = {
+            sellerSku: values.sellerSku.trim(),
+            price: Number(values.price),
+            currency: values.currency.trim().toUpperCase(),
+            ...(skuForm.editing ? { skuStatus: values.skuStatus } : {}),
+          };
+          if (skuForm.editing) {
+            await api.product.put(`/skus/${skuForm.editing.id}`, payload);
+            setNotice("Đã cập nhật SKU.");
+          } else {
+            await api.product.post("/skus", { listingId: id, ...payload });
+            setNotice("Đã thêm SKU.");
+          }
+          await reload();
+        }}
+      />
+
+      <SkuSpecsModal
+        sku={specSku}
+        open={Boolean(specSku)}
+        onClose={() => setSpecSku(null)}
+        onSaved={() => setNotice("Đã lưu thông số SKU.")}
+      />
+
+      <ConfirmModal
+        open={deleteListingOpen}
+        onClose={() => setDeleteListingOpen(false)}
+        onConfirm={async () => {
+          await api.product.delete(`/listings/${id}`);
+          router.push(`${basePath}/listings`);
+        }}
+        title="Xoá listing"
+        description={`Bạn chắc chắn muốn xoá listing “${
+          listing.title || shortId(listing.id)
+        }”?`}
+        confirmLabel="Xoá listing"
+      />
+
+      {currentDelete && deleteTarget && (
+        <ConfirmModal
+          open
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={async () => {
+            await currentDelete.run(deleteTarget.item);
+            setNotice(currentDelete.message);
+            await reload();
+          }}
+          title={currentDelete.title}
+          description={currentDelete.description(deleteTarget.item)}
+          confirmLabel={currentDelete.confirm}
+        />
+      )}
+    </div>
+  );
+}

@@ -39,12 +39,14 @@ public class ListingMediaService {
 
   @Transactional(readOnly = true)
   public ListingMediaDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    ListingMediaEntity entity = find(id);
+    sellerOwnershipGuard.requireCanViewListing(ensureListingExists(entity.getListingId()));
+    return mapper.toResponse(entity);
   }
 
   @Transactional(readOnly = true)
   public List<ListingMediaDtos.Response> list(UUID listingId) {
-    ensureListingExists(listingId);
+    sellerOwnershipGuard.requireCanViewListing(ensureListingExists(listingId));
     return media
       .findByListingIdOrderByDisplayOrderAsc(listingId)
       .stream()
@@ -71,10 +73,10 @@ public class ListingMediaService {
   private void ensureEditable(UUID id) {
     ProductListingEntity l = ensureListingExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
-    if (
+    if (!sellerOwnershipGuard.isAdministrator() && (
       !"DRAFT".equals(l.getListingStatus()) &&
       !"REJECTED".equals(l.getListingStatus())
-    ) throw new ResponseStatusException(
+    )) throw new ResponseStatusException(
       HttpStatus.CONFLICT,
       "Media can only be changed on draft or rejected listings"
     );

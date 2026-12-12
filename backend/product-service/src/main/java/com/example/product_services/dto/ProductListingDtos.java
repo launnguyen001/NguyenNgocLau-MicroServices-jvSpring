@@ -30,4 +30,9 @@ public final class ProductListingDtos {
     Instant createdAt,
     Instant updatedAt
   ) {}
+
+  public record StatusRequest(
+    @NotBlank @Pattern(regexp = "DRAFT|PENDING_REVIEW|APPROVED|REJECTED|PAUSED|ARCHIVED") String listingStatus,
+    String rejectionReason
+  ) {}
 }
