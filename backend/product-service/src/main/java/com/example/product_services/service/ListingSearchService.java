@@ -39,11 +39,12 @@ public class ListingSearchService {
   }
 
   public void ensureIndex() {
+    boolean exists = true;
     try {
       client.head().uri("/{index}", index).retrieve().toBodilessEntity();
-      return;
     } catch (RestClientResponseException ex) {
       if (ex.getStatusCode().value() != 404) throw ex;
+      exists = false;
     }
     Map<String, Object> mappings = Map.of(
       "properties", Map.ofEntries(
@@ -70,9 +71,14 @@ public class ListingSearchService {
         Map.entry("currencies", Map.of("type", "keyword"))
       )
     );
-    client.put().uri("/{index}", index).body(Map.of("mappings", mappings))
-      .retrieve().toBodilessEntity();
-    log.info("Created OpenSearch index {}", index);
+    if (exists) {
+      client.put().uri("/{index}/_mapping", index).body(mappings)
+        .retrieve().toBodilessEntity();
+    } else {
+      client.put().uri("/{index}", index).body(Map.of("mappings", mappings))
+        .retrieve().toBodilessEntity();
+      log.info("Created OpenSearch index {}", index);
+    }
   }
 
   public void index(UUID listingId) {
@@ -99,6 +105,7 @@ public class ListingSearchService {
            AND p.approval_status = 'APPROVED'
            AND b.approval_status = 'APPROVED' AND b.is_active = TRUE
            AND c.approval_status = 'APPROVED' AND c.is_active = TRUE
+           AND EXISTS (SELECT 1 FROM skus active_sku WHERE active_sku.listing_id = l.id AND active_sku.sku_status = 'ACTIVE')
          ORDER BY m.is_primary DESC NULLS LAST, m.display_order ASC NULLS LAST
         """, listingId);
       if (rows.isEmpty()) {
