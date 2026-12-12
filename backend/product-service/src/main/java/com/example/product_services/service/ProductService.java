@@ -15,6 +15,10 @@ import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -28,17 +32,20 @@ public class ProductService {
   private final BrandRepository brands;
   private final CategoryRepository categories;
   private final ProductMapper mapper;
+  private final ProductSearchService search;
 
   public ProductService(
     ProductRepository p,
     BrandRepository b,
     CategoryRepository c,
-    ProductMapper m
+    ProductMapper m,
+    ProductSearchService s
   ) {
     products = p;
     brands = b;
     categories = c;
     mapper = m;
+    search = s;
   }
 
   public ProductDtos.Response create(ProductDtos.CreateRequest r) {
@@ -51,7 +58,9 @@ public class ProductService {
     );
     ProductEntity saved = products.saveAndFlush(mapper.toEntity(r));
     entityManager.refresh(saved);
-    return mapper.toResponse(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> search.index(response));
+    return response;
   }
 
   @Transactional(readOnly = true)
@@ -66,6 +75,12 @@ public class ProductService {
   @Transactional(readOnly = true)
   public Page<ProductDtos.Response> list(Pageable p) {
     return products.findAll(p).map(mapper::toResponse);
+  }
+
+  @EventListener(ApplicationReadyEvent.class)
+  @Transactional(readOnly = true)
+  public void seedSearchIndex() {
+    products.findAll().stream().map(mapper::toResponse).forEach(search::index);
   }
 
   @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
@@ -83,7 +98,9 @@ public class ProductService {
     mapper.update(e, r);
     ProductEntity saved = products.saveAndFlush(e);
     entityManager.refresh(saved);
-    return mapper.toResponse(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> search.index(response));
+    return response;
   }
 
   @CacheEvict(
@@ -92,6 +109,20 @@ public class ProductService {
   )
   public void delete(UUID id) {
     products.delete(find(id));
+    afterCommit(() -> search.delete(id));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        action.run();
+      }
+    });
   }
 
   private void validateReferences(UUID brandId, UUID categoryId) {

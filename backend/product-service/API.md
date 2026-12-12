@@ -8,7 +8,7 @@ Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data paramet
 |---|---|---|
 | Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
 | Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
-| Product | `GET, POST /products` | `GET, PUT, DELETE /products/{id}` |
+| Product | `GET, POST /products`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}` |
 | Seller Listing | `GET, POST /listings` | `GET, PUT, DELETE /listings/{id}` |
 | Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
 | Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
@@ -73,8 +73,8 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 - Category-specific specification templates and validation against category schemas.
 - Product/Listing approval and moderation endpoints, authentication/authorization, and verification of customer purchase through Order Service.
-- OpenSearch indexing and synchronization.
+- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged, and search returns `503` while OpenSearch is unavailable.
 
 ## Service boundaries
 
-PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB will store flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch will be a derived search index, never the source of truth.
+PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product create/update/delete operations update the index after the PostgreSQL transaction commits. Search uses `name`, `slug`, and `description` through `GET /api/v1/products/search?q=...` (default page size 20, maximum 100). Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).

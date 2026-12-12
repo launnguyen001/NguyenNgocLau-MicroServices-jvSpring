@@ -1,0 +1,103 @@
+package com.example.product_services.service;
+
+import com.example.product_services.dto.ProductDtos;
+import tools.jackson.databind.JsonNode;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ProductSearchService {
+
+  private static final Logger log = LoggerFactory.getLogger(ProductSearchService.class);
+  private final RestClient client;
+  private final String index;
+
+  public ProductSearchService(
+    RestClient openSearchRestClient,
+    @Value("${opensearch.index}") String index
+  ) {
+    this.client = openSearchRestClient;
+    this.index = index;
+  }
+
+  public void index(ProductDtos.Response product) {
+    try {
+      client.put()
+        .uri("/{index}/_doc/{id}", index, product.id())
+        .body(product)
+        .retrieve()
+        .toBodilessEntity();
+    } catch (RuntimeException e) {
+      // PostgreSQL commits independently; a failed derived-index update must not undo it.
+      log.warn("Could not index product {} in OpenSearch", product.id(), e);
+    }
+  }
+
+  public void delete(UUID id) {
+    try {
+      client.delete()
+        .uri("/{index}/_doc/{id}", index, id)
+        .retrieve()
+        .toBodilessEntity();
+    } catch (RestClientResponseException e) {
+      if (e.getStatusCode().value() != 404) {
+        log.warn("Could not remove product {} from OpenSearch", id, e);
+      }
+    } catch (RuntimeException e) {
+      log.warn("Could not remove product {} from OpenSearch", id, e);
+    }
+  }
+
+  public Page<ProductDtos.Response> search(String query, int page, int size) {
+    try {
+      JsonNode result = client.post()
+        .uri("/{index}/_search", index)
+        .body(Map.of(
+          "from", page * size,
+          "size", size,
+          "query", Map.of("multi_match", Map.of(
+            "query", query,
+            "fields", new String[] { "name^3", "slug^2", "description" },
+            "type", "best_fields",
+            "operator", "and"
+          ))
+        ))
+        .retrieve()
+        .body(JsonNode.class);
+
+      JsonNode hits = result == null ? null : result.path("hits");
+      long total = hits == null ? 0 : hits.path("total").path("value").asLong();
+      var products = new java.util.ArrayList<ProductDtos.Response>();
+      if (hits != null && hits.path("hits").isArray()) {
+        hits.path("hits").forEach(hit -> {
+          JsonNode source = hit.path("_source");
+          products.add(new ProductDtos.Response(
+            UUID.fromString(source.path("id").asText()),
+            UUID.fromString(source.path("brandId").asText()),
+            UUID.fromString(source.path("categoryId").asText()),
+            source.path("name").asText(),
+            source.path("slug").asText(),
+            source.path("description").isNull() ? null : source.path("description").asText(),
+            source.path("approvalStatus").asText(),
+            java.time.Instant.parse(source.path("createdAt").asText()),
+            java.time.Instant.parse(source.path("updatedAt").asText())
+          ));
+        });
+      }
+      return new PageImpl<>(products, PageRequest.of(page, size), total);
+    } catch (RuntimeException e) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Product search is unavailable", e);
+    }
+  }
+}
