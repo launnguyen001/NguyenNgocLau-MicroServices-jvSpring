@@ -21,6 +21,12 @@ public class ProductListingEntity {
   @Column(name = "seller_id", nullable = false)
   private UUID sellerId;
 
+  @Column(name = "seller_display_name", length = 200)
+  private String sellerDisplayName;
+
+  @Column(name = "seller_slug", length = 180)
+  private String sellerSlug;
+
   @Column(name = "title", length = 240)
   private String title;
 
@@ -52,51 +58,20 @@ public class ProductListingEntity {
 
   public ProductListingEntity() {}
 
-  public UUID getId() {
-    return id;
-  }
-
-  public UUID getProductId() {
-    return productId;
-  }
-
-  public void setProductId(UUID v) {
-    productId = v;
-  }
-
-  public UUID getSellerId() {
-    return sellerId;
-  }
-
-  public void setSellerId(UUID v) {
-    sellerId = v;
-  }
-
-  public String getTitle() {
-    return title;
-  }
-
-  public void setTitle(String v) {
-    title = v;
-  }
-
-  public String getDescription() {
-    return description;
-  }
-
-  public void setDescription(String v) {
-    description = v;
-  }
-
-  public String getListingStatus() {
-    return listingStatus;
-  }
-
-  public Instant getCreatedAt() {
-    return createdAt;
-  }
-
-  public Instant getUpdatedAt() {
-    return updatedAt;
-  }
+  public UUID getId() { return id; }
+  public UUID getProductId() { return productId; }
+  public void setProductId(UUID v) { productId = v; }
+  public UUID getSellerId() { return sellerId; }
+  public void setSellerId(UUID v) { sellerId = v; }
+  public String getSellerDisplayName() { return sellerDisplayName; }
+  public void setSellerDisplayName(String v) { sellerDisplayName = v; }
+  public String getSellerSlug() { return sellerSlug; }
+  public void setSellerSlug(String v) { sellerSlug = v; }
+  public String getTitle() { return title; }
+  public void setTitle(String v) { title = v; }
+  public String getDescription() { return description; }
+  public void setDescription(String v) { description = v; }
+  public String getListingStatus() { return listingStatus; }
+  public Instant getCreatedAt() { return createdAt; }
+  public Instant getUpdatedAt() { return updatedAt; }
 }

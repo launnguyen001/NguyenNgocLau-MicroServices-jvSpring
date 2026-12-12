@@ -9,11 +9,34 @@ Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data paramet
 | Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
 | Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
 | Product | `GET, POST /products`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}` |
-| Seller Listing | `GET, POST /listings` | `GET, PUT, DELETE /listings/{id}` |
+| Seller Listing | `GET, POST /listings`, `GET /listings/search` | `GET, PUT, DELETE /listings/{id}` |
 | Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
 | Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
 | SKU | `POST /skus`, `GET /listings/{listingId}/skus` | `GET, PUT, DELETE /skus/{id}` |
 | SKU specifications (MongoDB) | `POST, GET /skus/{skuId}/specifications` | `PUT, DELETE /skus/{skuId}/specifications` |
+
+## Marketplace Listing Search
+
+`GET /api/v1/listings/search` searches the `listings-v1` OpenSearch projection. Supported parameters:
+
+- `q`: full-text query over listing title, product name, brand, category, seller name, description, seller SKU, and indexed SKU attributes. Fuzzy matching uses OpenSearch `AUTO`.
+- `brandId`, `categoryId`, `sellerId`: exact filters.
+- `minPrice`, `maxPrice`: price range for the selected currency.
+- `currency`: three-letter uppercase currency; defaults to `VND`.
+- `sort`: `relevance`, `price_asc`, `price_desc`, `newest`, or `updated`.
+- `page`, `size`: zero-based pagination; size defaults to 20 and is capped at 100.
+
+Example: `GET /api/v1/listings/search?q=iphone&brandId={uuid}&minPrice=10000000&maxPrice=30000000&currency=VND&sort=price_asc&page=0&size=20`.
+
+The response contains `items`, `total`, `page`, `size`, and OpenSearch `aggregations` for brands, categories, and sellers. Each item includes its denormalized product, listing, seller identity, SKU, media, and per-currency price range data.
+
+Only listings with `listing_status = APPROVED`, whose Product, Brand, and Category are approved (and Brand/Category active), are indexed. Search applies the approved-listing filter again. The current service does not yet expose Listing moderation endpoints; an administrator workflow must set the existing status before a listing becomes searchable.
+
+Seller display name and slug are copied from User Service at listing creation into `product_listings` for indexing. A seller profile rename requires a later refresh/synchronization from User Service.
+
+OpenSearch is a derived read model. PostgreSQL remains authoritative for catalog, listing, SKU price, and inventory. Inventory availability is intentionally not treated as authoritative search data; reservation must validate stock against the inventory service data.
+
+The listing index is created with explicit mappings when absent. A scheduled reconciliation re-reads all listing IDs and reindexes eligible records every `OPENSEARCH_LISTING_RECONCILE_DELAY_MS` (default 60 seconds), retrying transient indexing failures on the next run. Product search remains on `products-v1`.
 
 ## Inventory operations
 
@@ -32,21 +55,7 @@ Inventory intentionally has no generic PUT/DELETE. Stock adjustments lock the in
 
 ## MongoDB SKU specifications
 
-`sku_specifications` is a MongoDB collection. Its document `_id` is the string form of the PostgreSQL `skus.id` UUID; there is deliberately no cross-database foreign key. `attributes` is a flexible nested JSON object for seller-defined technical attributes (for example `color`, `size`, `material`, or `cpu`, `ram`, `storage`). `schemaVersion` identifies the attribute contract version. The API validates that the referenced SKU exists in PostgreSQL when creating a document.
-
-Example document:
-
-```json
-{
-  "_id": "<sku-uuid>",
-  "attributes": { "color": "Black", "ramGb": 16, "storageGb": 512 },
-  "schemaVersion": "1",
-  "createdAt": "2026-12-05T00:00:00Z",
-  "updatedAt": "2026-12-05T00:00:00Z"
-}
-```
-
-MongoDB document writes are atomic per document, but are not part of a PostgreSQL transaction. SKU deletion and cross-store orphan cleanup must therefore be handled as an explicit lifecycle/reconciliation workflow.
+`sku_specifications` is a MongoDB collection. Its document `_id` is the string form of the PostgreSQL `skus.id` UUID; there is deliberately no cross-database foreign key. `attributes` is a flexible nested JSON object for seller-defined technical attributes. The API validates that the referenced SKU exists in PostgreSQL when creating a document.
 
 ## Reviews
 
@@ -55,26 +64,20 @@ MongoDB document writes are atomic per document, but are not part of a PostgreSQ
 | Review | `GET, POST /reviews` | `GET, PUT, DELETE /reviews/{id}` |
 | Review image | `POST /review-images`, `GET /reviews/{reviewId}/images` | `GET, PUT, DELETE /review-images/{id}` |
 
-Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service and moderation/approval endpoints are not implemented yet. Customer and order IDs are external identifiers.
+Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service and moderation/approval endpoints are not implemented yet.
 
 ## Domain constraints
 
 - Brand, Category, and Product records start in `PENDING_REVIEW`.
-- Category parent must exist; direct self-parenting is rejected.
-- Product must reference an existing Brand and Category in this service.
-- Seller Listing can only be created for an `APPROVED` Product. Seller ID is an external User Service identifier.
+- Seller Listing can only be created for an `APPROVED` Product.
 - A seller can have at most one Listing for a given Product.
 - Listing content, media, highlights, and SKUs can only be changed while the Listing is `DRAFT` or `REJECTED`.
-- Listing media supports `IMAGE` and `VIDEO`; a partial unique index enforces at most one primary media item per Listing.
-- SKU price is stored in PostgreSQL as `NUMERIC(19,4)`; currency must be three uppercase letters.
-- Validation failures return `400`, missing resources return `404`, and database constraint conflicts return `409`. DTOs are used at API boundaries; JPA entities are not returned directly.
+- SKU price is stored in PostgreSQL `NUMERIC(19,4)`; currency must be three uppercase letters.
+- PostgreSQL is authoritative; MongoDB stores flexible SKU attributes; OpenSearch stores derived search projections.
 
 ## Not implemented yet
 
 - Category-specific specification templates and validation against category schemas.
 - Product/Listing approval and moderation endpoints, authentication/authorization, and verification of customer purchase through Order Service.
-- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged, and search returns `503` while OpenSearch is unavailable.
-
-## Service boundaries
-
-PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product create/update/delete operations update the index after the PostgreSQL transaction commits. Search uses `name`, `slug`, and `description` through `GET /api/v1/products/search?q=...` (default page size 20, maximum 100). Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).
+- Event-driven seller profile rename propagation from User Service.
+- A durable transactional outbox; scheduled full reconciliation is the current recovery mechanism.
