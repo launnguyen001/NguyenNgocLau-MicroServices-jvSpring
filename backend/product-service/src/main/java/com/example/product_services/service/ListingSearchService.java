@@ -269,7 +269,18 @@ public class ListingSearchService {
         "SELECT id FROM product_listings",
         (rs, rowNum) -> rs.getObject(1, UUID.class)
       );
+      Set<String> currentIds = ids.stream().map(UUID::toString).collect(Collectors.toSet());
       ids.forEach(this::index);
+      JsonNode response = client.post().uri("/{index}/_search", index)
+        .body(Map.of("size", 10000, "_source", false, "query", Map.of("match_all", Map.of())))
+        .retrieve().body(JsonNode.class);
+      JsonNode hits = response == null ? null : response.path("hits").path("hits");
+      if (hits != null && hits.isArray()) {
+        hits.forEach(hit -> {
+          String indexedId = hit.path("_id").asText();
+          if (!currentIds.contains(indexedId)) delete(UUID.fromString(indexedId));
+        });
+      }
     } catch (RuntimeException ex) {
       log.warn("Listing index reconciliation failed; it will retry on the next schedule", ex);
     }

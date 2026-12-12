@@ -3,6 +3,9 @@ package com.example.product_services.service;
 import com.example.product_services.dto.ProductDtos;
 import tools.jackson.databind.JsonNode;
 import java.util.Map;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +59,37 @@ public class ProductSearchService {
       }
     } catch (RuntimeException e) {
       log.warn("Could not remove product {} from OpenSearch", id, e);
+    }
+  }
+
+  public void reconcile(Collection<ProductDtos.Response> currentProducts) {
+    try {
+      Set<String> currentIds = new HashSet<>();
+      for (ProductDtos.Response product : currentProducts) {
+        currentIds.add(product.id().toString());
+        index(product);
+      }
+      JsonNode response = client.post().uri("/{index}/_search", index)
+        .body(Map.of("size", 10000, "_source", false, "query", Map.of("match_all", Map.of())))
+        .retrieve().body(JsonNode.class);
+      JsonNode hits = response == null ? null : response.path("hits").path("hits");
+      if (hits != null && hits.isArray()) {
+        hits.forEach(hit -> {
+          String id = hit.path("_id").asText();
+          if (!currentIds.contains(id)) {
+            try {
+              client.delete().uri("/{index}/_doc/{id}", index, id)
+                .retrieve().toBodilessEntity();
+            } catch (RestClientResponseException ex) {
+              if (ex.getStatusCode().value() != 404) {
+                log.warn("Could not remove stale product {} during reconciliation", id, ex);
+              }
+            }
+          }
+        });
+      }
+    } catch (RuntimeException ex) {
+      log.warn("Product index reconciliation failed; it will retry on the next schedule", ex);
     }
   }
 

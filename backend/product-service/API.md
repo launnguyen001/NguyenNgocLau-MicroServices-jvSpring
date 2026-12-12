@@ -36,7 +36,7 @@ Seller display name and slug are copied from User Service at listing creation in
 
 OpenSearch is a derived read model. PostgreSQL remains authoritative for catalog, listing, SKU price, and inventory. Inventory availability is intentionally not treated as authoritative search data; reservation must validate stock against the inventory service data.
 
-The listing index is created with explicit mappings when absent. A scheduled reconciliation re-reads all listing IDs and reindexes eligible records every `OPENSEARCH_LISTING_RECONCILE_DELAY_MS` (default 60 seconds), retrying transient indexing failures on the next run. Product search remains on `products-v1`.
+The listing index is created with explicit mappings when absent. A scheduled reconciliation re-reads all listing IDs and reindexes eligible records every `OPENSEARCH_LISTING_RECONCILE_DELAY_MS` (default 60 seconds), retrying transient indexing failures on the next run. It also removes stale listing documents whose PostgreSQL records no longer exist. Product documents in `products-v1` receive the same periodic upsert-and-stale-document cleanup through `OPENSEARCH_PRODUCT_RECONCILE_DELAY_MS` (default 60 seconds). Both reconciliation scans currently inspect up to 10,000 OpenSearch documents per run; larger production catalogs should move to a paginated reconciliation or transactional outbox. Product search remains on `products-v1`.
 
 ## Inventory operations
 

@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -80,7 +81,13 @@ public class ProductService {
   @EventListener(ApplicationReadyEvent.class)
   @Transactional(readOnly = true)
   public void seedSearchIndex() {
-    products.findAll().stream().map(mapper::toResponse).forEach(search::index);
+    search.reconcile(products.findAll().stream().map(mapper::toResponse).toList());
+  }
+
+  @Scheduled(fixedDelayString = "${opensearch.product-reconcile-delay-ms:60000}")
+  @Transactional(readOnly = true)
+  public void reconcileProductSearchIndex() {
+    search.reconcile(products.findAll().stream().map(mapper::toResponse).toList());
   }
 
   @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
