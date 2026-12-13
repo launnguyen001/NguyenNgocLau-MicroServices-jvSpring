@@ -43,6 +43,11 @@ public class MeController {
     return addresses.list(actorId(jwt));
   }
 
+  @GetMapping("/addresses/{addressId}")
+  public UserAddressResponse getAddress(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID addressId) {
+    return addresses.get(actorId(jwt), addressId);
+  }
+
   @PostMapping("/addresses")
   public ResponseEntity<UserAddressResponse> addAddress(@AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody AddressRequest request) {
