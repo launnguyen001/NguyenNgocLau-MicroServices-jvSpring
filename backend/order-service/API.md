@@ -32,3 +32,11 @@
 The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippingQuoteId`. Configure the GHN/GHTK staging URLs and credentials in the local environment (`GHN_API_TOKEN`, `GHN_SHOP_ID`, `GHTK_API_TOKEN`); the example properties default to the carriers' development endpoints.
 
 Customers can cancel only while an order is `PENDING` or `CONFIRMED`. Cancellation also checks Shipping Service for carrier pickup and releases pending inventory reservations. GHN/GHTK webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
+
+
+## Customer order history and operations views
+
+- GET /api/v1/orders?page=0&size=20 returns the authenticated customer's orders.
+- GET /api/v1/orders/operations?page=0&size=20 is available to Seller and Admin. Admin receives full order snapshots; Seller receives only line items associated with seller IDs embedded in the authenticated JWT, with the delivery snapshot required for fulfillment. Seller IDs are never accepted from query parameters.
+
+Seller operations are currently read-only. Per-seller fulfillment state transitions are a separate required change because one customer order can contain items from multiple sellers; a global order status must not be changed by one seller acting on the entire order.
