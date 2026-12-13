@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { href: "/products", label: "Sản phẩm" },
   { href: "/sellers", label: "Nhà bán" },
   { href: "/products?sort=new", label: "Mới nhất" },
+  { href: "/cart", label: "Giỏ hàng" },
 ];
 
 export default function ShopHeader() {
@@ -169,6 +170,10 @@ export default function ShopHeader() {
                   >
                     <Icon name="user" size={16} />
                     Tài khoản của tôi
+                  </Link>
+                  <Link href="/account/orders" className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                    <Icon name="box" size={16} />
+                    Đơn mua
                   </Link>
                   {isAdmin && (
                     <Link
