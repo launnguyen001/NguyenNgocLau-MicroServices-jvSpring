@@ -21,5 +21,8 @@ public interface OrderRepository extends JpaRepository<OrderEntity, UUID> {
   org.springframework.data.domain.Page<OrderEntity> findAllBy(org.springframework.data.domain.Pageable pageable);
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @EntityGraph(attributePaths = "items")
+  Optional<OrderEntity> findLockedById(UUID id);
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @EntityGraph(attributePaths = "items")
   Optional<OrderEntity> findLockedByIdAndCustomerId(UUID id, UUID customerId);
 }
