@@ -26,6 +26,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/seller/products", label: "Catalog sản phẩm", icon: "box" },
       { href: "/seller/listings", label: "Listing của tôi", icon: "store" },
+      { href: "/seller/inventory", label: "Tồn kho", icon: "layers" },
       { href: "/seller/orders", label: "Đơn hàng & vận chuyển", icon: "truck" },
       { href: "/seller/reviews", label: "Đánh giá", icon: "star" },
     ],
@@ -141,12 +142,10 @@ function SidebarContent({ pathname, session, seller, sellers, role, onSelectSell
         <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-[11px] leading-5 text-slate-400">
           <div className="flex items-center gap-1.5 font-semibold text-slate-300">
             <Icon name="info" size={13} />
-            Tồn kho & reservation
+            Quyền tồn kho
           </div>
           <p className="mt-1">
-            Product Service hiện giới hạn các endpoint inventory cho{" "}
-            <code className="text-slate-300">ROLE_ADMIN</code>. Seller tạm thời
-            chưa điều chỉnh tồn kho trong giao diện này.
+            OWNER/MANAGER được tạo inventory và điều chỉnh on-hand. STAFF chỉ xem tồn kho và lịch sử movement.
           </p>
         </div>
       </nav>
