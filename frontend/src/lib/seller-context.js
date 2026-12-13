@@ -49,7 +49,7 @@ export function SellerProvider({ children }) {
     } catch (error) {
       setState({ loading: false, error: error?.message || "Không tải được membership của tài khoản.", memberships: [], sellers: [], seller: null, membership: null });
     }
-  }, [session?.userId]);
+  }, [session?.userId, session?.accessToken]);
 
   useEffect(() => { if (ready) load(); }, [ready, load]);
 
