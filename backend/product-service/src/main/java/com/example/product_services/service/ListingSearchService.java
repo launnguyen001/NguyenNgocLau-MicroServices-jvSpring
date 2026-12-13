@@ -6,6 +6,9 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
@@ -24,18 +29,26 @@ public class ListingSearchService {
   private final RestClient client;
   private final JdbcTemplate jdbc;
   private final SkuSpecificationRepository specifications;
+  private final PostgresListingSearchFallback postgresFallback;
   private final String index;
+  private final long circuitOpenMillis;
+  private final AtomicLong retryOpenSearchAtNanos = new AtomicLong();
+  private final AtomicBoolean openSearchProbeInProgress = new AtomicBoolean();
 
   public ListingSearchService(
     RestClient openSearchRestClient,
     JdbcTemplate jdbc,
     SkuSpecificationRepository specifications,
-    @Value("${opensearch.listing-index:listings-v1}") String index
+    PostgresListingSearchFallback postgresFallback,
+    @Value("${opensearch.listing-index:listings-v1}") String index,
+    @Value("${opensearch.circuit-open-ms:10000}") long circuitOpenMillis
   ) {
     this.client = openSearchRestClient;
     this.jdbc = jdbc;
     this.specifications = specifications;
+    this.postgresFallback = postgresFallback;
     this.index = index;
+    this.circuitOpenMillis = circuitOpenMillis;
   }
 
   public void ensureIndex() {
@@ -103,7 +116,7 @@ public class ListingSearchService {
           LEFT JOIN listing_media m ON m.listing_id = l.id
          WHERE l.id = ?
            AND l.listing_status = 'APPROVED'
-           AND p.approval_status = 'APPROVED'
+           AND p.approval_status = 'APPROVED' AND p.is_active = TRUE
            AND b.approval_status = 'APPROVED' AND b.is_active = TRUE
            AND c.approval_status = 'APPROVED' AND c.is_active = TRUE
            AND EXISTS (SELECT 1 FROM skus active_sku WHERE active_sku.listing_id = l.id AND active_sku.sku_status = 'ACTIVE')
@@ -222,57 +235,89 @@ public class ListingSearchService {
     BigDecimal minPrice, BigDecimal maxPrice, String currency,
     String sort, int page, int size
   ) {
-    List<Map<String, Object>> filters = new ArrayList<>();
-    filters.add(Map.of("term", Map.of("listingStatus", "APPROVED")));
-    if (brandId != null) filters.add(Map.of("term", Map.of("brandId", brandId.toString())));
-    if (categoryId != null) filters.add(Map.of("term", Map.of("categoryId", categoryId.toString())));
-    if (sellerId != null) filters.add(Map.of("term", Map.of("sellerId", sellerId.toString())));
-    String currencyCode = currency.toUpperCase(Locale.ROOT);
-    if (minPrice != null) {
-      filters.add(Map.of("range", Map.of(
-        "priceMaxByCurrency." + currencyCode,
-        Map.of("gte", minPrice)
+    long now = System.nanoTime();
+    if (now < retryOpenSearchAtNanos.get()) {
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    }
+    if (!openSearchProbeInProgress.compareAndSet(false, true)) {
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    }
+
+    try {
+      List<Map<String, Object>> filters = new ArrayList<>();
+      filters.add(Map.of("term", Map.of("listingStatus", "APPROVED")));
+      if (brandId != null) filters.add(Map.of("term", Map.of("brandId", brandId.toString())));
+      if (categoryId != null) filters.add(Map.of("term", Map.of("categoryId", categoryId.toString())));
+      if (sellerId != null) filters.add(Map.of("term", Map.of("sellerId", sellerId.toString())));
+      String currencyCode = currency.toUpperCase(Locale.ROOT);
+      if (minPrice != null) filters.add(Map.of("range", Map.of(
+        "priceMaxByCurrency." + currencyCode, Map.of("gte", minPrice)
       )));
-    }
-    if (maxPrice != null) {
-      filters.add(Map.of("range", Map.of(
-        "priceMinByCurrency." + currencyCode,
-        Map.of("lte", maxPrice)
+      if (maxPrice != null) filters.add(Map.of("range", Map.of(
+        "priceMinByCurrency." + currencyCode, Map.of("lte", maxPrice)
       )));
+
+      Map<String, Object> query = q == null || q.isBlank()
+        ? Map.of("match_all", Map.of())
+        : Map.of("multi_match", Map.of(
+            "query", q.trim(),
+            "fields", List.of("title^4", "productName^3", "brandName^2", "categoryName", "description", "sellerName", "skus.sellerSku", "skuAttributeText"),
+            "type", "best_fields", "operator", "and", "fuzziness", "AUTO:2,6"
+          ));
+
+      Map<String, Object> body = new LinkedHashMap<>();
+      body.put("from", page * size);
+      body.put("size", size);
+      body.put("query", Map.of("bool", Map.of("must", List.of(query), "filter", filters)));
+      body.put("track_total_hits", true);
+      body.put("aggs", Map.of(
+        "brands", Map.of("terms", Map.of("field", "brandId", "size", 30)),
+        "categories", Map.of("terms", Map.of("field", "categoryId", "size", 30)),
+        "sellers", Map.of("terms", Map.of("field", "sellerId", "size", 30))
+      ));
+      body.put("sort", sortClause(sort, currency));
+
+      JsonNode result = client.post().uri("/{index}/_search", index)
+        .body(body).retrieve().body(JsonNode.class);
+      JsonNode hits = result == null ? null : result.path("hits");
+      long total = hits == null ? 0 : hits.path("total").path("value").asLong();
+      List<JsonNode> items = new ArrayList<>();
+      if (hits != null && hits.path("hits").isArray()) {
+        hits.path("hits").forEach(hit -> items.add(hit.path("_source")));
+      }
+      JsonNode aggregations = result == null ? null : result.path("aggregations");
+      retryOpenSearchAtNanos.set(0);
+      return new SearchResult(items, total, page, size, aggregations, "OPENSEARCH", false);
+    } catch (RestClientException ex) {
+      if (!isOpenSearchUnavailable(ex)) throw ex;
+      retryOpenSearchAtNanos.set(
+        System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(circuitOpenMillis)
+      );
+      log.warn("OpenSearch unavailable; opening search circuit for {} ms and using PostgreSQL", circuitOpenMillis, ex);
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    } finally {
+      openSearchProbeInProgress.set(false);
     }
+  }
 
-    Map<String, Object> query = q == null || q.isBlank()
-      ? Map.of("match_all", Map.of())
-      : Map.of("multi_match", Map.of(
-          "query", q.trim(),
-          "fields", List.of("title^4", "productName^3", "brandName^2", "categoryName", "description", "sellerName", "skus.sellerSku", "skuAttributeText"),
-          "type", "best_fields",
-          "operator", "and",
-          "fuzziness", "AUTO:2,6"
-        ));
+  private SearchResult fallbackSearch(
+    String q, UUID brandId, UUID categoryId, UUID sellerId,
+    BigDecimal minPrice, BigDecimal maxPrice, String currency,
+    String sort, int page, int size
+  ) {
+    return postgresFallback.search(
+      q, brandId, categoryId, sellerId, minPrice, maxPrice,
+      currency, sort, page, size
+    );
+  }
 
-    Map<String, Object> body = new LinkedHashMap<>();
-    body.put("from", page * size);
-    body.put("size", size);
-    body.put("query", Map.of("bool", Map.of("must", List.of(query), "filter", filters)));
-    body.put("track_total_hits", true);
-    body.put("aggs", Map.of(
-      "brands", Map.of("terms", Map.of("field", "brandId", "size", 30)),
-      "categories", Map.of("terms", Map.of("field", "categoryId", "size", 30)),
-      "sellers", Map.of("terms", Map.of("field", "sellerId", "size", 30))
-    ));
-    body.put("sort", sortClause(sort, currency));
-
-    JsonNode result = client.post().uri("/{index}/_search", index)
-      .body(body).retrieve().body(JsonNode.class);
-    JsonNode hits = result == null ? null : result.path("hits");
-    long total = hits == null ? 0 : hits.path("total").path("value").asLong();
-    List<JsonNode> items = new ArrayList<>();
-    if (hits != null && hits.path("hits").isArray()) {
-      hits.path("hits").forEach(hit -> items.add(hit.path("_source")));
+  private boolean isOpenSearchUnavailable(RestClientException exception) {
+    if (exception instanceof ResourceAccessException) return true;
+    if (exception instanceof RestClientResponseException response) {
+      int status = response.getStatusCode().value();
+      return status >= 500 || status == 429 || status == 408 || status == 404;
     }
-    JsonNode aggregations = result == null ? null : result.path("aggregations");
-    return new SearchResult(items, total, page, size, aggregations);
+    return false;
   }
 
   private List<Map<String, Object>> sortClause(String sort, String currency) {
@@ -327,5 +372,8 @@ public class ListingSearchService {
       .filter(s -> !s.isBlank()).collect(Collectors.joining(" "));
   }
 
-  public record SearchResult(List<JsonNode> items, long total, int page, int size, JsonNode aggregations) {}
+  public record SearchResult(
+    List<JsonNode> items, long total, int page, int size,
+    JsonNode aggregations, String searchMode, boolean degraded
+  ) {}
 }

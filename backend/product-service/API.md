@@ -90,8 +90,18 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 - Category-specific specification templates and validation against category schemas.
 - Authentication/authorization outside product and listing ownership rules, and verification of customer purchase through Order Service.
-- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged, and search returns `503` while OpenSearch is unavailable.
+- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged. The catalog Product search endpoint (`/api/v1/products/search`) still returns `503` while OpenSearch is unavailable; marketplace Listing search has the PostgreSQL fallback documented below.
 
 ## Service boundaries
 
 PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product writes update the index after PostgreSQL commits. `GET /api/v1/products/search?q=...` searches `name`, `slug`, and `description` with `AUTO:2,6` fuzzy matching (default page size 20, maximum 100); non-admin search is filtered to approved, active products. Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).
+
+### Search availability and PostgreSQL fallback
+
+`GET /api/v1/listings/search` uses OpenSearch as its primary provider. Connection failures, timeouts, HTTP 404 (missing index), HTTP 5xx responses, and HTTP 408/429 responses trigger a PostgreSQL fallback.
+
+The fallback preserves public visibility rules, Brand/Category/Seller filters, currency-aware price filters, sorting, pagination, response item shape, and Brand/Category/Seller aggregation buckets. It uses PostgreSQL `ILIKE`, so fuzzy matching, OpenSearch relevance scoring, and MongoDB SKU-attribute search are unavailable during fallback. Relevance sorting is approximated by exact/prefix title and product-name matches followed by update time.
+
+The response includes `searchMode` (`OPENSEARCH` or `DATABASE_FALLBACK`) and `degraded`. If PostgreSQL also fails, the endpoint returns HTTP 503.
+
+OpenSearch connect/read timeouts are configurable with `OPENSEARCH_CONNECT_TIMEOUT_MS` (default 500 ms) and `OPENSEARCH_READ_TIMEOUT_MS` (default 2000 ms). After an availability failure, a small in-process circuit breaker skips OpenSearch for `OPENSEARCH_CIRCUIT_OPEN_MS` (default 10000 ms); one request probes OpenSearch when the interval expires. PostgreSQL remains authoritative; fallback results are read directly from PostgreSQL.
