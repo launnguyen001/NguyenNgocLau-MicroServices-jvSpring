@@ -45,7 +45,7 @@ public class OrderOperationsService {
    if("ACTIVE".equals(reservation.reservationStatus()))clients.release(item.getReservationId());
    else if("COMMITTED".equals(reservation.reservationStatus()))clients.restock(item.getInventoryId(),item.getQuantity(),"seller-reject:"+item.getId());
   }
-  return response(persistence.transition(order,"CANCELLED","OrderRejected","order.rejected.v1"));
+  return response(persistence.transition(order,"CANCELLED","OrderRejected","order.cancelled.v1"));
  }
  private JwtAuthenticationToken caller(){var auth=SecurityContextHolder.getContext().getAuthentication();if(!(auth instanceof JwtAuthenticationToken jwt))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Seller authentication is required.");return jwt;}
  private List<UUID> sellerIds(JwtAuthenticationToken jwt){Object claim=jwt.getToken().getClaims().get("seller_ids");if(!(claim instanceof Collection<?> values))return List.of();return values.stream().filter(String.class::isInstance).map(String.class::cast).map(UUID::fromString).toList();}
