@@ -19,21 +19,21 @@ public class SellerAddressController {
 
   @GetMapping
   public List<SellerAddressResponse> list(@PathVariable UUID sellerId, @AuthenticationPrincipal Jwt jwt) {
-    access.requireMember(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:addresses:read");
     return service.list(sellerId);
   }
 
   @GetMapping("/{id}")
   public SellerAddressResponse get(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt) {
-    access.requireMember(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:addresses:read");
     return service.get(sellerId, id);
   }
 
   @PostMapping
   public ResponseEntity<SellerAddressResponse> create(@PathVariable UUID sellerId,
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SellerAddressRequest r) {
-    access.requireMember(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:addresses:manage");
     var v = service.create(sellerId, r);
     return ResponseEntity.created(java.net.URI.create("/api/v1/sellers/" + sellerId + "/addresses/" + v.id())).body(v);
   }
