@@ -85,15 +85,8 @@ export default function AdminBrandsPage() {
         </Alert>
       )}
 
-      <Alert
-        tone="warning"
-        className="mt-5"
-        title="Trạng thái duyệt thương hiệu hiện chỉ đọc"
-      >
-        Product Service chưa cung cấp endpoint đổi <code>approvalStatus</code> cho
-        thương hiệu (chỉ có CRUD). Vì vậy giao diện hiển thị trạng thái để admin
-        theo dõi, nhưng không thể chuyển sang Đã duyệt/Từ chối. Thương hiệu mới
-        vẫn ở Chờ duyệt cho tới khi backend bổ sung endpoint duyệt.
+      <Alert tone="info" className="mt-5" title="Quy trình duyệt thương hiệu">
+        Thương hiệu mới được tạo ở trạng thái PENDING_REVIEW. Admin có thể phê duyệt hoặc từ chối tại mục Hàng chờ kiểm duyệt.
       </Alert>
 
       <Card className="mt-6 overflow-hidden">
@@ -148,7 +141,7 @@ export default function AdminBrandsPage() {
                       <td>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={brand.approvalStatus} />
-                          <Badge tone="slate">Chỉ đọc</Badge>
+                          
                         </div>
                       </td>
                       <td>
