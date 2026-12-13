@@ -79,7 +79,7 @@ function SellerSwitcher({ sellers, seller, onSelect }) {
   );
 }
 
-function SidebarContent({ pathname, session, seller, sellers, onSelectSeller, logout, onNavigate }) {
+function SidebarContent({ pathname, session, seller, sellers, role, onSelectSeller, logout, onNavigate }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center gap-2.5 px-5">
@@ -107,7 +107,7 @@ function SidebarContent({ pathname, session, seller, sellers, onSelectSeller, lo
       </div>
 
       <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-3">
-        {NAV_GROUPS.map((group) => (
+        {NAV_GROUPS.filter(group => group.label !== "Cửa hàng" || role === "OWNER" || role === "MANAGER").map((group) => (
           <div key={group.label}>
             <div className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
               {group.label}
@@ -201,7 +201,7 @@ function CenteredState({ children }) {
 export default function SellerShell({ children }) {
   const pathname = usePathname();
   const { session, ready, isAdmin, logout } = useAuth();
-  const { loading, error, seller, sellers, refresh, selectSeller } = useSeller();
+  const { loading, error, seller, sellers, role, refresh, selectSeller } = useSeller();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -347,6 +347,7 @@ export default function SellerShell({ children }) {
           session={session}
           seller={seller}
           sellers={sellers}
+          role={role}
           onSelectSeller={selectSeller}
           logout={logout}
         />
