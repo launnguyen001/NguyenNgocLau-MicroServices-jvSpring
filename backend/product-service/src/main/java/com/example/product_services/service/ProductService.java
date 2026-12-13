@@ -93,7 +93,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(entity);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(id); });
+    afterCommit(() -> search.index(response));
     return response;
   }
 
