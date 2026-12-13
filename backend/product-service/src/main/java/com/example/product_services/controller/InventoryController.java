@@ -14,29 +14,22 @@ public class InventoryController {
 
   private final InventoryService service;
 
-  public InventoryController(InventoryService s) {
-    service = s;
-  }
+  public InventoryController(InventoryService service) { this.service = service; }
 
   @PostMapping
-  public ResponseEntity<InventoryDtos.Response> create(
-    @Valid @RequestBody InventoryDtos.CreateRequest r
-  ) {
-    var v = service.create(r);
-    return ResponseEntity.created(
-      URI.create("/api/v1/inventories/" + v.id())
-    ).body(v);
+  public ResponseEntity<InventoryDtos.Response> create(@Valid @RequestBody InventoryDtos.CreateRequest request) {
+    var response = service.create(request);
+    return ResponseEntity.created(URI.create("/api/v1/inventories/" + response.id())).body(response);
   }
+
+  @GetMapping("/mine")
+  public List<InventoryDtos.Response> mine() { return service.listMine(); }
 
   @GetMapping
-  public List<InventoryDtos.Response> list() {
-    return service.list();
-  }
+  public List<InventoryDtos.Response> list() { return service.list(); }
 
   @GetMapping("/{id}")
-  public InventoryDtos.Response get(@PathVariable UUID id) {
-    return service.get(id);
-  }
+  public InventoryDtos.Response get(@PathVariable UUID id) { return service.get(id); }
 
   @GetMapping("/{id}/movements")
   public List<InventoryDtos.MovementResponse> movements(@PathVariable UUID id) {
@@ -46,8 +39,6 @@ public class InventoryController {
   @PostMapping("/{id}/adjustments")
   public InventoryDtos.Response adjust(
     @PathVariable UUID id,
-    @Valid @RequestBody InventoryDtos.AdjustmentRequest r
-  ) {
-    return service.adjust(id, r);
-  }
+    @Valid @RequestBody InventoryDtos.AdjustmentRequest request
+  ) { return service.adjust(id, request); }
 }

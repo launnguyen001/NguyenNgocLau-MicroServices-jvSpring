@@ -18,107 +18,110 @@ public class InventoryService {
   private final InventoryMovementRepository movements;
   private final SkuRepository skus;
   private final InventoryMapper mapper;
+  private final SellerOwnershipGuard ownership;
 
   public InventoryService(
-    InventoryRepository i,
-    InventoryMovementRepository m,
-    SkuRepository s,
-    InventoryMapper mapper
+    InventoryRepository inventories,
+    InventoryMovementRepository movements,
+    SkuRepository skus,
+    InventoryMapper mapper,
+    SellerOwnershipGuard ownership
   ) {
-    inventories = i;
-    movements = m;
-    skus = s;
+    this.inventories = inventories;
+    this.movements = movements;
+    this.skus = skus;
     this.mapper = mapper;
+    this.ownership = ownership;
   }
 
-  public InventoryDtos.Response create(InventoryDtos.CreateRequest r) {
-    if (!skus.existsById(r.skuId())) throw new ResponseStatusException(
-      HttpStatus.NOT_FOUND,
-      "SKU not found: " + r.skuId()
-    );
-    if (
-      inventories.findBySkuId(r.skuId()).isPresent()
-    ) throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
-      "Inventory already exists for this SKU"
-    );
-    return mapper.toResponse(inventories.save(mapper.toEntity(r)));
+  public InventoryDtos.Response create(InventoryDtos.CreateRequest request) {
+    ownership.requireCanManageSku(request.skuId(), "inventory:manage");
+    if (!skus.existsById(request.skuId())) throw notFound("SKU not found: " + request.skuId());
+    if (inventories.findBySkuId(request.skuId()).isPresent()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory already exists for this SKU");
+    }
+    return mapper.toResponse(inventories.save(mapper.toEntity(request)));
   }
 
   @Transactional(readOnly = true)
   public InventoryDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    InventoryEntity inventory = find(id);
+    ownership.requireCanManageSku(inventory.getSkuId(), "inventory:read");
+    return mapper.toResponse(inventory);
   }
 
   @Transactional(readOnly = true)
   public List<InventoryDtos.Response> list() {
+    if (!ownership.isAdministrator()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin access is required; sellers must use /mine");
+    }
     return inventories.findAll().stream().map(mapper::toResponse).toList();
   }
 
   @Transactional(readOnly = true)
-  public List<InventoryDtos.MovementResponse> movements(UUID id) {
-    find(id);
-    return movements
-      .findByInventoryIdOrderByCreatedAtDesc(id)
-      .stream()
-      .map(mapper::toMovementResponse)
-      .toList();
+  public List<InventoryDtos.Response> listMine() {
+    if (ownership.isAdministrator()) return list();
+    if (!ownership.isSeller()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
+    List<UUID> sellerIds = ownership.activeSellerIds();
+    if (sellerIds.isEmpty()) return List.of();
+    return inventories.findAllForSellerIds(sellerIds).stream().map(mapper::toResponse).toList();
   }
 
-  public InventoryDtos.Response adjust(
-    UUID id,
-    InventoryDtos.AdjustmentRequest r
-  ) {
-    if (r.onHandDelta() == 0) throw new ResponseStatusException(
-      HttpStatus.BAD_REQUEST,
-      "onHandDelta must not be zero"
-    );
-    var prior = movements.findByIdempotencyKey(r.idempotencyKey());
+  @Transactional(readOnly = true)
+  public List<InventoryDtos.MovementResponse> movements(UUID id) {
+    InventoryEntity inventory = find(id);
+    ownership.requireCanManageSku(inventory.getSkuId(), "inventory:read");
+    return movements.findByInventoryIdOrderByCreatedAtDesc(id).stream()
+      .map(mapper::toMovementResponse).toList();
+  }
+
+  public InventoryDtos.Response adjust(UUID id, InventoryDtos.AdjustmentRequest request) {
+    InventoryEntity current = find(id);
+    ownership.requireCanManageSku(current.getSkuId(), "inventory:manage");
+    if (request.onHandDelta() == 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "onHandDelta must not be zero");
+    }
+    var prior = movements.findByIdempotencyKey(request.idempotencyKey());
     if (prior.isPresent()) {
-      InventoryMovementEntity m = prior.get();
-      if (
-        !m.getInventoryId().equals(id) || m.getOnHandDelta() != r.onHandDelta()
-      ) throw new ResponseStatusException(
-        HttpStatus.CONFLICT,
-        "Idempotency key was already used for a different adjustment"
-      );
+      InventoryMovementEntity movement = prior.get();
+      if (!movement.getInventoryId().equals(id) || movement.getOnHandDelta() != request.onHandDelta()) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Idempotency key was already used for a different adjustment");
+      }
       return mapper.toResponse(find(id));
     }
-    InventoryEntity e = inventories
-      .findByIdForUpdate(id)
-      .orElseThrow(() ->
-        new ResponseStatusException(
-          HttpStatus.NOT_FOUND,
-          "Inventory not found: " + id
-        )
-      );
-    long next = e.getOnHandQuantity() + r.onHandDelta();
-    if (next < e.getReservedQuantity()) throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
-      "Adjustment would reduce on-hand stock below reserved quantity"
-    );
-    e.setOnHandQuantity(next);
-    e.setVersion(e.getVersion() + 1);
-    inventories.save(e);
-    InventoryMovementEntity m = new InventoryMovementEntity();
-    m.setInventoryId(id);
-    m.setMovementType("ADJUSTMENT");
-    m.setOnHandDelta(r.onHandDelta());
-    m.setReservedDelta(0);
-    m.setReason(r.reason());
-    m.setIdempotencyKey(r.idempotencyKey());
-    movements.save(m);
-    return mapper.toResponse(e);
+
+    InventoryEntity inventory = inventories.findByIdForUpdate(id).orElseThrow(() ->
+      notFound("Inventory not found: " + id));
+    long next;
+    try { next = Math.addExact(inventory.getOnHandQuantity(), request.onHandDelta()); }
+    catch (ArithmeticException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inventory quantity overflow");
+    }
+    if (next < inventory.getReservedQuantity()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "Adjustment would reduce on-hand stock below reserved quantity");
+    }
+    inventory.setOnHandQuantity(next);
+    inventory.setVersion(inventory.getVersion() + 1);
+    inventories.save(inventory);
+
+    InventoryMovementEntity movement = new InventoryMovementEntity();
+    movement.setInventoryId(id);
+    movement.setMovementType("ADJUSTMENT");
+    movement.setOnHandDelta(request.onHandDelta());
+    movement.setReservedDelta(0);
+    movement.setReason(request.reason());
+    movement.setIdempotencyKey(request.idempotencyKey());
+    movements.save(movement);
+    return mapper.toResponse(inventory);
   }
 
   private InventoryEntity find(UUID id) {
-    return inventories
-      .findById(id)
-      .orElseThrow(() ->
-        new ResponseStatusException(
-          HttpStatus.NOT_FOUND,
-          "Inventory not found: " + id
-        )
-      );
+    return inventories.findById(id).orElseThrow(() -> notFound("Inventory not found: " + id));
+  }
+
+  private ResponseStatusException notFound(String message) {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
   }
 }
