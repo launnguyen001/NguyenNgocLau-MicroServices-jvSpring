@@ -170,7 +170,8 @@ export default function SellerListingsPage() {
           >
             <option value="">Tất cả trạng thái</option>
             <option value="DRAFT">DRAFT</option>
-            <option value="ACTIVE">ACTIVE</option>
+            <option value="PENDING_REVIEW">PENDING_REVIEW</option>
+            <option value="APPROVED">APPROVED</option>
             <option value="PAUSED">PAUSED</option>
             <option value="REJECTED">REJECTED</option>
             <option value="ARCHIVED">ARCHIVED</option>
