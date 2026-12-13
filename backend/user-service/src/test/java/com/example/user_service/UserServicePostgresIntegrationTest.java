@@ -7,6 +7,7 @@ import com.example.user_service.dto.AddressRequest;
 import com.example.user_service.dto.PayoutAccountRequest;
 import com.example.user_service.dto.SellerAddressRequest;
 import com.example.user_service.dto.SellerCreateRequest;
+import com.example.user_service.dto.SellerMembershipDtos;
 import com.example.user_service.dto.SellerUpdateRequest;
 import com.example.user_service.dto.UserCreateRequest;
 import com.example.user_service.dto.UserProfileRequest;
@@ -24,6 +25,7 @@ import com.example.user_service.repository.UserAddressRepository;
 import com.example.user_service.service.PayoutAccountService;
 import com.example.user_service.service.SellerAddressService;
 import com.example.user_service.service.SellerService;
+import com.example.user_service.service.SellerMembershipService;
 import com.example.user_service.service.UserAddressService;
 import com.example.user_service.service.UserService;
 import jakarta.persistence.EntityManager;
@@ -71,6 +73,9 @@ class UserServicePostgresIntegrationTest {
 
   @Autowired
   private SellerMembershipRepository sellerMembershipRepository;
+
+  @Autowired
+  private SellerMembershipService sellerMemberships;
 
   @Autowired
   private SellerPayoutAccountRepository payoutAccountRepository;
@@ -294,6 +299,94 @@ class UserServicePostgresIntegrationTest {
         second.id()
       )
     );
+  }
+
+
+  @Test
+  void invitationAcceptanceAndRolePermissionsAreSellerScoped() {
+    var owner = createUser();
+    var staff = createUser();
+    var seller = sellers.create(new SellerCreateRequest(
+      "membership-" + UUID.randomUUID(), "Membership shop", null, owner.id()
+    ));
+
+    var invited = sellerMemberships.invite(seller.id(), owner.id(),
+      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+    assertThat(invited.status()).isEqualTo(MembershipStatus.INVITED);
+    assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "listing:manage")).isFalse();
+
+    var accepted = sellerMemberships.accept(seller.id(), staff.id());
+    assertThat(accepted.status()).isEqualTo(MembershipStatus.ACTIVE);
+    assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "listing:read")).isTrue();
+    assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "listing:manage")).isFalse();
+    assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "order:manage")).isTrue();
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT count(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = ? AND r.role_code = 'SELLER'
+      """, Integer.class, staff.id())).isEqualTo(1);
+  }
+
+  @Test
+  void managerCanInviteStaffButCannotInviteManagerOrManageOwner() {
+    var owner = createUser();
+    var manager = createUser();
+    var staff = createUser();
+    var seller = sellers.create(new SellerCreateRequest(
+      "manager-" + UUID.randomUUID(), "Manager shop", null, owner.id()
+    ));
+    sellerMemberships.invite(seller.id(), owner.id(),
+      new SellerMembershipDtos.InviteRequest(manager.email(), MembershipRole.MANAGER));
+    sellerMemberships.accept(seller.id(), manager.id());
+
+    assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+      sellerMemberships.invite(seller.id(), manager.id(),
+        new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.MANAGER)));
+    var invitedStaff = sellerMemberships.invite(seller.id(), manager.id(),
+      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+    assertThat(invitedStaff.status()).isEqualTo(MembershipStatus.INVITED);
+    assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+      sellerMemberships.remove(seller.id(), manager.id(), owner.id()));
+  }
+
+  @Test
+  void ownershipTransferMaintainsExactlyOneActiveOwner() {
+    var owner = createUser();
+    var nextOwner = createUser();
+    var seller = sellers.create(new SellerCreateRequest(
+      "transfer-" + UUID.randomUUID(), "Transfer shop", null, owner.id()
+    ));
+    sellerMemberships.invite(seller.id(), owner.id(),
+      new SellerMembershipDtos.InviteRequest(nextOwner.email(), MembershipRole.MANAGER));
+    sellerMemberships.accept(seller.id(), nextOwner.id());
+
+    var transferred = sellerMemberships.transferOwnership(seller.id(), owner.id(), nextOwner.id());
+    assertThat(transferred.role()).isEqualTo(MembershipRole.OWNER);
+    assertThat(sellerMembershipRepository.findAllBySellerProfile_Id(seller.id()))
+      .filteredOn(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE && m.getMemberRole() == MembershipRole.OWNER)
+      .hasSize(1);
+    assertThat(sellerMembershipRepository.findAllBySellerProfile_Id(seller.id()))
+      .filteredOn(m -> m.getUser().getId().equals(owner.id()))
+      .singleElement().extracting(m -> m.getMemberRole()).isEqualTo(MembershipRole.MANAGER);
+  }
+
+  @Test
+  void suspendedMemberLosesPermissionsAndSellerCapabilityWhenNoOtherMembershipExists() {
+    var owner = createUser();
+    var staff = createUser();
+    var seller = sellers.create(new SellerCreateRequest(
+      "suspend-" + UUID.randomUUID(), "Suspend shop", null, owner.id()
+    ));
+    sellerMemberships.invite(seller.id(), owner.id(),
+      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+    sellerMemberships.accept(seller.id(), staff.id());
+    sellerMemberships.changeStatus(seller.id(), owner.id(), staff.id(),
+      new SellerMembershipDtos.StatusRequest(MembershipStatus.SUSPENDED));
+
+    assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "order:manage")).isFalse();
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT count(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = ? AND r.role_code = 'SELLER'
+      """, Integer.class, staff.id())).isZero();
   }
 
   private com.example.user_service.dto.UserResponse createUser() {
