@@ -285,7 +285,7 @@ public class ListingSearchService {
     if (exception instanceof ResourceAccessException) return true;
     if (exception instanceof RestClientResponseException response) {
       int status = response.getStatusCode().value();
-      return status >= 500 || status == 429;
+      return status >= 500 || status == 429 || status == 408 || status == 404;
     }
     return false;
   }
