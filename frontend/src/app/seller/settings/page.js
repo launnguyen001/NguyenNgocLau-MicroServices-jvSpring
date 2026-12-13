@@ -27,7 +27,7 @@ import {
   sellerPayoutPayload as payoutPayload,
 } from "@/lib/seller-fields";
 
-function MembershipManagement({ sellerId, role, currentUserId }) {
+function MembershipManagement({ sellerId, role, currentUserId, refreshSession }) {
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("STAFF");
   const [busy, setBusy] = useState(false);
@@ -84,7 +84,8 @@ function MembershipManagement({ sellerId, role, currentUserId }) {
     setBusy(true); setError("");
     try {
       await api.user.post("/sellers/" + sellerId + "/members/" + transferTarget.userId + "/transfer-ownership", {});
-      setNotice("Đã chuyển quyền OWNER. Hãy đăng nhập lại để đồng bộ quyền mới.");
+      await refreshSession();
+      setNotice("Đã chuyển quyền OWNER. Quyền truy cập đã được làm mới.");
       setTransferTarget(null); await members.reload();
     } catch (e) { setError(e.message || "Không thể chuyển quyền sở hữu."); }
     finally { setBusy(false); }
@@ -160,7 +161,7 @@ function MembershipManagement({ sellerId, role, currentUserId }) {
 
 export default function SellerSettingsPage() {
   const { seller, role, refresh: refreshSeller } = useSeller();
-  const { session } = useAuth();
+  const { session, refreshSession } = useAuth();
   const sellerId = seller?.id;
   const [notice, setNotice] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -441,7 +442,7 @@ export default function SellerSettingsPage() {
         )}
       </Card>
 
-      <MembershipManagement sellerId={sellerId} role={role} currentUserId={session?.userId} />
+      <MembershipManagement sellerId={sellerId} role={role} currentUserId={session?.userId} refreshSession={refreshSession} />
 
       <EntityFormModal
         open={profileOpen}
