@@ -6,6 +6,7 @@ import com.example.user_service.entity.UserEntity;
 import com.example.user_service.entity.UserProfileEntity;
 import com.example.user_service.enums.AccountStatus;
 import com.example.user_service.enums.MembershipStatus;
+import com.example.user_service.enums.SellerAccountStatus;
 import com.example.user_service.exception.AuthenticationException;
 import com.example.user_service.exception.ConflictException;
 import com.example.user_service.repository.UserCredentialRepository;
@@ -135,6 +136,8 @@ public class AuthService {
       """, String.class, user.getId()));
     List<String> sellerIds = sellerMemberships.findAllByUser_Id(user.getId()).stream()
       .filter(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE)
+      .filter(m -> m.getSellerProfile().getAccountStatus() != SellerAccountStatus.SUSPENDED
+        && m.getSellerProfile().getAccountStatus() != SellerAccountStatus.CLOSED)
       .map(m -> m.getId().getSellerId().toString()).toList();
     Instant now = Instant.now();
     JwtClaimsSet claims = JwtClaimsSet.builder().issuer("user-service")
