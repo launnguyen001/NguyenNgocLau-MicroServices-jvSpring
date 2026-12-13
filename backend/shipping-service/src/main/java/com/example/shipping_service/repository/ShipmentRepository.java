@@ -8,4 +8,6 @@ public interface ShipmentRepository extends JpaRepository<ShipmentEntity,UUID>{
   boolean existsByOrderIdAndSellerId(UUID orderId,UUID sellerId);
   List<ShipmentEntity> findByOrderId(UUID orderId);
   boolean existsByOrderIdAndStatusIn(UUID orderId, Collection<String> statuses);
+  List<ShipmentEntity> findBySellerIdInOrderByCreatedAtDesc(Collection<UUID> sellerIds);
+  List<ShipmentEntity> findAllByOrderByCreatedAtDesc();
 }
