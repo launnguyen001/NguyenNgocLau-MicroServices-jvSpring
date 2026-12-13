@@ -24,7 +24,6 @@ public class SellerMembershipService {
     this.sellers = sellers;
     this.users = users;
     this.jdbc = jdbc;
-    this.entityManager = entityManager;
   }
 
   @Transactional(readOnly = true)
@@ -32,6 +31,17 @@ public class SellerMembershipService {
     return memberships.findAllByUser_Id(userId).stream()
       .filter(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE)
       .map(m -> new SellerMembershipDtos.MyMembershipResponse(
+        m.getSellerProfile().getId(), m.getSellerProfile().getSlug(),
+        m.getSellerProfile().getDisplayName(), m.getSellerProfile().getAccountStatus().name(),
+        m.getSellerProfile().getVerificationStatus().name(), m.getMemberRole(), m.getMembershipStatus()))
+      .toList();
+  }
+
+
+  @Transactional(readOnly = true)
+  public List<SellerMembershipDtos.MyMembershipResponse> invitations(UUID userId) {
+    return memberships.findAllByUser_IdAndMembershipStatus(userId, MembershipStatus.INVITED)
+      .stream().map(m -> new SellerMembershipDtos.MyMembershipResponse(
         m.getSellerProfile().getId(), m.getSellerProfile().getSlug(),
         m.getSellerProfile().getDisplayName(), m.getSellerProfile().getAccountStatus().name(),
         m.getSellerProfile().getVerificationStatus().name(), m.getMemberRole(), m.getMembershipStatus()))
