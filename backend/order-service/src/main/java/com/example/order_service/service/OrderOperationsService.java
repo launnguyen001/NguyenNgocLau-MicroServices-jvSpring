@@ -29,7 +29,7 @@ public class OrderOperationsService {
   List<UUID> tokenSellerIds=sellerIds(jwt);
   if(!tokenSellerIds.contains(sellerId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This order does not belong to one of your seller accounts.");
   UUID userId=UUID.fromString(jwt.getToken().getSubject());
-  if(!clients.isActiveSellerMember(sellerId,userId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not active.");
+  if(!clients.hasSellerPermission(sellerId,userId,"order:manage"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership does not grant order:manage.");
   String status=nextStatus==null?"":nextStatus.toUpperCase(Locale.ROOT);
   if(status.equals(order.getStatus()))return response(order);
   if(!"PENDING".equals(order.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only PENDING orders can be confirmed or rejected by a seller.");
