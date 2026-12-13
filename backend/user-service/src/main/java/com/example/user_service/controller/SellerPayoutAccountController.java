@@ -41,14 +41,14 @@ public class SellerPayoutAccountController {
   @PutMapping("/{id}")
   public PayoutAccountResponse update(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PayoutAccountRequest r) {
-    access.requireOwnerOrManager(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:payouts:manage");
     return service.update(sellerId, id, r);
   }
 
   @DeleteMapping("/{id}")
   public ResponseEntity<Void> delete(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt) {
-    access.requireOwnerOrManager(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:payouts:manage");
     service.delete(sellerId, id);
     return ResponseEntity.noContent().build();
   }
