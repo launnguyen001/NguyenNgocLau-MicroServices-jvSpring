@@ -25,7 +25,8 @@ const PAGE_SIZE = 10;
 const EDITABLE = new Set(["DRAFT", "REJECTED"]);
 
 export default function SellerListingsPage() {
-  const { seller } = useSeller();
+  const { seller, role } = useSeller();
+  const canManage = role === "OWNER" || role === "MANAGER";
   const sellerId = seller?.id;
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -122,7 +123,7 @@ export default function SellerListingsPage() {
               <Icon name="refresh" size={16} />
               Làm mới
             </Button>
-            <Button
+            {canManage && <Button
               onClick={() => {
                 setEditing(null);
                 setFormOpen(true);
@@ -130,7 +131,7 @@ export default function SellerListingsPage() {
             >
               <Icon name="plus" size={16} />
               Tạo listing
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -259,7 +260,7 @@ export default function SellerListingsPage() {
                             >
                               <Icon name="eye" size={15} />
                             </Link>
-                            <button
+                            {canManage && <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 disabled:opacity-40"
                               onClick={() => {
@@ -270,14 +271,14 @@ export default function SellerListingsPage() {
                               aria-label="Sửa listing"
                             >
                               <Icon name="edit" size={15} />
-                            </button>
-                            {editable && (
+                            </button>}
+                            {canManage && editable && (
                               <Button size="sm" variant="secondary" onClick={() => submitForReview(listing)}>
                                 <Icon name="send" size={14} />
                                 Gửi duyệt
                               </Button>
                             )}
-                            <button
+                            {canManage && <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
                               onClick={() => setDeleting(listing)}
@@ -285,7 +286,7 @@ export default function SellerListingsPage() {
                               aria-label="Xoá listing"
                             >
                               <Icon name="trash" size={15} />
-                            </button>
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -317,7 +318,7 @@ export default function SellerListingsPage() {
                   : "Tạo listing từ một sản phẩm đã duyệt để bắt đầu bán hàng."
               }
               action={
-                listings.length ? undefined : (
+                !canManage || listings.length ? undefined : (
                   <Button
                     size="sm"
                     onClick={() => {
@@ -335,7 +336,7 @@ export default function SellerListingsPage() {
         )}
       </Card>
 
-      <EntityFormModal
+      {canManage && <EntityFormModal
         open={formOpen}
         onClose={() => {
           setFormOpen(false);
@@ -413,7 +414,7 @@ export default function SellerListingsPage() {
       />
 
       <ConfirmModal
-        open={Boolean(deleting)}
+        open={canManage && Boolean(deleting)}
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
           await api.product.delete(`/listings/${deleting.id}`);
@@ -429,7 +430,7 @@ export default function SellerListingsPage() {
             : ""
         }
         confirmLabel="Xoá listing"
-      />
+      />}
     </div>
   );
 }

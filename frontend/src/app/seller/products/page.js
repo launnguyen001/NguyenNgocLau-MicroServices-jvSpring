@@ -25,7 +25,8 @@ import { formatNumber, shortId } from "@/lib/format";
 const PAGE_SIZE = 12;
 
 export default function SellerProductsPage() {
-  const { seller } = useSeller();
+  const { seller, role } = useSeller();
+  const canManage = role === "OWNER" || role === "MANAGER";
   const sellerId = seller?.id;
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -110,7 +111,7 @@ export default function SellerProductsPage() {
               <Icon name="refresh" size={16} />
               Làm mới
             </Button>
-            <Button onClick={() => setSubmissionOpen(true)}>
+            {canManage && <Button onClick={() => setSubmissionOpen(true)}>
               <Icon name="plus" size={16} />
               Đề xuất product
             </Button>
@@ -223,7 +224,7 @@ export default function SellerProductsPage() {
                       </div>
                     )}
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {product.submittedBySellerId === sellerId && product.approvalStatus === "REJECTED" && (
+                      {canManage && product.submittedBySellerId === sellerId && product.approvalStatus === "REJECTED" && (
                         <Button size="sm" variant="secondary" onClick={() => { setEditingSubmission(product); setSubmissionOpen(true); }}>
                           <Icon name="edit" size={14} /> Sửa & gửi lại
                         </Button>
@@ -239,7 +240,7 @@ export default function SellerProductsPage() {
                           </Link>
                           <StatusBadge status={listing.listingStatus} />
                         </>
-                      ) : approved ? (
+                      ) : approved && canManage ? (
                         <Button
                           size="sm"
                           onClick={() => setCreatingProduct(product)}
@@ -284,7 +285,7 @@ export default function SellerProductsPage() {
         )}
       </Card>
 
-      <EntityFormModal
+      {canManage && <EntityFormModal
         open={submissionOpen}
         onClose={() => { setSubmissionOpen(false); setEditingSubmission(null); }}
         title={editingSubmission ? "Sửa product bị từ chối" : "Đề xuất product vào catalog"}
@@ -318,9 +319,9 @@ export default function SellerProductsPage() {
           }
           await data.reload();
         }}
-      />
+      />}
 
-      <EntityFormModal
+      {canManage && <EntityFormModal
         open={Boolean(creatingProduct)}
         onClose={() => setCreatingProduct(null)}
         title="Tạo listing từ sản phẩm"
@@ -356,7 +357,7 @@ export default function SellerProductsPage() {
           setNotice(`Đã tạo listing DRAFT cho “${creatingProduct.name}”.`);
           await data.reload();
         }}
-      />
+      />}
     </div>
   );
 }
