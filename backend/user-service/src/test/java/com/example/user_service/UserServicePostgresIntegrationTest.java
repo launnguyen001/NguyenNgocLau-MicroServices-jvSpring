@@ -338,13 +338,13 @@ class UserServicePostgresIntegrationTest {
       new SellerMembershipDtos.InviteRequest(manager.email(), MembershipRole.MANAGER));
     sellerMemberships.accept(seller.id(), manager.id());
 
-    assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+    assertThrows(com.example.user_service.exception.ConflictException.class, () ->
       sellerMemberships.invite(seller.id(), manager.id(),
         new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.MANAGER)));
     var invitedStaff = sellerMemberships.invite(seller.id(), manager.id(),
       new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
     assertThat(invitedStaff.status()).isEqualTo(MembershipStatus.INVITED);
-    assertThrows(org.springframework.security.access.AccessDeniedException.class, () ->
+    assertThrows(com.example.user_service.exception.ConflictException.class, () ->
       sellerMemberships.remove(seller.id(), manager.id(), owner.id()));
   }
 
@@ -364,9 +364,10 @@ class UserServicePostgresIntegrationTest {
     assertThat(sellerMembershipRepository.findAllBySellerProfile_Id(seller.id()))
       .filteredOn(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE && m.getMemberRole() == MembershipRole.OWNER)
       .hasSize(1);
-    assertThat(sellerMembershipRepository.findAllBySellerProfile_Id(seller.id()))
-      .filteredOn(m -> m.getUser().getId().equals(owner.id()))
-      .singleElement().extracting(m -> m.getMemberRole()).isEqualTo(MembershipRole.MANAGER);
+    var previousOwner = sellerMembershipRepository.findById(
+      new com.example.user_service.entity.SellerMembershipId(seller.id(), owner.id())
+    ).orElseThrow();
+    assertThat(previousOwner.getMemberRole()).isEqualTo(MembershipRole.MANAGER);
   }
 
   @Test
