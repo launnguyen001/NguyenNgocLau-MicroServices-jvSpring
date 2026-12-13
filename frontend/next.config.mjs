@@ -36,6 +36,14 @@ const nextConfig = {
         destination: `${SHIPPING_SERVICE_URL}/api/v1/:path*`,
       },
       {
+        source: "/health/order",
+        destination: `${ORDER_SERVICE_URL}/actuator/health`,
+      },
+      {
+        source: "/health/shipping",
+        destination: `${SHIPPING_SERVICE_URL}/actuator/health`,
+      },
+      {
         source: "/health/user",
         destination: `${USER_SERVICE_URL}/actuator/health`,
       },
