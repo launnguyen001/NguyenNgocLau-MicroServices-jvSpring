@@ -161,13 +161,22 @@ public class ProductListingService {
       }
     } else {
       sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
-      if (!"PENDING_REVIEW".equals(status) ||
-        (!"DRAFT".equals(current) && !"REJECTED".equals(current))) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Sellers can submit only draft or rejected listings for review");
+      boolean validSellerTransition = switch (status) {
+        case "PENDING_REVIEW" -> "DRAFT".equals(current) || "REJECTED".equals(current);
+        case "PAUSED" -> "APPROVED".equals(current);
+        case "APPROVED" -> "PAUSED".equals(current);
+        case "ARCHIVED" -> "APPROVED".equals(current) || "PAUSED".equals(current);
+        default -> false;
+      };
+      if (!validSellerTransition) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Invalid seller listing transition: " + current + " -> " + status);
       }
-      listing.setListingStatus("PENDING_REVIEW");
-      listing.setSubmittedAt(Instant.now());
-      listing.setRejectionReason(null);
+      listing.setListingStatus(status);
+      if ("PENDING_REVIEW".equals(status)) {
+        listing.setSubmittedAt(Instant.now());
+        listing.setRejectionReason(null);
+      }
     }
     ProductListingEntity saved = listings.saveAndFlush(listing);
     ProductListingDtos.Response response = mapper.toResponse(saved);
