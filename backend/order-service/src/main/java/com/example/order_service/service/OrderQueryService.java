@@ -37,7 +37,7 @@ public class OrderQueryService {
   if(selectedSellerId==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"sellerId is required for seller operations.");
   if(!sellerIds.contains(selectedSellerId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not present in the authenticated token.");
   UUID userId=UUID.fromString(jwt.getToken().getSubject());
-  if(!clients.isActiveSellerMember(selectedSellerId,userId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not active.");
+  if(!clients.hasSellerPermission(selectedSellerId,userId,"order:read"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership does not grant order:read.");
   List<UUID> selected=List.of(selectedSellerId);
   return orders.findDistinctByItemsSellerIdIn(selected,pageable).map(order->sellerResponse(order,selected));
  }
