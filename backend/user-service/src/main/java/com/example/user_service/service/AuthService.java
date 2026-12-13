@@ -39,7 +39,7 @@ public class AuthService {
 
   public AuthService(UserRepository users, SellerMembershipRepository sellerMemberships,
       UserCredentialRepository credentials, JdbcTemplate jdbc, PasswordEncoder passwordEncoder,
-      JwtEncoder jwtEncoder, @Value("${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds) {
+      JwtEncoder jwtEncoder, @Value("\${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds) {
     this.users = users;
     this.sellerMemberships = sellerMemberships;
     this.credentials = credentials;
@@ -71,8 +71,7 @@ public class AuthService {
     user.setCredential(credential);
     user = users.saveAndFlush(user);
 
-    UUID customerRoleId = jdbc.queryForObject(
-      "SELECT id FROM roles WHERE role_code = 'CUSTOMER'", UUID.class);
+    UUID customerRoleId = jdbc.queryForObject("SELECT id FROM roles WHERE role_code = 'CUSTOMER'", UUID.class);
     jdbc.update("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", user.getId(), customerRoleId);
     return issueToken(user);
   }
@@ -86,14 +85,20 @@ public class AuthService {
       user = users.findByPhoneE164(request.phoneE164().trim()).orElse(null);
     }
     if (user == null) throw new AuthenticationException("Invalid credentials.");
-    if (user.getAccountStatus() != AccountStatus.ACTIVE) {
-      throw new AuthenticationException("Account is not active.");
-    }
+    if (user.getAccountStatus() != AccountStatus.ACTIVE) throw new AuthenticationException("Account is not active.");
     UserCredentialEntity credential = credentials.findById(user.getId())
       .orElseThrow(() -> new AuthenticationException("Invalid credentials."));
-    if (!passwordEncoder.matches(request.password(), credential.getPasswordHash())) {
+    if (!passwordEncoder.matches(request.password(), credential.getPasswordHash()))
       throw new AuthenticationException("Invalid credentials.");
-    }
+    return issueToken(user);
+  }
+
+  @Transactional(readOnly = true)
+  public AuthDtos.TokenResponse refresh(UUID userId) {
+    UserEntity user = users.findById(userId)
+      .orElseThrow(() -> new AuthenticationException("Invalid account."));
+    if (user.getAccountStatus() != AccountStatus.ACTIVE)
+      throw new AuthenticationException("Account is not active.");
     return issueToken(user);
   }
 
@@ -101,17 +106,14 @@ public class AuthService {
   public void changePassword(UUID userId, AuthDtos.ChangePasswordRequest request) {
     UserEntity user = users.findById(userId)
       .orElseThrow(() -> new AuthenticationException("Invalid credentials."));
-    if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+    if (user.getAccountStatus() != AccountStatus.ACTIVE)
       throw new AuthenticationException("Account is not active.");
-    }
     UserCredentialEntity credential = credentials.findById(userId)
       .orElseThrow(() -> new AuthenticationException("Password credential not found."));
-    if (!passwordEncoder.matches(request.currentPassword(), credential.getPasswordHash())) {
+    if (!passwordEncoder.matches(request.currentPassword(), credential.getPasswordHash()))
       throw new AuthenticationException("Current password is incorrect.");
-    }
-    if (passwordEncoder.matches(request.newPassword(), credential.getPasswordHash())) {
+    if (passwordEncoder.matches(request.newPassword(), credential.getPasswordHash()))
       throw new ConflictException("New password must differ from current password.");
-    }
     credential.setPasswordHash(passwordEncoder.encode(request.newPassword()));
     credential.setPasswordChangedAt(Instant.now());
     credential.setPasswordResetRequired(false);
@@ -134,7 +136,6 @@ public class AuthService {
     List<String> sellerIds = sellerMemberships.findAllByUser_Id(user.getId()).stream()
       .filter(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE)
       .map(m -> m.getId().getSellerId().toString()).toList();
-
     Instant now = Instant.now();
     JwtClaimsSet claims = JwtClaimsSet.builder().issuer("user-service")
       .issuedAt(now).expiresAt(now.plusSeconds(tokenTtlSeconds))
