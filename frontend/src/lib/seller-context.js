@@ -49,9 +49,9 @@ export function SellerProvider({ children }) {
     } catch (error) {
       setState({ loading: false, error: error?.message || "Không tải được membership của tài khoản.", memberships: [], sellers: [], seller: null, membership: null });
     }
-  }, [session?.userId, session?.accessToken]);
+  }, [session?.userId]);
 
-  useEffect(() => { if (ready) load(); }, [ready, load]);
+  useEffect(() => { if (ready) load(); }, [ready, load, session?.accessToken]);
 
   const selectSeller = useCallback((sellerId) => {
     setState(previous => {
