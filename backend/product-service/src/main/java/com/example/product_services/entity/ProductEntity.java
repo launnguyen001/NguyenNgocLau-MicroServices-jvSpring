@@ -36,6 +36,9 @@ public class ProductEntity {
   @Column(name = "is_active", nullable = false)
   private boolean active = true;
 
+  @Column(name = "submitted_by_seller_id")
+  private UUID submittedBySellerId;
+
   @Column(name = "submitted_at")
   private Instant submittedAt;
 
@@ -116,6 +119,12 @@ public class ProductEntity {
 
   public void setActive(boolean active) {
     this.active = active;
+  }
+
+  public UUID getSubmittedBySellerId() { return submittedBySellerId; }
+
+  public void setSubmittedBySellerId(UUID submittedBySellerId) {
+    this.submittedBySellerId = submittedBySellerId;
   }
 
   public Instant getCreatedAt() {

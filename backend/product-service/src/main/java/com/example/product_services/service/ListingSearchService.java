@@ -66,6 +66,7 @@ public class ListingSearchService {
         Map.entry("updatedAt", Map.of("type", "date")),
         Map.entry("media", Map.of("type", "object", "enabled", false)),
         Map.entry("skus", Map.of("type", "object", "dynamic", true)),
+        Map.entry("skuAttributeText", Map.of("type", "text")),
         Map.entry("priceMinByCurrency", Map.of("type", "object", "dynamic", true)),
         Map.entry("priceMaxByCurrency", Map.of("type", "object", "dynamic", true)),
         Map.entry("currencies", Map.of("type", "keyword"))
@@ -115,6 +116,7 @@ public class ListingSearchService {
 
       Map<String, Object> first = rows.get(0);
       List<Map<String, Object>> skuDocs = new ArrayList<>();
+      List<String> searchableSkuAttributes = new ArrayList<>();
       List<Map<String, Object>> mediaDocs = new ArrayList<>();
       Map<String, BigDecimal> minByCurrency = new HashMap<>();
       Map<String, BigDecimal> maxByCurrency = new HashMap<>();
@@ -132,7 +134,10 @@ public class ListingSearchService {
             sku.put("price", row.get("price"));
             sku.put("currency", row.get("currency"));
             SkuSpecificationDocument spec = specifications.findById(skuId).orElse(null);
-            if (spec != null) sku.put("attributes", spec.getAttributes());
+            if (spec != null) {
+              sku.put("attributes", spec.getAttributes());
+              appendSearchableText(spec.getAttributes(), searchableSkuAttributes);
+            }
             skuDocs.add(sku);
 
             String currency = Objects.toString(row.get("currency"), "").trim();
@@ -173,6 +178,7 @@ public class ListingSearchService {
       document.put("createdAt", first.get("created_at"));
       document.put("updatedAt", first.get("updated_at"));
       document.put("skus", skuDocs);
+      document.put("skuAttributeText", String.join(" ", searchableSkuAttributes));
       document.put("media", mediaDocs);
       document.put("priceMinByCurrency", minByCurrency);
       document.put("priceMaxByCurrency", maxByCurrency);
@@ -182,6 +188,19 @@ public class ListingSearchService {
         .body(document).retrieve().toBodilessEntity();
     } catch (RuntimeException ex) {
       log.warn("Could not index listing {} in OpenSearch; scheduled reconciliation will retry", listingId, ex);
+    }
+  }
+
+  private void appendSearchableText(Object value, List<String> output) {
+    if (value instanceof Map<?, ?> map) {
+      map.forEach((key, nested) -> {
+        if (key != null) output.add(key.toString());
+        appendSearchableText(nested, output);
+      });
+    } else if (value instanceof Iterable<?> values) {
+      values.forEach(item -> appendSearchableText(item, output));
+    } else if (value != null) {
+      output.add(value.toString());
     }
   }
 
@@ -226,10 +245,10 @@ public class ListingSearchService {
       ? Map.of("match_all", Map.of())
       : Map.of("multi_match", Map.of(
           "query", q.trim(),
-          "fields", List.of("title^4", "productName^3", "brandName^2", "categoryName", "description", "sellerName", "skus.sellerSku", "skus.attributes.*"),
+          "fields", List.of("title^4", "productName^3", "brandName^2", "categoryName", "description", "sellerName", "skus.sellerSku", "skuAttributeText"),
           "type", "best_fields",
           "operator", "and",
-          "fuzziness", "AUTO"
+          "fuzziness", "AUTO:2,6"
         ));
 
     Map<String, Object> body = new LinkedHashMap<>();
@@ -268,7 +287,10 @@ public class ListingSearchService {
     };
   }
 
-  @Scheduled(fixedDelayString = "${opensearch.listing-reconcile-delay-ms:60000}")
+  @Scheduled(
+    fixedDelayString = "${opensearch.listing-reconcile-delay-ms:60000}",
+    initialDelayString = "${opensearch.listing-reconcile-delay-ms:60000}"
+  )
   public void reconcile() {
     try {
       ensureIndex();
@@ -295,12 +317,7 @@ public class ListingSearchService {
 
   @org.springframework.context.event.EventListener(ApplicationReadyEvent.class)
   public void initializeIndex() {
-    try {
-      ensureIndex();
-      reconcile();
-    } catch (RuntimeException ex) {
-      log.warn("Could not initialize listings index; scheduled reconciliation will retry", ex);
-    }
+    reconcile();
   }
 
   private String joinText(Object a, Object b) {

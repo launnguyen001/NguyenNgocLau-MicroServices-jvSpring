@@ -61,7 +61,7 @@ export default function SellerListingsPage() {
   }, [products]);
 
   const approvedProducts = useMemo(
-    () => products.filter((item) => item.approvalStatus === "APPROVED"),
+    () => products.filter((item) => item.approvalStatus === "APPROVED" && item.active !== false),
     [products],
   );
 
@@ -345,14 +345,15 @@ export default function SellerListingsPage() {
             : [
                 {
                   name: "productId",
-                  label: "Sản phẩm đã duyệt",
-                  type: "select",
+                  label: "Product trong catalog",
+                  type: "search-select",
                   required: true,
                   fullWidth: true,
                   options: createOptions,
+                  placeholder: "Gõ tên sản phẩm hoặc slug để tìm…",
                   help: createOptions.length
-                    ? "Chỉ hiển thị sản phẩm APPROVED chưa có listing của bạn."
-                    : "Không còn sản phẩm APPROVED nào để tạo listing.",
+                    ? `Có ${createOptions.length} product đã duyệt, chưa có listing của cửa hàng.`
+                    : "Bạn đã tạo listing cho mọi product đã duyệt trong catalog.",
                 },
                 { name: "title", label: "Tiêu đề listing" },
                 {

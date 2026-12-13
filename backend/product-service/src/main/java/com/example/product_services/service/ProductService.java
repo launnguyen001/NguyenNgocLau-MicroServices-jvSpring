@@ -38,19 +38,22 @@ public class ProductService {
   private final CategoryRepository categories;
   private final ProductMapper mapper;
   private final ProductSearchService search;
+  private final SellerOwnershipGuard sellerOwnershipGuard;
 
   public ProductService(
     ProductRepository p,
     BrandRepository b,
     CategoryRepository c,
     ProductMapper m,
-    ProductSearchService s
+    ProductSearchService s,
+    SellerOwnershipGuard ownershipGuard
   ) {
     products = p;
     brands = b;
     categories = c;
     mapper = m;
     search = s;
+    sellerOwnershipGuard = ownershipGuard;
   }
 
   public ProductDtos.Response create(ProductDtos.CreateRequest r) {
@@ -66,6 +69,40 @@ public class ProductService {
     ProductDtos.Response response = mapper.toResponse(saved);
     afterCommit(() -> search.index(response));
     return response;
+  }
+
+  public ProductDtos.Response submit(ProductDtos.SubmissionRequest request) {
+    if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
+    }
+    sellerOwnershipGuard.requireActiveMembership(request.sellerId());
+    validateReferences(request.brandId(), request.categoryId());
+    if (products.existsBySlugIgnoreCase(request.slug().trim())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Product slug already exists");
+    }
+    var createRequest = new ProductDtos.CreateRequest(
+      request.brandId(), request.categoryId(), request.name(), request.slug(), request.description()
+    );
+    ProductEntity entity = mapper.toEntity(createRequest);
+    entity.setSubmittedBySellerId(request.sellerId());
+    entity.setApprovalStatus("PENDING_REVIEW");
+    entity.setSubmittedAt(Instant.now());
+    ProductEntity saved = products.saveAndFlush(entity);
+    entityManager.refresh(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> search.index(response));
+    return response;
+  }
+
+  @Transactional(readOnly = true)
+  public Page<ProductDtos.Response> mySubmissions(Pageable pageable) {
+    if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
+    }
+    var sellerIds = sellerOwnershipGuard.activeSellerIds();
+    return sellerIds.isEmpty()
+      ? Page.empty(pageable)
+      : products.findBySubmittedBySellerIdIn(sellerIds, pageable).map(mapper::toResponse);
   }
 
   @Transactional(readOnly = true)

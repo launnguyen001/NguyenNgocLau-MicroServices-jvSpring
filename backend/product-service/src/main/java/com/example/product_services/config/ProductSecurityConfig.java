@@ -82,6 +82,8 @@ public class ProductSecurityConfig {
             "/api/v1/products/*/active"
           )
           .hasAuthority("ROLE_ADMIN")
+          .requestMatchers(HttpMethod.POST, "/api/v1/products/submissions")
+          .hasAuthority("listing:manage")
           .requestMatchers(
             HttpMethod.GET,
             "/api/v1/brands/**",

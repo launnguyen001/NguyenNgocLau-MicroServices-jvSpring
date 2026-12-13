@@ -31,19 +31,23 @@ export default function SellerProductsPage() {
   const [page, setPage] = useState(0);
   const [categoryId, setCategoryId] = useState("");
   const [creatingProduct, setCreatingProduct] = useState(null);
+  const [submissionOpen, setSubmissionOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const data = useAsync(
     async () => {
-      const [productsPage, listingsPage, brandsPage, categoriesPage] =
+      const [productsPage, listingsPage, brandsPage, categoriesPage, submissionsPage] =
         await Promise.all([
           api.product.get("/products?size=200&sort=name,asc"),
           api.product.get("/listings?size=200&sort=createdAt,desc"),
           api.product.get("/brands?size=200&sort=name,asc").catch(() => null),
           api.product.get("/categories?size=200&sort=name,asc").catch(() => null),
+          api.product.get("/products/submissions/mine?size=100&sort=createdAt,desc"),
         ]);
+      const byId = new Map();
+      [...(productsPage?.content || []), ...(submissionsPage?.content || [])].forEach((item) => byId.set(item.id, item));
       return {
-        products: productsPage?.content || [],
+        products: [...byId.values()],
         listings: (listingsPage?.content || []).filter(
           (item) => item.sellerId === sellerId,
         ),
@@ -57,6 +61,8 @@ export default function SellerProductsPage() {
 
   const products = useMemo(() => data.data?.products || [], [data.data]);
   const categories = data.data?.categories || [];
+  const approvedBrands = (data.data?.brands || []).filter((brand) => brand.approvalStatus === "APPROVED" && (brand.active ?? brand.isActive) !== false);
+  const approvedCategories = categories.filter((category) => category.approvalStatus === "APPROVED" && (category.active ?? category.isActive) !== false);
   const brandMap = useMemo(() => {
     const map = new Map();
     (data.data?.brands || []).forEach((item) => map.set(item.id, item));
@@ -95,13 +101,19 @@ export default function SellerProductsPage() {
     <div>
       <PageHeader
         eyebrow="Catalog"
-        title="Sản phẩm có thể bán"
-        description="Catalog là read-only với seller. Chọn sản phẩm APPROVED để tạo listing; sản phẩm chờ duyệt cần quản trị viên phê duyệt trước."
+        title="Catalog sản phẩm"
+        description="Product là mẫu dùng chung trong catalog. Listing mới là mặt hàng và giá bán riêng của cửa hàng bạn. Chọn template đã duyệt để bắt đầu bán, hoặc gửi đề xuất product mới cho admin."
         actions={
-          <Button variant="secondary" onClick={() => data.reload()}>
-            <Icon name="refresh" size={16} />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="secondary" onClick={() => data.reload()}>
+              <Icon name="refresh" size={16} />
+              Làm mới
+            </Button>
+            <Button onClick={() => setSubmissionOpen(true)}>
+              <Icon name="plus" size={16} />
+              Đề xuất product
+            </Button>
+          </>
         }
       />
 
@@ -165,7 +177,7 @@ export default function SellerProductsPage() {
             <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
               {paged.map((product) => {
                 const listing = listingByProduct.get(product.id);
-                const approved = product.approvalStatus === "APPROVED";
+                const approved = product.approvalStatus === "APPROVED" && product.active !== false;
                 return (
                   <div
                     key={product.id}
@@ -179,6 +191,14 @@ export default function SellerProductsPage() {
                     </div>
                     <div className="mt-3 text-sm font-bold text-slate-900">
                       {product.name}
+                    </div>
+                    <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                      Template catalog
+                      {product.submittedBySellerId && (
+                        <span className="ml-1 font-normal text-slate-400">
+                          · đề xuất bởi seller {product.submittedBySellerId === sellerId ? "(bạn)" : shortId(product.submittedBySellerId, 8)}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-400">
                       <code>{product.slug}</code>
@@ -252,6 +272,35 @@ export default function SellerProductsPage() {
           </div>
         )}
       </Card>
+
+      <EntityFormModal
+        open={submissionOpen}
+        onClose={() => setSubmissionOpen(false)}
+        title="Đề xuất product vào catalog"
+        description="Admin sẽ kiểm tra thông tin trước khi duyệt. Product đã duyệt trở thành template catalog dùng chung; listing và SKU của cửa hàng được tạo riêng sau đó."
+        fields={[
+          { name: "brandId", label: "Thương hiệu", type: "select", required: true, options: approvedBrands.map((brand) => ({ value: brand.id, label: brand.name })) },
+          { name: "categoryId", label: "Danh mục", type: "select", required: true, options: approvedCategories.map((category) => ({ value: category.id, label: category.name })) },
+          { name: "name", label: "Tên product", required: true, fullWidth: true },
+          { name: "slug", label: "Slug", required: true, fullWidth: true, help: "Dùng chữ thường, số và dấu gạch ngang; slug phải duy nhất." },
+          { name: "description", label: "Mô tả tham khảo", type: "textarea", rows: 4, fullWidth: true },
+        ]}
+        initialValues={{ brandId: "", categoryId: "", name: "", slug: "", description: "" }}
+        size="lg"
+        submitLabel="Gửi admin duyệt"
+        onSubmit={async (values) => {
+          await api.product.post("/products/submissions", {
+            sellerId,
+            brandId: values.brandId,
+            categoryId: values.categoryId,
+            name: values.name.trim(),
+            slug: values.slug.trim(),
+            description: values.description.trim() || null,
+          });
+          setNotice("Đã gửi product ở trạng thái chờ duyệt. Bạn có thể theo dõi trạng thái trong catalog.");
+          await data.reload();
+        }}
+      />
 
       <EntityFormModal
         open={Boolean(creatingProduct)}

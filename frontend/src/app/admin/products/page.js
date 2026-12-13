@@ -18,7 +18,7 @@ import {
 } from "@/components/ui";
 import { useAsync, useDebouncedValue } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber, shortId } from "@/lib/format";
 
 const SIZE = 10;
 
@@ -32,13 +32,15 @@ export default function AdminProductsPage() {
   const debouncedSearch = useDebouncedValue(search.trim(), 400);
 
   const options = useAsync(async () => {
-    const [brands, categories] = await Promise.all([
+    const [brands, categories, sellers] = await Promise.all([
       api.product.get("/brands?size=200&sort=name,asc"),
       api.product.get("/categories?size=200&sort=displayOrder,asc"),
+      api.user.get("/sellers?size=200&sort=createdAt,desc").catch(() => null),
     ]);
     return {
       brands: brands?.content || [],
       categories: categories?.content || [],
+      sellers: sellers?.content || [],
     };
   }, []);
 
@@ -89,6 +91,10 @@ export default function AdminProductsPage() {
     (options.data?.categories || []).forEach((item) => map.set(item.id, item));
     return map;
   }, [options.data]);
+
+  const sellerMap = useMemo(() => new Map(
+    (options.data?.sellers || []).map((seller) => [seller.id, seller]),
+  ), [options.data]);
 
   const fields = [
     {
@@ -240,6 +246,11 @@ export default function AdminProductsPage() {
                       </td>
                       <td>
                         <StatusBadge status={product.approvalStatus} />
+                        {product.submittedBySellerId && (
+                          <div className="mt-1 text-[10px] text-slate-400">
+                            {sellerMap.get(product.submittedBySellerId)?.displayName || `Seller ${shortId(product.submittedBySellerId, 8)}`} đề xuất
+                          </div>
+                        )}
                       </td>
                       <td className="text-xs text-slate-500">
                         {formatDateTime(product.updatedAt)}
@@ -265,6 +276,18 @@ export default function AdminProductsPage() {
                           >
                             <Icon name="edit" size={15} />
                           </button>
+                          {product.approvalStatus === "PENDING_REVIEW" && (
+                            <Button
+                              size="sm"
+                              onClick={async () => {
+                                await api.product.patch(`/products/${product.id}/approval`, { approvalStatus: "APPROVED" });
+                                setNotice(`Đã duyệt product “${product.name}”.`);
+                                await list.reload();
+                              }}
+                            >
+                              Duyệt
+                            </Button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"

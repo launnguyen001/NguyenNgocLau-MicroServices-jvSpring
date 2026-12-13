@@ -99,7 +99,8 @@ public class ProductSearchService {
         "query", query,
         "fields", new String[] { "name^3", "slug^2", "description" },
         "type", "best_fields",
-        "operator", "and"
+        "operator", "and",
+        "fuzziness", "AUTO:2,6"
       ));
       Object searchQuery = administrator
         ? textQuery
@@ -135,6 +136,9 @@ public class ProductSearchService {
             source.path("description").isNull() ? null : source.path("description").asText(),
             source.path("approvalStatus").asText(),
             source.path("active").asBoolean(false),
+            source.hasNonNull("submittedBySellerId")
+              ? UUID.fromString(source.path("submittedBySellerId").asText())
+              : null,
             java.time.Instant.parse(source.path("createdAt").asText()),
             java.time.Instant.parse(source.path("updatedAt").asText())
           ));

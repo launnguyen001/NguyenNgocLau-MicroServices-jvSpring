@@ -18,8 +18,8 @@ import {
   Modal,
   PageHeader,
   SectionHeading,
+  Select,
   StatusBadge,
-  Textarea,
   buttonClass,
 } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
@@ -97,6 +97,15 @@ const SKU_FIELDS = [
   },
 ];
 
+function specificationRows(attributes = {}) {
+  return Object.entries(attributes).map(([key, value], index) => {
+    const type = value === null || typeof value === "object"
+      ? "json"
+      : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "string";
+    return { id: `${key}-${index}`, key, type, value: type === "json" ? JSON.stringify(value) : String(value) };
+  });
+}
+
 function mediaPayload(values) {
   return {
     mediaType: values.mediaType,
@@ -120,7 +129,7 @@ function SkuSpecsModal({ sku, open, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [existing, setExisting] = useState(false);
   const [schemaVersion, setSchemaVersion] = useState("1");
-  const [json, setJson] = useState("{\n  \"color\": \"Black\"\n}");
+  const [rows, setRows] = useState([{ id: "new-color", key: "color", type: "string", value: "Black" }]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -134,14 +143,14 @@ function SkuSpecsModal({ sku, open, onClose, onSaved }) {
         if (!active) return;
         setExisting(true);
         setSchemaVersion(data.schemaVersion || "1");
-        setJson(JSON.stringify(data.attributes || {}, null, 2));
+        setRows(specificationRows(data.attributes || {}));
       })
       .catch((err) => {
         if (!active) return;
         if (err?.status === 404) {
           setExisting(false);
           setSchemaVersion("1");
-          setJson("{\n  \"color\": \"Black\"\n}");
+          setRows([{ id: "new-color", key: "color", type: "string", value: "Black" }]);
         } else {
           setError(err?.message || "Không tải được specifications.");
         }
@@ -157,14 +166,23 @@ function SkuSpecsModal({ sku, open, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      let attributes;
-      try {
-        attributes = JSON.parse(json);
-      } catch {
-        throw new Error("Attributes không phải JSON hợp lệ.");
-      }
-      if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) {
-        throw new Error("Attributes phải là một JSON object.");
+      const attributes = {};
+      for (const row of rows) {
+        const key = row.key.trim();
+        if (!key) throw new Error("Mỗi thông số cần có tên.");
+        if (Object.hasOwn(attributes, key)) throw new Error(`Tên thông số “${key}” bị trùng.`);
+        if (row.type === "number") {
+          const value = Number(row.value);
+          if (!row.value.trim() || !Number.isFinite(value)) throw new Error(`Giá trị của “${key}” phải là số.`);
+          attributes[key] = value;
+        } else if (row.type === "boolean") {
+          attributes[key] = row.value === "true";
+        } else if (row.type === "json") {
+          try { attributes[key] = JSON.parse(row.value); }
+          catch { throw new Error(`Giá trị của “${key}” cần là JSON hợp lệ.`); }
+        } else {
+          attributes[key] = row.value;
+        }
       }
       if (!Object.keys(attributes).length) {
         throw new Error("Attributes phải có ít nhất một thuộc tính.");
@@ -212,8 +230,8 @@ function SkuSpecsModal({ sku, open, onClose, onSaved }) {
           {error && <Alert tone="danger">{error}</Alert>}
           <Alert tone="info">
             {existing
-              ? "Đã có document. PUT sẽ ghi đè toàn bộ attributes."
-              : "Chưa có document. POST sẽ tạo mới."}
+              ? "Chỉnh từng thông số. Khi lưu, các giá trị hiện tại sẽ được thay bằng danh sách này."
+              : "Thêm tên và giá trị cho từng thông số kỹ thuật."}
           </Alert>
           <Field label="Schema version" help="Tối đa 32 ký tự.">
             <Input
@@ -222,17 +240,24 @@ function SkuSpecsModal({ sku, open, onClose, onSaved }) {
               maxLength={32}
             />
           </Field>
-          <Field
-            label="Attributes (JSON)"
-            help='Ví dụ: {"color":"Black","ramGb":16,"storageGb":512}'
-          >
-            <Textarea
-              value={json}
-              onChange={(event) => setJson(event.target.value)}
-              rows={12}
-              className="font-mono text-xs"
-              spellCheck={false}
-            />
+          <Field label="Thông số kỹ thuật" help="Chọn kiểu giá trị để lưu số và đúng/sai đúng định dạng.">
+            <div className="space-y-2">
+              {rows.map((row, index) => (
+                <div key={row.id} className="grid gap-2 sm:grid-cols-[1fr_130px_1fr_auto]">
+                  <Input aria-label={`Tên thông số ${index + 1}`} value={row.key} placeholder="Ví dụ: Màu sắc" onChange={(event) => setRows((current) => current.map((item) => item.id === row.id ? { ...item, key: event.target.value } : item))} />
+                  <Select aria-label={`Kiểu thông số ${index + 1}`} value={row.type} onChange={(event) => setRows((current) => current.map((item) => item.id === row.id ? { ...item, type: event.target.value, value: event.target.value === "boolean" ? "true" : item.value } : item))}>
+                    <option value="string">Văn bản</option><option value="number">Số</option><option value="boolean">Đúng / sai</option><option value="json">JSON nâng cao</option>
+                  </Select>
+                  {row.type === "boolean" ? (
+                    <Select aria-label={`Giá trị thông số ${index + 1}`} value={row.value} onChange={(event) => setRows((current) => current.map((item) => item.id === row.id ? { ...item, value: event.target.value } : item))}><option value="true">Có / đúng</option><option value="false">Không / sai</option></Select>
+                  ) : (
+                    <Input aria-label={`Giá trị thông số ${index + 1}`} value={row.value} placeholder={row.type === "number" ? "Nhập số" : "Nhập giá trị"} onChange={(event) => setRows((current) => current.map((item) => item.id === row.id ? { ...item, value: event.target.value } : item))} />
+                  )}
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Xóa thông số ${row.key || index + 1}`} onClick={() => setRows((current) => current.filter((item) => item.id !== row.id))}><Icon name="trash" size={15} /></Button>
+                </div>
+              ))}
+              <Button type="button" variant="secondary" size="sm" onClick={() => setRows((current) => [...current, { id: `spec-${Date.now()}`, key: "", type: "string", value: "" }])}><Icon name="plus" size={14} /> Thêm thông số</Button>
+            </div>
           </Field>
         </form>
       )}
@@ -366,7 +391,7 @@ export default function ListingWorkspace({
       <PageHeader
         eyebrow={scope === "seller" ? "Listing của tôi" : "Listing detail"}
         title={listing.title || `Listing ${shortId(listing.id)}`}
-        description={`Product ${shortId(listing.productId)} · Seller ${shortId(listing.sellerId)} · ${listing.id}`}
+        description={`${product?.name || `Product ${shortId(listing.productId)}`} · ${seller?.displayName || `Seller ${shortId(listing.sellerId)}`} · Listing ${shortId(listing.id)}`}
         actions={
           <>
             <Link

@@ -35,6 +35,21 @@ public class ProductController {
     ).body(v);
   }
 
+  @PostMapping("/submissions")
+  public ResponseEntity<ProductDtos.Response> submit(
+    @Valid @RequestBody ProductDtos.SubmissionRequest request
+  ) {
+    var product = service.submit(request);
+    return ResponseEntity.created(URI.create("/api/v1/products/" + product.id())).body(product);
+  }
+
+  @GetMapping("/submissions/mine")
+  public Page<ProductDtos.Response> mySubmissions(
+    @PageableDefault(size = 100, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+  ) {
+    return service.mySubmissions(pageable);
+  }
+
   @GetMapping
   public Page<ProductDtos.Response> list(
     @PageableDefault(

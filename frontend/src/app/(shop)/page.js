@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
 import { api } from "@/lib/api";
-import { formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 
 const FEATURES = [
   {
@@ -80,12 +80,31 @@ export default function HomePage() {
     error,
   } = useAsync(
     async () => {
-      const [products, categories, brands] = await Promise.all([
-        api.product.get("/products?size=8&sort=createdAt,desc"),
+      const [search, categories, brands] = await Promise.all([
+        api.product.get("/listings/search?size=8&sort=newest"),
         api.product.get("/categories?size=8&sort=displayOrder,asc"),
         api.product.get("/brands?size=8&sort=name,asc"),
       ]);
-      return { products, categories, brands };
+      const products = (search.items || []).map((listing) => ({
+        id: listing.productId,
+        listingId: listing.listingId,
+        brandId: listing.brandId,
+        categoryId: listing.categoryId,
+        name: listing.productName,
+        slug: listing.productSlug,
+        description: listing.description,
+        approvalStatus: "APPROVED",
+        title: listing.title,
+        sellerName: listing.sellerName,
+        priceLabel: listing.priceMinByCurrency?.VND == null
+          ? ""
+          : formatMoney(listing.priceMinByCurrency.VND, "VND"),
+      }));
+      return {
+        products: { content: products, totalElements: search.total || 0 },
+        categories,
+        brands,
+      };
     },
     [],
   );
@@ -156,7 +175,7 @@ export default function HomePage() {
               <div className="mt-5 grid grid-cols-2 gap-3">
                 {[
                   {
-                    label: "Sản phẩm",
+                    label: "Listing đang bán",
                     value: data?.products?.totalElements,
                     icon: "box",
                   },
@@ -299,7 +318,7 @@ export default function HomePage() {
                 Sản phẩm nổi bật
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Được đồng bộ từ Product Service với thương hiệu và danh mục.
+                Listing đã duyệt có SKU hoạt động, được tìm từ OpenSearch.
               </p>
             </div>
             <Link href="/products" className="text-sm font-semibold text-brand-700 hover:text-brand-800">
@@ -315,11 +334,17 @@ export default function HomePage() {
             <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {data.products.content.map((product, index) => (
                 <ProductCard
-                  key={product.id}
+                  key={product.listingId || product.id}
                   product={product}
                   index={index}
                   brand={brandMap.get(product.brandId)}
                   category={categoryMap.get(product.categoryId)}
+                  title={product.title || product.name}
+                  footer={product.sellerName ? (
+                    <span className="truncate text-xs font-medium text-slate-500">
+                      {product.priceLabel ? `${product.priceLabel} · ` : ""}{product.sellerName}
+                    </span>
+                  ) : undefined}
                 />
               ))}
             </div>
@@ -327,13 +352,8 @@ export default function HomePage() {
             <div className="mt-6">
               <EmptyState
                 icon="box"
-                title="Catalog đang trống"
-                description="Tạo thương hiệu, danh mục và sản phẩm đầu tiên trong trang quản trị."
-                action={
-                  <Link href="/admin/products" className={buttonClass("primary", "sm")}>
-                    Tạo sản phẩm
-                  </Link>
-                }
+                title="Chưa có listing đang bán"
+                description="Các sản phẩm sẽ xuất hiện khi có listing đã duyệt và SKU đang hoạt động."
               />
             </div>
           )}

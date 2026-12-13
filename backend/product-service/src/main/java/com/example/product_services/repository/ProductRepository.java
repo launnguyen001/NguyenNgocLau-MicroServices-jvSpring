@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
   boolean existsBySlugIgnoreCase(String slug);
 
+  Page<ProductEntity> findBySubmittedBySellerIdIn(java.util.Collection<UUID> sellerIds, Pageable pageable);
+
   @Query("""
     select p from ProductEntity p
     where p.approvalStatus = 'APPROVED' and p.active = true

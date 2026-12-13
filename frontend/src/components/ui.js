@@ -23,6 +23,71 @@ const SIZES = {
   lg: "btn-lg",
 };
 
+function SearchableSelect({ id, value, options = [], onChange, placeholder, disabled }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const selected = options.find((option) => option.value === value);
+  const visible = options.filter((option) =>
+    option.label.toLowerCase().includes(query.trim().toLowerCase()),
+  ).slice(0, 30);
+
+  useEffect(() => {
+    setQuery(selected?.label || "");
+  }, [selected?.label, value]);
+
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        value={query}
+        disabled={disabled}
+        placeholder={placeholder || "Tìm sản phẩm theo tên hoặc mã…"}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={`${id}-options`}
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+          if (value) onChange("");
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+          if (event.key === "Enter" && visible.length) {
+            event.preventDefault();
+            onChange(visible[0].value);
+            setQuery(visible[0].label);
+            setOpen(false);
+          }
+        }}
+      />
+      {open && !disabled && (
+        <div id={`${id}-options`} role="listbox" className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+          {visible.length ? visible.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange(option.value);
+                setQuery(option.label);
+                setOpen(false);
+              }}
+              className={cn("block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-brand-50", option.value === value && "bg-brand-50 text-brand-800")}
+            >
+              {option.label}
+            </button>
+          )) : <div className="px-3 py-2 text-sm text-slate-500">Không tìm thấy sản phẩm phù hợp.</div>}
+        </div>
+      )}
+      {open && <button type="button" aria-label="Đóng danh sách sản phẩm" className="fixed inset-0 z-10 cursor-default" onClick={() => setOpen(false)} />}
+    </div>
+  );
+}
+
 export function buttonClass(variant = "primary", size = "md", className = "") {
   return cn("btn", VARIANTS[variant] || VARIANTS.primary, SIZES[size], className);
 }
@@ -542,6 +607,15 @@ export function EntityFormModal({
                   placeholder={field.placeholder}
                   required={field.required}
                   rows={field.rows || 4}
+                  disabled={field.disabled}
+                />
+              ) : field.type === "search-select" ? (
+                <SearchableSelect
+                  id={inputId}
+                  value={value}
+                  options={(field.options || []).map((option) => typeof option === "object" ? option : { value: option, label: option })}
+                  onChange={(next) => update(field.name, next)}
+                  placeholder={field.placeholder}
                   disabled={field.disabled}
                 />
               ) : field.type === "select" ? (

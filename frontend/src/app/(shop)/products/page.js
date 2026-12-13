@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
@@ -12,12 +11,11 @@ import {
   LoadingPanel,
   Pagination,
   Select,
-  buttonClass,
   cn,
 } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
-import { formatNumber } from "@/lib/format";
+import { formatMoney, formatNumber } from "@/lib/format";
 
 const PAGE_SIZE = 12;
 
@@ -32,7 +30,6 @@ function ProductsContent() {
 
   const [page, setPage] = useState(0);
   const [searchText, setSearchText] = useState(q);
-  const [fallbackNotice, setFallbackNotice] = useState(false);
 
   useEffect(() => {
     setSearchText(q);
@@ -55,63 +52,40 @@ function ProductsContent() {
 
   const result = useAsync(
     async () => {
-      setFallbackNotice(false);
-      const hasFilter = Boolean(categoryId || brandId);
-      if (q && !hasFilter) {
-        try {
-          const searched = await api.product.get(
-            qs("/products/search", { q, page, size: PAGE_SIZE }),
-          );
-          return { ...searched, mode: "search" };
-        } catch (error) {
-          if (error?.status !== 503 && error?.status !== 0) throw error;
-          const list = await api.product.get("/products?size=100&sort=createdAt,desc");
-          const needle = q.toLowerCase();
-          const content = (list.content || []).filter((product) =>
-            `${product.name} ${product.slug} ${product.description || ""}`
-              .toLowerCase()
-              .includes(needle),
-          );
-          setFallbackNotice(true);
-          return {
-            content,
-            totalElements: content.length,
-            totalPages: 1,
-            number: 0,
-            mode: "fallback",
-          };
-        }
-      }
-
-      if (hasFilter || !q) {
-        const list = await api.product.get(
-          qs("/products", {
-            page: hasFilter ? 0 : page,
-            size: hasFilter ? 100 : PAGE_SIZE,
-            sort: "createdAt,desc",
-          }),
-        );
-        let content = list.content || [];
-        if (categoryId) content = content.filter((item) => item.categoryId === categoryId);
-        if (brandId) content = content.filter((item) => item.brandId === brandId);
-        if (q) {
-          const needle = q.toLowerCase();
-          content = content.filter((product) =>
-            `${product.name} ${product.slug} ${product.description || ""}`
-              .toLowerCase()
-              .includes(needle),
-          );
-        }
+      const response = await api.product.get(
+        qs("/listings/search", {
+          q,
+          brandId,
+          categoryId,
+          sort: sort === "new" ? "newest" : "relevance",
+          page,
+          size: PAGE_SIZE,
+        }),
+      );
+      const content = (response.items || []).map((listing) => {
+        const prices = listing.priceMinByCurrency || {};
+        const price = prices.VND;
         return {
-          ...list,
-          content,
-          totalElements: content.length,
-          totalPages: hasFilter ? 1 : list.totalPages,
-          mode: "list",
+          id: listing.productId,
+          listingId: listing.listingId,
+          brandId: listing.brandId,
+          categoryId: listing.categoryId,
+          name: listing.productName,
+          slug: listing.productSlug,
+          description: listing.description,
+          approvalStatus: "APPROVED",
+          listingTitle: listing.title,
+          sellerName: listing.sellerName,
+          priceLabel: price == null ? "" : formatMoney(price, "VND"),
         };
-      }
-
-      return { content: [], totalElements: 0, totalPages: 0, number: 0 };
+      });
+      return {
+        content,
+        number: response.page ?? page,
+        size: response.size ?? PAGE_SIZE,
+        totalElements: response.total ?? content.length,
+        totalPages: Math.ceil((response.total ?? content.length) / PAGE_SIZE),
+      };
     },
     [q, categoryId, brandId, page, sort],
   );
@@ -164,7 +138,7 @@ function ProductsContent() {
             {q ? `Kết quả cho “${q}”` : "Tất cả sản phẩm"}
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            {totalLabel} sản phẩm · dữ liệu trực tiếp từ Product Service
+            {totalLabel} listing đang bán · kết quả từ OpenSearch
           </p>
         </div>
         <form onSubmit={submitSearch} className="flex w-full max-w-lg gap-2">
@@ -267,13 +241,6 @@ function ProductsContent() {
         </div>
       )}
 
-      {fallbackNotice && (
-        <Alert tone="warning" className="mt-5">
-          OpenSearch chưa sẵn sàng nên kết quả được lọc tạm trên danh sách sản
-          phẩm.
-        </Alert>
-      )}
-
       {result.error && (
         <Alert tone="danger" title="Không tải được sản phẩm" className="mt-5">
           {result.error.message}
@@ -288,15 +255,22 @@ function ProductsContent() {
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product, index) => (
                 <ProductCard
-                  key={product.id}
+                  key={product.listingId || product.id}
                   product={product}
                   index={index}
                   brand={brandMap.get(product.brandId)}
                   category={categoryMap.get(product.categoryId)}
+                  title={product.listingTitle || product.name}
+                  priceLabel={product.priceLabel || undefined}
+                  footer={product.sellerName ? (
+                    <span className="truncate text-xs font-medium text-slate-500">
+                      {product.priceLabel ? `${product.priceLabel} · ` : ""}{product.sellerName}
+                    </span>
+                  ) : undefined}
                 />
               ))}
             </div>
-            {!hasFilter && (
+            {(result.data?.totalPages || 0) > 1 && (
               <Pagination
                 page={result.data?.number || 0}
                 totalPages={result.data?.totalPages || 0}
@@ -315,12 +289,7 @@ function ProductsContent() {
             description={
               q || hasFilter
                 ? "Thử từ khoá khác hoặc bỏ bớt bộ lọc đang áp dụng."
-                : "Catalog chưa có sản phẩm. Hãy tạo sản phẩm trong trang quản trị."
-            }
-            action={
-              <Link href="/admin/products" className={buttonClass("secondary", "sm")}>
-                Quản lý sản phẩm
-              </Link>
+                : "Chưa có listing đã duyệt với SKU đang hoạt động."
             }
           />
         )}
@@ -329,9 +298,8 @@ function ProductsContent() {
       <div className={cn("mt-14 rounded-2xl border border-slate-200 bg-white p-6", products.length === 0 && "hidden")}>
         <h2 className="text-sm font-bold text-slate-900">Bạn chưa tìm thấy?</h2>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
-          Bộ lọc danh mục và thương hiệu được áp dụng trên dữ liệu catalog hiện
-          có. Với từ khoá tìm kiếm, hệ thống ưu tiên OpenSearch và tự động quay
-          về danh sách PostgreSQL khi search index chưa sẵn sàng.
+          Kết quả lấy từ listing đã duyệt có SKU đang bán. OpenSearch hỗ trợ
+          tìm gần đúng khi từ khoá có lỗi chính tả.
         </p>
       </div>
     </div>

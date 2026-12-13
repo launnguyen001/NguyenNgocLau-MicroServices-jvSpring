@@ -39,6 +39,68 @@ import {
   sellerDisplayName,
 } from "@/lib/marketplace";
 
+/* ------------------------------------------------------------------ */
+/* Nhỏ gọn, dùng lại nhiều nơi                                         */
+/* ------------------------------------------------------------------ */
+
+function Stars({ value = 0, size = 14 }) {
+  return (
+    <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+      {Array.from({ length: 5 }).map((_, index) => (
+        <Icon
+          key={index}
+          name="star"
+          size={size}
+          className={
+            index < Math.round(value)
+              ? "fill-amber-400 text-amber-400"
+              : "fill-slate-100 text-slate-200"
+          }
+        />
+      ))}
+    </span>
+  );
+}
+
+function SellerVerificationPill({ seller }) {
+  if (!seller) return null;
+  if (seller.verificationStatus === "VERIFIED") {
+    return (
+      <Badge tone="green">
+        <Icon name="shield" size={12} />
+        Đã xác minh
+      </Badge>
+    );
+  }
+  if (seller.verificationStatus) {
+    return <StatusBadge status={seller.verificationStatus} />;
+  }
+  return null;
+}
+
+/** Avatar tròn bấm được -> sang tường (wall) của nhà bán */
+function SellerCircle({ href, name, size = 40, verified = false }) {
+  return (
+    <Link
+      href={href}
+      title={`Xem gian hàng ${name}`}
+      aria-label={`Xem gian hàng ${name}`}
+      className="group relative inline-flex shrink-0 rounded-full ring-2 ring-white transition hover:ring-brand-300 focus-visible:outline-none focus-visible:ring-brand-500"
+    >
+      <Avatar name={name} size={size} />
+      {verified && (
+        <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+          <Icon name="check" size={10} />
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Form đánh giá                                                       */
+/* ------------------------------------------------------------------ */
+
 function ReviewForm({ product, onCreated }) {
   const { session, hasAuthority } = useAuth();
   const [rating, setRating] = useState("5");
@@ -51,10 +113,12 @@ function ReviewForm({ product, onCreated }) {
 
   if (!session) {
     return (
-      <Card className="p-5">
-        <h3 className="text-sm font-bold text-slate-900">Viết đánh giá</h3>
-        <p className="mt-1.5 text-sm leading-6 text-slate-500">
-          Đăng nhập bằng tài khoản khách hàng để gửi đánh giá cho sản phẩm này.
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-5 text-center">
+        <p className="text-sm font-semibold text-slate-900">
+          Bạn đã dùng sản phẩm này?
+        </p>
+        <p className="mt-1 text-sm text-slate-500">
+          Đăng nhập bằng tài khoản khách hàng để gửi đánh giá.
         </p>
         <Link
           href={`/login?next=${encodeURIComponent(`/products/${product.id}`)}`}
@@ -62,7 +126,7 @@ function ReviewForm({ product, onCreated }) {
         >
           Đăng nhập
         </Link>
-      </Card>
+      </div>
     );
   }
 
@@ -105,74 +169,58 @@ function ReviewForm({ product, onCreated }) {
   };
 
   return (
-    <Card className="p-5">
-      <h3 className="text-sm font-bold text-slate-900">Viết đánh giá</h3>
-      <p className="mt-1 text-xs leading-5 text-slate-500">
-        Đánh giá mới được lưu ở trạng thái chờ duyệt và cần mã đơn hàng để đối
-        chiếu.
-      </p>
-      <form onSubmit={submit} className="mt-4 space-y-3">
-        {error && <Alert tone="danger">{error}</Alert>}
-        {success && <Alert tone="success">{success}</Alert>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Số sao" required>
-            <Select
-              value={rating}
-              onChange={(event) => setRating(event.target.value)}
-            >
-              {[5, 4, 3, 2, 1].map((value) => (
-                <option key={value} value={value}>
-                  {value} sao
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Mã đơn hàng" help="UUID đơn hàng dùng để đối chiếu.">
-            <Input
-              value={orderId}
-              onChange={(event) => setOrderId(event.target.value)}
-              required
-            />
-          </Field>
-        </div>
-        <Field label="Tiêu đề">
+    <form onSubmit={submit} className="space-y-3">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {success && <Alert tone="success">{success}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <Field label="Số sao" required>
+          <Select
+            value={rating}
+            onChange={(event) => setRating(event.target.value)}
+          >
+            {[5, 4, 3, 2, 1].map((value) => (
+              <option key={value} value={value}>
+                {value} sao
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Mã đơn hàng" help="UUID đơn hàng dùng để đối chiếu.">
           <Input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Ví dụ: Chất lượng tốt, giao hàng nhanh"
-            maxLength={200}
+            value={orderId}
+            onChange={(event) => setOrderId(event.target.value)}
+            required
           />
         </Field>
-        <Field label="Nội dung">
-          <Textarea
-            value={body}
-            onChange={(event) => setBody(event.target.value)}
-            placeholder="Chia sẻ trải nghiệm của bạn…"
-          />
-        </Field>
-        <Button type="submit" loading={saving}>
-          Gửi đánh giá
-        </Button>
-      </form>
-    </Card>
+      </div>
+      <Field label="Tiêu đề">
+        <Input
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Ví dụ: Chất lượng tốt, giao hàng nhanh"
+          maxLength={200}
+        />
+      </Field>
+      <Field label="Nội dung">
+        <Textarea
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          placeholder="Chia sẻ trải nghiệm của bạn…"
+        />
+      </Field>
+      <Button type="submit" loading={saving} className="w-full">
+        Gửi đánh giá
+      </Button>
+      <p className="text-xs leading-5 text-slate-500">
+        Đánh giá mới sẽ chờ duyệt trước khi hiển thị.
+      </p>
+    </form>
   );
 }
 
-function SellerVerificationPill({ seller }) {
-  if (!seller) return null;
-  if (seller.verificationStatus === "VERIFIED") {
-    return (
-      <Badge tone="green">
-        <Icon name="shield" size={12} />
-        Shop đã xác minh
-      </Badge>
-    );
-  }
-  if (seller.verificationStatus) {
-    return <StatusBadge status={seller.verificationStatus} />;
-  }
-  return null;
-}
+/* ------------------------------------------------------------------ */
+/* Trang chính                                                         */
+/* ------------------------------------------------------------------ */
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -180,6 +228,7 @@ export default function ProductDetailPage() {
   const { session } = useAuth();
   const [activeImage, setActiveImage] = useState("");
   const [reviewVersion, setReviewVersion] = useState(0);
+  const [copied, setCopied] = useState(false);
 
   const detail = useAsync(
     async () => {
@@ -291,9 +340,43 @@ export default function ProductDetailPage() {
     }
     setActiveImage(
       mediaItems.find((media) => media.primary)?.mediaUrl ||
-        mediaItems[0].mediaUrl,
+      mediaItems[0].mediaUrl,
     );
   }, [mediaItems]);
+
+  const approvedReviews = reviews.data?.content || [];
+  const average = useMemo(
+    () =>
+      approvedReviews.length > 0
+        ? approvedReviews.reduce((sum, review) => sum + review.rating, 0) /
+        approvedReviews.length
+        : null,
+    [approvedReviews],
+  );
+  const distribution = useMemo(
+    () =>
+      [5, 4, 3, 2, 1].map((star) => ({
+        star,
+        count: approvedReviews.filter((review) => review.rating === star)
+          .length,
+      })),
+    [approvedReviews],
+  );
+
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: detail.data?.product?.name, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      }
+    } catch {
+      /* người dùng đã huỷ chia sẻ */
+    }
+  };
 
   if (detail.loading) {
     return (
@@ -321,25 +404,31 @@ export default function ProductDetailPage() {
   }
 
   const { product, category, brand, listings } = detail.data;
-  const combinedHighlights = listings.flatMap((listing) =>
-    (listing.highlights || []).map((item) => item.content),
-  );
+  const highlights = Array.from(
+    new Set(
+      listings.flatMap((listing) =>
+        (listing.highlights || []).map((item) => item.content),
+      ),
+    ),
+  ).slice(0, 8);
   const allSkus = listings.flatMap((listing) => listing.skus || []);
   const range = formatPriceRange(allSkus);
-  const approvedReviews = reviews.data?.content || [];
-  const average =
-    approvedReviews.length > 0
-      ? (
-          approvedReviews.reduce((sum, review) => sum + review.rating, 0) /
-          approvedReviews.length
-        ).toFixed(1)
-      : null;
-
-  const primaryOffer = sellerOffers[0] || null;
+  const loginHref = `/login?next=${encodeURIComponent(`/products/${product.id}`)}`;
+  const multiSeller = sellerOffers.length > 1;
+  const bestOfferId = multiSeller
+    ? sellerOffers.find((offer) => offer.isApproved && Number.isFinite(offer.minPrice))
+      ?.listing.id
+    : null;
+  const visibleSellers = sellerOffers.slice(0, 5);
+  const hiddenSellerCount = sellerOffers.length - visibleSellers.length;
 
   return (
-    <div className="shop-container py-8 lg:py-10">
-      <nav className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+    <div className="shop-container py-6 lg:py-10">
+      {/* Breadcrumb */}
+      <nav
+        aria-label="Breadcrumb"
+        className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"
+      >
         <Link href="/" className="hover:text-brand-700">
           Trang chủ
         </Link>
@@ -353,9 +442,11 @@ export default function ProductDetailPage() {
         </span>
       </nav>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1.02fr_0.98fr]">
-        <div>
-          <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-500 via-teal-600 to-slate-900 shadow-sm">
+      {/* ============================ HERO ============================ */}
+      <section className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12">
+        {/* Gallery */}
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-500 via-teal-600 to-slate-900">
             {activeImage ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -372,27 +463,21 @@ export default function ProductDetailPage() {
                 </span>
               </>
             )}
-            <div className="absolute left-4 top-4">
-              <Badge
-                tone="slate"
-                className="bg-white/90 text-slate-700 ring-white/50"
-              >
-                {category?.name || "Sản phẩm"}
-              </Badge>
-            </div>
           </div>
+
           {mediaItems.length > 1 && (
-            <div className="mt-3 grid grid-cols-5 gap-2">
+            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
               {mediaItems.slice(0, 10).map((media) => (
                 <button
                   key={media.id}
                   type="button"
                   onClick={() => setActiveImage(media.mediaUrl)}
+                  aria-label="Xem ảnh"
                   className={cn(
-                    "aspect-square overflow-hidden rounded-xl border-2 bg-slate-100 transition",
+                    "h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-100 transition sm:h-20 sm:w-20",
                     activeImage === media.mediaUrl
                       ? "border-brand-500"
-                      : "border-transparent opacity-75 hover:opacity-100",
+                      : "border-transparent opacity-70 hover:opacity-100",
                   )}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -407,117 +492,50 @@ export default function ProductDetailPage() {
           )}
         </div>
 
-        <div>
+        {/* Thông tin chính */}
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {brand && <Badge tone="blue">{brand.name}</Badge>}
             {category && <Badge tone="green">{category.name}</Badge>}
-            <StatusBadge status={product.approvalStatus} />
+            {product.approvalStatus && product.approvalStatus !== "APPROVED" && (
+              <StatusBadge status={product.approvalStatus} />
+            )}
           </div>
-          <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+
+          <h1 className="mt-3 text-2xl font-bold leading-tight tracking-tight text-slate-900 sm:text-3xl lg:text-4xl">
             {product.name}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Mã sản phẩm #{shortId(product.id, 10)} · Cập nhật{" "}
-            {formatDateTime(product.updatedAt)}
-          </p>
 
-          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  {sellerOffers.length > 1
-                    ? `Khoảng giá từ ${sellerOffers.length} nhà bán`
-                    : "Giá bán"}
-                </div>
-                <div className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">
-                  {range || "Chưa có giá"}
-                </div>
-              </div>
-              <div className="flex items-center gap-1 text-sm text-amber-500">
-                <Icon name="star" size={18} className="fill-amber-400" />
-                <span className="font-semibold text-slate-800">
-                  {average || "—"}
-                </span>
-                <span className="text-xs text-slate-500">
-                  ({approvedReviews.length} đánh giá)
-                </span>
-              </div>
-            </div>
-
-            {primaryOffer && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Avatar name={primaryOffer.displayName} size={32} />
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-slate-500">
-                      {sellerOffers.length === 1
-                        ? "Được bán bởi"
-                        : `Gợi ý nổi bật · ${sellerOffers.length} nhà bán`}
-                    </div>
-                    <Link
-                      href={primaryOffer.sellerHref}
-                      className="block truncate text-sm font-bold text-slate-900 hover:text-brand-700"
-                    >
-                      {primaryOffer.displayName}
-                    </Link>
-                  </div>
-                </div>
-                {sellerOffers.length === 1 ? (
-                  <Link
-                    href={primaryOffer.sellerHref}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800"
-                  >
-                    Xem gian hàng
-                    <Icon name="arrowRight" size={13} />
-                  </Link>
-                ) : (
-                  <a
-                    href="#seller-offers"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800"
-                  >
-                    So sánh {sellerOffers.length} nhà bán
-                    <Icon name="chevronDown" size={13} />
-                  </a>
-                )}
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {allSkus.slice(0, 6).map((sku) => (
-                <span
-                  key={sku.id}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                >
-                  {sku.sellerSku}
-                  <span className="ml-2 font-normal text-slate-500">
-                    {formatMoney(sku.price, sku.currency)}
-                  </span>
-                </span>
-              ))}
-              {!allSkus.length && (
-                <span className="text-sm text-slate-500">
-                  Nhà bán chưa cấu hình SKU.
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <a
+              href="#reviews"
+              className="inline-flex items-center gap-1.5 hover:text-brand-700"
+            >
+              <Stars value={average || 0} size={16} />
+              <span className="font-semibold text-slate-800">
+                {average ? average.toFixed(1) : "Chưa có đánh giá"}
+              </span>
+              {average && (
+                <span className="text-slate-500">
+                  ({approvedReviews.length})
                 </span>
               )}
-            </div>
+            </a>
+            <span className="text-slate-300">|</span>
+            <span className="text-slate-500">
+              Mã #{shortId(product.id, 10)}
+            </span>
+          </div>
 
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-xl bg-slate-50 px-4 py-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Danh mục
-                </div>
-                <div className="mt-0.5 text-sm font-semibold text-slate-800">
-                  {category?.name || "—"}
-                </div>
-              </div>
-              <div className="rounded-xl bg-slate-50 px-4 py-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  Thương hiệu
-                </div>
-                <div className="mt-0.5 text-sm font-semibold text-slate-800">
-                  {brand?.name || "—"}
-                </div>
-              </div>
+          {/* Giá + CTA */}
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+            <div className="text-sm text-slate-500">
+              {multiSeller
+                ? `Giá từ ${sellerOffers.length} nhà bán`
+                : "Giá bán"}
+            </div>
+            <div className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              {range || "Chưa có giá"}
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
@@ -527,11 +545,11 @@ export default function ProductDetailPage() {
                   className={buttonClass("primary", "lg", "flex-1")}
                 >
                   <Icon name="store" size={18} />
-                  Xem đề xuất từ nhà bán
+                  {multiSeller ? "Chọn nhà bán" : "Xem chào bán"}
                 </a>
               ) : (
                 <Link
-                  href={`/login?next=${encodeURIComponent(`/products/${product.id}`)}`}
+                  href={loginHref}
                   className={buttonClass("primary", "lg", "flex-1")}
                 >
                   <Icon name="cart" size={18} />
@@ -540,73 +558,180 @@ export default function ProductDetailPage() {
               )}
               <button
                 type="button"
+                onClick={handleShare}
                 className={buttonClass("secondary", "lg")}
-                onClick={() => {
-                  if (navigator.share) {
-                    navigator.share({
-                      title: product.name,
-                      url: window.location.href,
-                    });
-                  }
-                }}
               >
-                <Icon name="link" size={18} />
-                Chia sẻ
+                <Icon name={copied ? "check" : "link"} size={18} />
+                {copied ? "Đã chép link" : "Chia sẻ"}
               </button>
             </div>
           </div>
 
-          {combinedHighlights.length > 0 && (
-            <div className="mt-5">
-              <h2 className="text-sm font-bold text-slate-900">Điểm nổi bật</h2>
-              <ul className="mt-2 space-y-2">
-                {Array.from(new Set(combinedHighlights))
-                  .slice(0, 8)
-                  .map((text) => (
-                    <li
-                      key={text}
-                      className="flex gap-2 text-sm leading-6 text-slate-600"
+          {/* Nhà bán: avatar tròn bấm để sang tường */}
+          {sellerOffers.length > 0 && (
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {multiSeller
+                    ? `${sellerOffers.length} nhà bán đang bán`
+                    : "Được bán bởi"}
+                </h2>
+                {multiSeller && (
+                  <a
+                    href="#seller-offers"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800"
+                  >
+                    So sánh giá
+                    <Icon name="chevronDown" size={13} />
+                  </a>
+                )}
+              </div>
+
+              {multiSeller ? (
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+                  {visibleSellers.map(
+                    ({ listing, seller, displayName, sellerHref }) => (
+                      <Link
+                        key={listing.id}
+                        href={sellerHref}
+                        className="group flex w-16 flex-col items-center gap-1.5 text-center"
+                        title={`Xem gian hàng ${displayName}`}
+                      >
+                        <span className="relative inline-flex rounded-full ring-2 ring-transparent transition group-hover:ring-brand-300">
+                          <Avatar name={displayName} size={48} />
+                          {seller?.verificationStatus === "VERIFIED" && (
+                            <span className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
+                              <Icon name="check" size={10} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="w-full truncate text-[11px] font-medium text-slate-600 group-hover:text-brand-700">
+                          {displayName}
+                        </span>
+                      </Link>
+                    ),
+                  )}
+                  {hiddenSellerCount > 0 && (
+                    <a
+                      href="#seller-offers"
+                      className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600 hover:bg-slate-200"
                     >
-                      <Icon
-                        name="check"
-                        size={16}
-                        className="mt-1 shrink-0 text-brand-600"
-                      />
-                      {text}
-                    </li>
-                  ))}
-              </ul>
+                      +{hiddenSellerCount}
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <SellerCircle
+                      href={sellerOffers[0].sellerHref}
+                      name={sellerOffers[0].displayName}
+                      size={44}
+                      verified={
+                        sellerOffers[0].seller?.verificationStatus === "VERIFIED"
+                      }
+                    />
+                    <div className="min-w-0">
+                      <Link
+                        href={sellerOffers[0].sellerHref}
+                        className="block truncate text-sm font-bold text-slate-900 hover:text-brand-700"
+                      >
+                        {sellerOffers[0].displayName}
+                      </Link>
+                      <div className="mt-0.5">
+                        <SellerVerificationPill
+                          seller={sellerOffers[0].seller}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <Link
+                    href={sellerOffers[0].sellerHref}
+                    className={buttonClass("secondary", "sm")}
+                  >
+                    Xem gian hàng
+                  </Link>
+                </div>
+              )}
+
+              {!session && (
+                <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  <Link
+                    href={loginHref}
+                    className="font-semibold text-brand-700 underline underline-offset-2"
+                  >
+                    Đăng nhập
+                  </Link>{" "}
+                  để xem tên shop và trạng thái xác minh đầy đủ.
+                </p>
+              )}
             </div>
           )}
-        </div>
-      </div>
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-        <div className="space-y-8">
-          <Card className="p-6">
-            <h2 className="text-lg font-bold text-slate-900">Mô tả sản phẩm</h2>
-            <p className="mt-3 whitespace-pre-line text-sm leading-7 text-slate-600">
+          {/* Điểm nổi bật */}
+          {highlights.length > 0 && (
+            <ul className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {highlights.map((text) => (
+                <li
+                  key={text}
+                  className="flex gap-2 text-sm leading-6 text-slate-600"
+                >
+                  <Icon
+                    name="check"
+                    size={16}
+                    className="mt-1 shrink-0 text-brand-600"
+                  />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* ========================= NỘI DUNG ========================= */}
+      <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-12">
+          {/* Mô tả */}
+          <section id="description" className="scroll-mt-24">
+            <h2 className="text-xl font-bold text-slate-900">Mô tả sản phẩm</h2>
+            <p className="mt-3 max-w-3xl whitespace-pre-line text-[15px] leading-7 text-slate-600">
               {product.description ||
                 "Nhà bán chưa cung cấp mô tả chi tiết cho sản phẩm này."}
             </p>
-          </Card>
+            <dl className="mt-5 grid max-w-md grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm">
+              <div>
+                <dt className="text-slate-500">Danh mục</dt>
+                <dd className="mt-0.5 font-semibold text-slate-800">
+                  {category?.name || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">Thương hiệu</dt>
+                <dd className="mt-0.5 font-semibold text-slate-800">
+                  {brand?.name || "—"}
+                </dd>
+              </div>
+            </dl>
+          </section>
 
+          {/* Nhà bán & chào bán — thay thế 3 khối lặp trước đây */}
           <section id="seller-offers" className="scroll-mt-24">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Gian hàng đang bán sản phẩm này
+                <h2 className="text-xl font-bold text-slate-900">
+                  Nhà bán sản phẩm này
                 </h2>
-                <p className="mt-0.5 text-sm text-slate-500">
-                  Thông tin chào bán, phiên bản SKU và giá của từng nhà bán.
+                <p className="mt-1 text-sm text-slate-500">
+                  Bấm vào ảnh hoặc tên nhà bán để xem gian hàng.
                 </p>
               </div>
-              <span className="text-xs font-semibold text-slate-500">
+              <span className="shrink-0 text-sm font-semibold text-slate-500">
                 {sellerOffers.length} nhà bán
               </span>
             </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="mt-5 space-y-4">
               {sellerOffers.map(
                 ({
                   listing,
@@ -614,116 +739,114 @@ export default function ProductDetailPage() {
                   displayName,
                   sellerHref,
                   priceLabel,
-                }) => (
-                  <Card key={listing.id} className="overflow-hidden">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-5 py-3.5">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <Link href={sellerHref} className="shrink-0">
-                          <Avatar name={displayName} size={40} />
-                        </Link>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Link
-                              href={sellerHref}
-                              className="truncate text-sm font-bold text-slate-900 hover:text-brand-700"
-                            >
-                              {displayName}
-                            </Link>
-                            <SellerVerificationPill seller={seller} />
-                            {seller?.accountStatus &&
-                              seller.accountStatus !== "ACTIVE" && (
-                                <StatusBadge status={seller.accountStatus} />
+                  isApproved,
+                }) => {
+                  const skus = listing.skus || [];
+                  const isBest = listing.id === bestOfferId;
+                  return (
+                    <Card
+                      key={listing.id}
+                      className={cn(
+                        "overflow-hidden",
+                        isBest && "ring-2 ring-brand-500/60",
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                        <div className="flex min-w-0 items-center gap-3.5">
+                          <SellerCircle
+                            href={sellerHref}
+                            name={displayName}
+                            size={52}
+                            verified={seller?.verificationStatus === "VERIFIED"}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={sellerHref}
+                                className="truncate text-base font-bold text-slate-900 hover:text-brand-700"
+                              >
+                                {displayName}
+                              </Link>
+                              {isBest && <Badge tone="green">Giá tốt nhất</Badge>}
+                              {seller?.verificationStatus &&
+                                seller.verificationStatus !== "VERIFIED" && (
+                                  <SellerVerificationPill seller={seller} />
+                                )}
+                              {seller?.accountStatus &&
+                                seller.accountStatus !== "ACTIVE" && (
+                                  <StatusBadge status={seller.accountStatus} />
+                                )}
+                              {!isApproved && (
+                                <StatusBadge status={listing.listingStatus} />
                               )}
-                          </div>
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            {seller?.slug
-                              ? `@${seller.slug}`
-                              : `Mã gian hàng #${shortId(listing.sellerId, 8)}`}
+                            </div>
+                            <div className="mt-0.5 text-xs text-slate-500">
+                              {seller?.slug
+                                ? `@${seller.slug}`
+                                : `Mã gian hàng #${shortId(listing.sellerId, 8)}`}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <Link
-                        href={sellerHref}
-                        className={buttonClass("secondary", "sm")}
-                      >
-                        <Icon name="store" size={14} />
-                        Xem gian hàng
-                      </Link>
-                    </div>
 
-                    <div className="p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-medium text-slate-500">
-                              Trạng thái listing:
-                            </span>
-                            <StatusBadge status={listing.listingStatus} />
-                          </div>
-                          {listing.title && (
-                            <h3 className="mt-2 text-sm font-bold text-slate-900">
-                              {listing.title}
-                            </h3>
-                          )}
-                        </div>
                         <div className="text-right">
-                          <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                            Giá niêm yết
-                          </div>
-                          <div className="text-lg font-extrabold text-slate-900">
+                          <div className="text-xl font-extrabold text-slate-900">
                             {priceLabel || "—"}
                           </div>
+                          <div className="text-xs text-slate-500">
+                            {skus.length} phiên bản
+                          </div>
                         </div>
                       </div>
 
-                      {listing.description && (
-                        <p className="mt-2.5 text-sm leading-6 text-slate-600">
-                          {listing.description}
-                        </p>
-                      )}
+                      {(listing.title ||
+                        listing.description ||
+                        skus.length > 0) && (
+                          <div className="space-y-3 border-t border-slate-100 bg-slate-50/50 px-5 py-4">
+                            {listing.title && (
+                              <h3 className="text-sm font-bold text-slate-900">
+                                {listing.title}
+                              </h3>
+                            )}
+                            {listing.description && (
+                              <p className="line-clamp-3 text-sm leading-6 text-slate-600">
+                                {listing.description}
+                              </p>
+                            )}
+                            {skus.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {skus.map((sku) => (
+                                  <span
+                                    key={sku.id}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+                                  >
+                                    <span className="font-semibold">
+                                      {sku.sellerSku}
+                                    </span>
+                                    <span className="font-semibold text-brand-700">
+                                      {formatMoney(sku.price, sku.currency)}
+                                    </span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
-                      {listing.highlights?.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {listing.highlights.map((item) => (
-                            <span
-                              key={item.id}
-                              className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800"
-                            >
-                              {item.content}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                        <div className="flex flex-wrap gap-1.5">
-                          {listing.skus.map((sku) => (
-                            <span
-                              key={sku.id}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
-                            >
-                              <span className="font-semibold">
-                                {sku.sellerSku}
-                              </span>
-                              <span className="text-slate-400">·</span>
-                              <span className="font-semibold text-brand-700">
-                                {formatMoney(sku.price, sku.currency)}
-                              </span>
-                            </span>
-                          ))}
-                          {!listing.skus.length && (
-                            <span className="text-xs text-slate-400">
-                              Chưa có SKU
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-slate-400">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
+                        <span className="text-xs text-slate-400">
                           Cập nhật {formatDateTime(listing.updatedAt)}
                         </span>
+                        <Link
+                          href={sellerHref}
+                          className={buttonClass("secondary", "sm")}
+                        >
+                          <Icon name="store" size={14} />
+                          Xem gian hàng
+                        </Link>
                       </div>
-                    </div>
-                  </Card>
-                ),
+                    </Card>
+                  );
+                },
               )}
 
               {!sellerOffers.length && (
@@ -744,56 +867,38 @@ export default function ProductDetailPage() {
             </div>
           </section>
 
-          <section>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Đánh giá</h2>
-                <p className="mt-0.5 text-sm text-slate-500">
-                  Chỉ hiển thị đánh giá đã được duyệt.
-                </p>
-              </div>
-              {average && (
-                <div className="flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-700">
-                  <Icon name="star" size={16} className="fill-amber-400" />
-                  {average}/5
-                </div>
-              )}
-            </div>
-            <div className="mt-4 space-y-3">
+          {/* Danh sách đánh giá */}
+          <section id="reviews" className="scroll-mt-24">
+            <h2 className="text-xl font-bold text-slate-900">
+              Đánh giá từ khách hàng
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Chỉ hiển thị đánh giá đã được duyệt.
+            </p>
+
+            <div className="mt-5 space-y-3">
               {approvedReviews.map((review) => (
-                <Card key={review.id} className="p-5">
+                <article
+                  key={review.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-5"
+                >
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-1">
-                        {Array.from({ length: 5 }).map((_, index) => (
-                          <Icon
-                            key={index}
-                            name="star"
-                            size={14}
-                            className={
-                              index < review.rating
-                                ? "fill-amber-400 text-amber-400"
-                                : "text-slate-200"
-                            }
-                          />
-                        ))}
-                      </div>
-                      {review.title && (
-                        <h3 className="mt-2 text-sm font-bold text-slate-900">
-                          {review.title}
-                        </h3>
-                      )}
-                      {review.body && (
-                        <p className="mt-1 text-sm leading-6 text-slate-600">
-                          {review.body}
-                        </p>
-                      )}
-                    </div>
-                    <span className="shrink-0 text-[11px] text-slate-400">
+                    <Stars value={review.rating} />
+                    <time className="shrink-0 text-xs text-slate-400">
                       {formatDateTime(review.createdAt)}
-                    </span>
+                    </time>
                   </div>
-                </Card>
+                  {review.title && (
+                    <h3 className="mt-2 text-sm font-bold text-slate-900">
+                      {review.title}
+                    </h3>
+                  )}
+                  {review.body && (
+                    <p className="mt-1 text-sm leading-6 text-slate-600">
+                      {review.body}
+                    </p>
+                  )}
+                </article>
               ))}
               {!reviews.loading && !approvedReviews.length && (
                 <EmptyState
@@ -806,135 +911,64 @@ export default function ProductDetailPage() {
           </section>
         </div>
 
-        <div className="space-y-5">
+        {/* Cột phải: tóm tắt đánh giá + viết đánh giá */}
+        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
-                Thông tin nhà bán
-              </h3>
-              {sellerOffers.length > 0 && (
-                <span className="text-xs font-medium text-slate-500">
-                  {sellerOffers.length} gian hàng
-                </span>
-              )}
+            <div className="flex items-center gap-4">
+              <div className="text-4xl font-extrabold text-slate-900">
+                {average ? average.toFixed(1) : "—"}
+              </div>
+              <div>
+                <Stars value={average || 0} size={16} />
+                <div className="mt-1 text-xs text-slate-500">
+                  {approvedReviews.length} đánh giá
+                </div>
+              </div>
             </div>
-
-            {sellerOffers.length > 0 ? (
-              <div className="mt-3 space-y-3">
-                {sellerOffers.map(
-                  ({ listing, seller, displayName, sellerHref, priceLabel }) => (
-                    <div
-                      key={listing.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
-                    >
-                      <div className="flex items-start gap-3">
-                        <Link href={sellerHref} className="shrink-0">
-                          <Avatar name={displayName} size={40} />
-                        </Link>
-                        <div className="min-w-0 flex-1">
-                          <Link
-                            href={sellerHref}
-                            className="block truncate text-sm font-bold text-slate-900 hover:text-brand-700"
-                          >
-                            {displayName}
-                          </Link>
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            {seller?.slug
-                              ? `@${seller.slug}`
-                              : `#${shortId(listing.sellerId, 8)}`}
-                          </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <SellerVerificationPill seller={seller} />
-                            {seller?.accountStatus &&
-                              seller.accountStatus !== "ACTIVE" && (
-                                <StatusBadge status={seller.accountStatus} />
-                              )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 text-xs">
-                        <span className="font-semibold text-slate-800">
-                          {priceLabel || "Chưa có giá"}
-                        </span>
-                        <span className="text-slate-500">
-                          {listing.skus.length} phiên bản SKU
-                        </span>
-                      </div>
-
-                      <Link
-                        href={sellerHref}
-                        className={buttonClass(
-                          "secondary",
-                          "sm",
-                          "mt-3 w-full",
-                        )}
-                      >
-                        <Icon name="store" size={14} />
-                        Xem tường nhà bán
-                      </Link>
+            <div className="mt-4 space-y-1.5">
+              {distribution.map(({ star, count }) => {
+                const percent = approvedReviews.length
+                  ? (count / approvedReviews.length) * 100
+                  : 0;
+                return (
+                  <div
+                    key={star}
+                    className="flex items-center gap-2 text-xs text-slate-500"
+                  >
+                    <span className="w-8 shrink-0">{star} sao</span>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-amber-400"
+                        style={{ width: `${percent}%` }}
+                      />
                     </div>
-                  ),
-                )}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-slate-500">
-                Chưa có nhà bán nào tạo listing cho sản phẩm.
-              </p>
-            )}
-
-            {!session && (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900">
-                <span>
-                  Đăng nhập để xem tên shop và trạng thái xác minh đầy đủ.
-                </span>
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/products/${product.id}`)}`}
-                  className="shrink-0 font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-900"
-                >
-                  Đăng nhập
-                </Link>
-              </div>
-            )}
+                    <span className="w-5 shrink-0 text-right">{count}</span>
+                  </div>
+                );
+              })}
+            </div>
           </Card>
-
-          <ReviewForm
-            product={product}
-            onCreated={() => setReviewVersion((value) => value + 1)}
-          />
 
           <Card className="p-5">
-            <h3 className="text-sm font-bold text-slate-900">
-              An toàn mua sắm
+            <h3 className="mb-3 text-sm font-bold text-slate-900">
+              Viết đánh giá
             </h3>
-            <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-600">
-              <li className="flex gap-2">
-                <Icon
-                  name="shield"
-                  size={16}
-                  className="mt-1 shrink-0 text-brand-600"
-                />
-                Kiểm tra trạng thái xác minh và tường nhà bán trước khi đặt mua.
-              </li>
-              <li className="flex gap-2">
-                <Icon
-                  name="star"
-                  size={16}
-                  className="mt-1 shrink-0 text-brand-600"
-                />
-                Đọc đánh giá đã kiểm duyệt trước khi quyết định.
-              </li>
-              <li className="flex gap-2">
-                <Icon
-                  name="layers"
-                  size={16}
-                  className="mt-1 shrink-0 text-brand-600"
-                />
-                Giá và SKU được cập nhật trực tiếp từ listing của từng nhà bán.
-              </li>
-            </ul>
+            <ReviewForm
+              product={product}
+              onCreated={() => setReviewVersion((value) => value + 1)}
+            />
           </Card>
-        </div>
+
+          <p className="flex gap-2 px-1 text-xs leading-5 text-slate-500">
+            <Icon
+              name="shield"
+              size={14}
+              className="mt-0.5 shrink-0 text-brand-600"
+            />
+            Kiểm tra trạng thái xác minh của nhà bán và đọc đánh giá trước khi
+            đặt mua.
+          </p>
+        </aside>
       </div>
     </div>
   );

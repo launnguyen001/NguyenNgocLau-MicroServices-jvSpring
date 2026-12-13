@@ -135,6 +135,8 @@ function createClient(service) {
       request(service, path, { ...options, method: "POST", body }),
     put: (path, body, options) =>
       request(service, path, { ...options, method: "PUT", body }),
+    patch: (path, body, options) =>
+      request(service, path, { ...options, method: "PATCH", body }),
     delete: (path, options) =>
       request(service, path, { ...options, method: "DELETE" }),
   };

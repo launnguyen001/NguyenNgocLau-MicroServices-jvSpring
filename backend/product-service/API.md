@@ -8,7 +8,7 @@ Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data paramet
 |---|---|---|
 | Brand | `GET, POST /brands` | `GET, PUT, DELETE /brands/{id}` |
 | Category | `GET, POST /categories` | `GET, PUT, DELETE /categories/{id}` |
-| Product | `GET, POST /products`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}`, admin `PATCH /products/{id}/approval`, `PATCH /products/{id}/active` |
+| Product | `GET, POST /products`, seller `POST /products/submissions`, seller `GET /products/submissions/mine`, `GET /products/search?q=...` | `GET, PUT, DELETE /products/{id}`, admin `PATCH /products/{id}/approval`, `PATCH /products/{id}/active` |
 | Seller Listing | `GET, POST /listings`, seller `GET /listings/mine` | `GET, PUT, DELETE /listings/{id}`, seller/admin `PATCH /listings/{id}/status` |
 | Listing media | `POST /listing-media`, `GET /listings/{listingId}/media` | `GET, PUT, DELETE /listing-media/{id}` |
 | Listing highlights | `POST /listing-highlights`, `GET /listings/{listingId}/highlights` | `GET, PUT, DELETE /listing-highlights/{id}` |
@@ -19,7 +19,7 @@ Base path: `/api/v1`. IDs are UUIDs. Paginated endpoints use Spring Data paramet
 
 `GET /api/v1/listings/search` searches the `listings-v1` OpenSearch projection. Supported parameters:
 
-- `q`: full-text query over listing title, product name, brand, category, seller name, description, seller SKU, and indexed SKU attributes. Fuzzy matching uses OpenSearch `AUTO`.
+- `q`: full-text query over listing title, product name, brand, category, seller name, description, seller SKU, and indexed SKU attributes. Fuzzy matching uses OpenSearch `AUTO:2,6` (one edit for 2–5 character terms and up to two edits for longer terms).
 - `brandId`, `categoryId`, `sellerId`: exact filters.
 - `minPrice`, `maxPrice`: price range for the selected currency.
 - `currency`: three-letter uppercase currency; defaults to `VND`.
@@ -81,6 +81,7 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 - Anonymous users and customers may browse only products with `approvalStatus=APPROVED` and `active=true`; direct item reads, pagination, and OpenSearch queries use the same rule. Other statuses return `404` on item reads.
 - Admins can read all products and use `PATCH /products/{id}/approval` with `{"approvalStatus":"APPROVED"}` (or `REJECTED`, `PENDING_REVIEW`, `DRAFT`) and `PATCH /products/{id}/active` with `{"active":false}`.
+- Sellers can submit a proposed catalog template through `POST /products/submissions`; Product Service validates their active seller membership and forces `PENDING_REVIEW`. `GET /products/submissions/mine` shows proposals submitted by the seller's active memberships. The response's `submittedBySellerId` identifies the source; the template is shared catalog data after approval, while seller-specific price, SKU, media, and listing status live on that seller's Listing.
 - Public listing reads expose approved listings attached to approved, active products. Sellers get only listings for their active memberships from `GET /listings` or `/listings/mine`; reads of another seller's listing and its SKU/media/highlight/specification data return `404`.
 - Sellers may edit only their own draft or rejected listings and their child data; they can submit a draft/rejected listing with `PATCH /listings/{id}/status` and `{"listingStatus":"PENDING_REVIEW"}`. Admins can read/edit all listings and set any allowed listing status through that endpoint.
 - User Service login JWTs include active seller membership IDs in `seller_ids`. Product Service also checks membership with User Service before seller reads/writes, so removed memberships are denied even while an older token remains valid. Log in again after a new membership is created to refresh that claim.
@@ -93,4 +94,4 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 ## Service boundaries
 
-PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product writes update the index after PostgreSQL commits. Search uses `name`, `slug`, and `description` through `GET /api/v1/products/search?q=...` (default page size 20, maximum 100); non-admin search is filtered to approved, active products. Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).
+PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Seller, customer, order, and admin user IDs are external identifiers; this service does not create cross-service foreign keys. MongoDB stores flexible SKU attributes keyed by the PostgreSQL SKU ID. OpenSearch is a derived product search index, never the source of truth. Product writes update the index after PostgreSQL commits. `GET /api/v1/products/search?q=...` searches `name`, `slug`, and `description` with `AUTO:2,6` fuzzy matching (default page size 20, maximum 100); non-admin search is filtered to approved, active products. Set `OPENSEARCH_URI` to the endpoint and optionally `OPENSEARCH_PRODUCT_INDEX` (default `products-v1`).

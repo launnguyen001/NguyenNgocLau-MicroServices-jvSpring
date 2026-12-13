@@ -24,8 +24,8 @@ const NAV_GROUPS = [
   {
     label: "Kinh doanh",
     items: [
-      { href: "/seller/listings", label: "Listing", icon: "store" },
-      { href: "/seller/products", label: "Sản phẩm", icon: "box" },
+      { href: "/seller/products", label: "Catalog sản phẩm", icon: "box" },
+      { href: "/seller/listings", label: "Listing của tôi", icon: "store" },
       { href: "/seller/reviews", label: "Đánh giá", icon: "star" },
     ],
   },
