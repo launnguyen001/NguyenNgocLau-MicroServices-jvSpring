@@ -4,6 +4,7 @@ import com.example.order_service.dto.OrderOperationsDtos;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.client.CheckoutClients;
 import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.data.domain.*;
@@ -16,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OrderQueryService {
  private final OrderRepository orders;
- public OrderQueryService(OrderRepository orders){this.orders=orders;}
+ private final CheckoutClients clients;
+ public OrderQueryService(OrderRepository orders,CheckoutClients clients){this.orders=orders;this.clients=clients;}
  @Transactional(readOnly=true)
  public Page<OrderDtos.Response> customerOrders(int page,int size){
   UUID customer=caller();
@@ -34,6 +36,8 @@ public class OrderQueryService {
   if(sellerIds.isEmpty())return Page.empty(pageable);
   if(selectedSellerId==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"sellerId is required for seller operations.");
   if(!sellerIds.contains(selectedSellerId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not present in the authenticated token.");
+  UUID userId=UUID.fromString(jwt.getToken().getSubject());
+  if(!clients.isActiveSellerMember(selectedSellerId,userId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not active.");
   List<UUID> selected=List.of(selectedSellerId);
   return orders.findDistinctByItemsSellerIdIn(selected,pageable).map(order->sellerResponse(order,selected));
  }
