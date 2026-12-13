@@ -58,7 +58,9 @@ public class UserService {
     e.setEmail(email);
     e.setPhoneE164(r.phoneE164());
     if (r.accountStatus() != null) e.setAccountStatus(r.accountStatus());
-    return mapper.toResponse(users.save(e));
+    UserEntity saved = users.save(e);
+    if (saved.getAccountStatus() == AccountStatus.CLOSED) sellerMemberships.suspendAllForUser(id);
+    return mapper.toResponse(saved);
   }
 
   public UserResponse updateContact(UUID id, ContactUpdateRequest r) {
