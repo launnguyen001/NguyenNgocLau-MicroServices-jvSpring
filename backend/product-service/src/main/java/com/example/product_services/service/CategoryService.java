@@ -26,11 +26,13 @@ public class CategoryService {
   private final CategoryRepository repo;
   private final CategoryMapper mapper;
   private final SellerOwnershipGuard ownership;
+  private final ListingSearchService listingSearch;
 
-  public CategoryService(CategoryRepository repo, CategoryMapper mapper, SellerOwnershipGuard ownership) {
+  public CategoryService(CategoryRepository repo, CategoryMapper mapper, SellerOwnershipGuard ownership, ListingSearchService listingSearch) {
     this.repo = repo;
     this.mapper = mapper;
     this.ownership = ownership;
+    this.listingSearch = listingSearch;
   }
 
   public CategoryDtos.Response create(CategoryDtos.CreateRequest r) {
@@ -74,7 +76,9 @@ public class CategoryService {
     mapper.update(e, r);
     CategoryEntity saved = repo.saveAndFlush(e);
     entityManager.refresh(saved);
-    return mapper.toResponse(saved);
+    CategoryDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> listingSearch.reindexByCategoryId(id));
+    return response;
   }
 
   @CacheEvict(
@@ -83,6 +87,17 @@ public class CategoryService {
   )
   public void delete(UUID id) {
     repo.delete(find(id));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization() {
+        @Override public void afterCommit() { action.run(); }
+      });
   }
 
   private void validateParent(UUID parent, UUID self) {

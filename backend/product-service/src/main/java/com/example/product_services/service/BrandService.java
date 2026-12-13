@@ -26,11 +26,13 @@ public class BrandService {
   private final BrandRepository repository;
   private final BrandMapper mapper;
   private final SellerOwnershipGuard ownership;
+  private final ListingSearchService listingSearch;
 
-  public BrandService(BrandRepository repository, BrandMapper mapper, SellerOwnershipGuard ownership) {
+  public BrandService(BrandRepository repository, BrandMapper mapper, SellerOwnershipGuard ownership, ListingSearchService listingSearch) {
     this.repository = repository;
     this.mapper = mapper;
     this.ownership = ownership;
+    this.listingSearch = listingSearch;
   }
 
   public BrandDtos.Response create(BrandDtos.CreateRequest request) {
@@ -75,12 +77,25 @@ public class BrandService {
     mapper.update(entity, request);
     BrandEntity saved = repository.saveAndFlush(entity);
     entityManager.refresh(saved);
-    return mapper.toResponse(saved);
+    BrandDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> listingSearch.reindexByBrandId(id));
+    return response;
   }
 
   @CacheEvict(cacheNames = RedisCacheConfig.BRAND_BY_ID, key = "#id.toString()")
   public void delete(UUID id) {
     repository.delete(find(id));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization() {
+        @Override public void afterCommit() { action.run(); }
+      });
   }
 
   private BrandEntity find(UUID id) {

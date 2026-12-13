@@ -15,11 +15,13 @@ public class CatalogModerationService {
   private final JdbcTemplate jdbc;
   private final ProductService products;
   private final ProductListingService listings;
+  private final ListingSearchService listingSearch;
 
-  public CatalogModerationService(JdbcTemplate jdbc, ProductService products, ProductListingService listings) {
+  public CatalogModerationService(JdbcTemplate jdbc, ProductService products, ProductListingService listings, ListingSearchService listingSearch) {
     this.jdbc = jdbc;
     this.products = products;
     this.listings = listings;
+    this.listingSearch = listingSearch;
   }
 
   @Transactional(readOnly = true)
@@ -131,6 +133,17 @@ public class CatalogModerationService {
     if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
       "Review does not exist or is not in a moderatable state.");
     return jdbc.queryForMap("SELECT id,review_status AS status,updated_at AS \"updatedAt\" FROM reviews WHERE id=?", id);
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization() {
+        @Override public void afterCommit() { action.run(); }
+      });
   }
 
   private void require(String value, Set<String> allowed) {
