@@ -27,7 +27,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
   @Bean
-  SecretKey jwtSecretKey(@Value("\${security.jwt.secret-base64}") String secretBase64) {
+  SecretKey jwtSecretKey(@Value("${security.jwt.secret-base64}") String secretBase64) {
     byte[] secret = Base64.getDecoder().decode(secretBase64);
     if (secret.length < 32) throw new IllegalStateException("JWT secret must contain at least 256 bits.");
     return new SecretKeySpec(secret, "HmacSHA256");
