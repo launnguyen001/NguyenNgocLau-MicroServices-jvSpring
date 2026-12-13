@@ -411,7 +411,7 @@ export default function SellerListingsPage() {
           }
           await data.reload();
         }}
-      />
+      />}
 
       <ConfirmModal
         open={canManage && Boolean(deleting)}
