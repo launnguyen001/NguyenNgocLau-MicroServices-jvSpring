@@ -56,14 +56,14 @@ public class SellerAddressController {
   @PutMapping("/{id}")
   public SellerAddressResponse update(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody SellerAddressRequest r) {
-    access.requireMember(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:addresses:manage");
     return service.update(sellerId, id, r);
   }
 
   @DeleteMapping("/{id}")
   public ResponseEntity<Void> delete(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt) {
-    access.requireMember(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:addresses:manage");
     service.delete(sellerId, id);
     return ResponseEntity.noContent().build();
   }
