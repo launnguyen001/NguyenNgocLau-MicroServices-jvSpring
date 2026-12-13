@@ -97,6 +97,41 @@ public class ProductService {
     return response;
   }
 
+  public ProductDtos.Response updateSubmission(UUID id, ProductDtos.SubmissionRequest request) {
+    if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
+    }
+    ProductEntity product = find(id);
+    if (product.getSubmittedBySellerId() == null ||
+        !product.getSubmittedBySellerId().equals(request.sellerId())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product submission not found");
+    }
+    sellerOwnershipGuard.requireSellerPermission(request.sellerId(), "product:submit");
+    if (!"REJECTED".equals(product.getApprovalStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only rejected submissions can be edited and resubmitted");
+    }
+    validateReferences(request.brandId(), request.categoryId());
+    String slug = request.slug().trim();
+    if (!product.getSlug().equalsIgnoreCase(slug) && products.existsBySlugIgnoreCaseAndIdNot(slug, id)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Product slug already exists");
+    }
+    product.setBrandId(request.brandId());
+    product.setCategoryId(request.categoryId());
+    product.setName(request.name().trim());
+    product.setSlug(slug);
+    product.setDescription(request.description());
+    product.setApprovalStatus("PENDING_REVIEW");
+    product.setSubmittedAt(Instant.now());
+    product.setReviewedAt(null);
+    product.setReviewedByUserId(null);
+    product.setRejectionReason(null);
+    ProductEntity saved = products.saveAndFlush(product);
+    entityManager.refresh(saved);
+    ProductDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(id); });
+    return response;
+  }
+
   @Transactional(readOnly = true)
   public Page<ProductDtos.Response> mySubmissions(Pageable pageable) {
     if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {

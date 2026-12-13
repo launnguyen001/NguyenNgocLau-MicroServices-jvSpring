@@ -57,6 +57,7 @@ public class ProductSecurityConfig {
         .requestMatchers("/api/v1/admin/moderation/**").hasAuthority("ROLE_ADMIN")
         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*/approval", "/api/v1/products/*/active").hasAuthority("ROLE_ADMIN")
         .requestMatchers(HttpMethod.POST, "/api/v1/products/submissions").hasAuthority("ROLE_SELLER")
+        .requestMatchers(HttpMethod.PUT, "/api/v1/products/*/submission").hasAuthority("ROLE_SELLER")
         .requestMatchers(HttpMethod.GET, "/api/v1/brands/**", "/api/v1/categories/**", "/api/v1/products/**",
           "/api/v1/listings/**", "/api/v1/skus/**", "/api/v1/reviews/**", "/api/v1/listing-media/**",
           "/api/v1/listing-highlights/**", "/api/v1/review-images/**").permitAll()

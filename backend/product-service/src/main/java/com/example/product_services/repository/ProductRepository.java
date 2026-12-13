@@ -12,6 +12,7 @@ import java.util.List;
 
 public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
   boolean existsBySlugIgnoreCase(String slug);
+  boolean existsBySlugIgnoreCaseAndIdNot(String slug, UUID id);
 
   Page<ProductEntity> findBySubmittedBySellerIdIn(java.util.Collection<UUID> sellerIds, Pageable pageable);
 

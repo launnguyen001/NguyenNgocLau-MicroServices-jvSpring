@@ -43,6 +43,14 @@ public class ProductController {
     return ResponseEntity.created(URI.create("/api/v1/products/" + product.id())).body(product);
   }
 
+  @PutMapping("/{id}/submission")
+  public ProductDtos.Response updateSubmission(
+    @PathVariable UUID id,
+    @Valid @RequestBody ProductDtos.SubmissionRequest request
+  ) {
+    return service.updateSubmission(id, request);
+  }
+
   @GetMapping("/submissions/mine")
   public Page<ProductDtos.Response> mySubmissions(
     @PageableDefault(size = 100, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable

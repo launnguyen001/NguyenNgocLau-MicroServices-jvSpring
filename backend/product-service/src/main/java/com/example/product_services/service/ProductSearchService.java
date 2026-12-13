@@ -129,6 +129,7 @@ public class ProductSearchService {
             source.hasNonNull("submittedBySellerId")
               ? UUID.fromString(source.path("submittedBySellerId").asText())
               : null,
+            source.hasNonNull("rejectionReason") ? source.path("rejectionReason").asText() : null,
             java.time.Instant.parse(source.path("createdAt").asText()),
             java.time.Instant.parse(source.path("updatedAt").asText())
           ));

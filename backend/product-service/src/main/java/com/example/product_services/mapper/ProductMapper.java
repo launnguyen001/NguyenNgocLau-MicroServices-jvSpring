@@ -36,6 +36,7 @@ public class ProductMapper {
       e.getApprovalStatus(),
       e.isActive(),
       e.getSubmittedBySellerId(),
+      e.getRejectionReason(),
       e.getCreatedAt(),
       e.getUpdatedAt()
     );

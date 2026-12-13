@@ -45,6 +45,7 @@ public final class ProductDtos {
     String approvalStatus,
     boolean active,
     UUID submittedBySellerId,
+    String rejectionReason,
     Instant createdAt,
     Instant updatedAt
   ) {}
