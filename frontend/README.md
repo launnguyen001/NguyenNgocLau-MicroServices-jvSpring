@@ -157,8 +157,8 @@ sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
 | `/admin/moderation` | Duyệt Brand, Category, Review và ghi lý do từ chối |
 | `/admin/orders` | Theo dõi toàn bộ đơn hàng và shipment |
 | `/admin/products` | CRUD sản phẩm, tìm kiếm, duyệt/từ chối sản phẩm, liên kết brand/category |
-| `/admin/brands` | CRUD thương hiệu (trạng thái duyệt chỉ đọc) |
-| `/admin/categories` | CRUD danh mục (kể cả danh mục cha; trạng thái duyệt chỉ đọc) |
+| `/admin/brands` | CRUD thương hiệu; duyệt/từ chối trong hàng chờ moderation |
+| `/admin/categories` | CRUD danh mục (kể cả danh mục cha); duyệt/từ chối trong hàng chờ moderation |
 | `/admin/listings` | Danh sách, CRUD và duyệt/từ chối listing |
 | `/admin/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications (MongoDB) |
 | `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement |
