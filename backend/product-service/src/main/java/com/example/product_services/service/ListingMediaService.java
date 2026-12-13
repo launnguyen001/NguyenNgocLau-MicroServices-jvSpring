@@ -19,22 +19,27 @@ public class ListingMediaService {
   private final ProductListingRepository listings;
   private final ListingMediaMapper mapper;
   private final SellerOwnershipGuard sellerOwnershipGuard;
+  private final ListingSearchService listingSearch;
 
   public ListingMediaService(
     ListingMediaRepository m,
     ProductListingRepository l,
     ListingMediaMapper mapper,
-    SellerOwnershipGuard guard
+    SellerOwnershipGuard guard,
+    ListingSearchService listingSearch
   ) {
     media = m;
     listings = l;
     this.mapper = mapper;
     this.sellerOwnershipGuard = guard;
+    this.listingSearch = listingSearch;
   }
 
   public ListingMediaDtos.Response create(ListingMediaDtos.CreateRequest r) {
     ensureEditable(r.listingId());
-    return mapper.toResponse(media.save(mapper.toEntity(r)));
+    ListingMediaEntity saved = media.save(mapper.toEntity(r));
+    afterCommit(() -> listingSearch.index(r.listingId()));
+    return mapper.toResponse(saved);
   }
 
   @Transactional(readOnly = true)
@@ -61,13 +66,27 @@ public class ListingMediaService {
     ListingMediaEntity e = find(id);
     ensureEditable(e.getListingId());
     mapper.update(e, r);
-    return mapper.toResponse(media.save(e));
+    ListingMediaEntity saved = media.save(e);
+    afterCommit(() -> listingSearch.index(e.getListingId()));
+    return mapper.toResponse(saved);
   }
 
   public void delete(UUID id) {
     ListingMediaEntity e = find(id);
     ensureEditable(e.getListingId());
     media.delete(e);
+    afterCommit(() -> listingSearch.index(e.getListingId()));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization() {
+        @Override public void afterCommit() { action.run(); }
+      });
   }
 
   private void ensureEditable(UUID id) {

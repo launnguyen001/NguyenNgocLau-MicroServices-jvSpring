@@ -22,19 +22,22 @@ public class SkuSpecificationService {
   private final SkuSpecificationMapper mapper;
   private final ProductListingRepository listings;
   private final SellerOwnershipGuard sellerOwnershipGuard;
+  private final ListingSearchService listingSearch;
 
   public SkuSpecificationService(
     SkuSpecificationRepository specifications,
     SkuRepository skus,
     SkuSpecificationMapper mapper,
     ProductListingRepository listings,
-    SellerOwnershipGuard sellerOwnershipGuard
+    SellerOwnershipGuard sellerOwnershipGuard,
+    ListingSearchService listingSearch
   ) {
     this.specifications = specifications;
     this.skus = skus;
     this.mapper = mapper;
     this.listings = listings;
     this.sellerOwnershipGuard = sellerOwnershipGuard;
+    this.listingSearch = listingSearch;
   }
 
   public SkuSpecificationDtos.Response create(
@@ -53,7 +56,9 @@ public class SkuSpecificationService {
     SkuSpecificationDocument document = mapper.toDocument(skuId, request);
     document.setCreatedAt(now);
     document.setUpdatedAt(now);
-    return mapper.toResponse(specifications.save(document));
+    SkuSpecificationDocument saved = specifications.save(document);
+    listingSearch.index(skus.findById(skuId).orElseThrow().getListingId());
+    return mapper.toResponse(saved);
   }
 
   public SkuSpecificationDtos.Response get(UUID skuId) {
@@ -72,12 +77,15 @@ public class SkuSpecificationService {
       document.setSchemaVersion(request.schemaVersion().trim());
     }
     document.setUpdatedAt(Instant.now());
-    return mapper.toResponse(specifications.save(document));
+    SkuSpecificationDocument saved = specifications.save(document);
+    listingSearch.index(skus.findById(skuId).orElseThrow().getListingId());
+    return mapper.toResponse(saved);
   }
 
   public void delete(UUID skuId) {
     ensureSkuEditable(skuId);
     specifications.delete(find(skuId));
+    listingSearch.index(skus.findById(skuId).orElseThrow().getListingId());
   }
 
   private SkuSpecificationDocument find(UUID skuId) {

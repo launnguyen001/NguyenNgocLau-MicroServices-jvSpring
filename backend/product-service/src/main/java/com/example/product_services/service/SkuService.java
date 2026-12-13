@@ -20,19 +20,22 @@ public class SkuService {
   private final SkuMapper mapper;
   private final SellerOwnershipGuard sellerOwnershipGuard;
   private final UserServiceClient userServiceClient;
+  private final ListingSearchService listingSearch;
 
   public SkuService(
     SkuRepository s,
     ProductListingRepository l,
     SkuMapper m,
     SellerOwnershipGuard guard,
-    UserServiceClient userServiceClient
+    UserServiceClient userServiceClient,
+    ListingSearchService listingSearch
   ) {
     skus = s;
     listings = l;
     mapper = m;
     sellerOwnershipGuard = guard;
     this.userServiceClient = userServiceClient;
+    this.listingSearch = listingSearch;
   }
 
   public SkuDtos.Response create(SkuDtos.CreateRequest r) {
@@ -46,7 +49,9 @@ public class SkuService {
     if (r.warehouseAddressId() != null) {
       requireWarehouse(listing.getSellerId(), r.warehouseAddressId());
     }
-    return mapper.toResponse(skus.save(mapper.toEntity(r)));
+    SkuEntity saved = skus.save(mapper.toEntity(r));
+    afterCommit(() -> listingSearch.index(listing.getId()));
+    return mapper.toResponse(saved);
   }
 
   @Transactional(readOnly = true)
@@ -83,7 +88,9 @@ public class SkuService {
       "Seller SKU already exists in this listing"
     );
     mapper.update(e, r);
-    return mapper.toResponse(skus.save(e));
+    SkuEntity saved = skus.save(e);
+    afterCommit(() -> listingSearch.index(e.getListingId()));
+    return mapper.toResponse(saved);
   }
 
   /**
@@ -103,6 +110,18 @@ public class SkuService {
     SkuEntity e = find(id);
     ensureEditable(e.getListingId());
     skus.delete(e);
+    afterCommit(() -> listingSearch.index(e.getListingId()));
+  }
+
+  private void afterCommit(Runnable action) {
+    if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+      action.run();
+      return;
+    }
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization() {
+        @Override public void afterCommit() { action.run(); }
+      });
   }
 
   private ProductListingEntity ensureEditable(UUID id) {
