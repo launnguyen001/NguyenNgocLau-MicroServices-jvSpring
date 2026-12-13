@@ -27,7 +27,7 @@ public class OrderQueryService {
   var auth=SecurityContextHolder.getContext().getAuthentication();
   boolean admin=auth!=null&&auth.getAuthorities().stream().anyMatch(a->"ROLE_ADMIN".equals(a.getAuthority()));
   Pageable pageable=PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt"));
-  if(admin)return orders.findAllBy(pageable).map(this::response);
+  if(admin)return orders.findAll(pageable).map(this::response);
   if(!(auth instanceof JwtAuthenticationToken jwt)||auth.getAuthorities().stream().noneMatch(a->"ROLE_SELLER".equals(a.getAuthority())))
    throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller or admin access is required.");
   List<UUID> sellerIds=sellerIds(jwt);
