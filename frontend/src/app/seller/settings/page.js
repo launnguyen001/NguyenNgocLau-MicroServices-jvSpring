@@ -330,105 +330,10 @@ export default function SellerSettingsPage() {
                           .join(", ")}
                       </div>
                     </div>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm px-2"
-                        onClick={() =>
-                          setAddressForm({ open: true, editing: address })
-                        }
-                        aria-label="Sửa địa chỉ seller"
-                      >
-                        <Icon name="edit" size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
-                        onClick={() => setDeletingAddress(address)}
-                        aria-label="Xoá địa chỉ seller"
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <EmptyState
-                icon="mapPin"
-                title="Chưa có địa chỉ seller"
-                description="Thêm địa chỉ kho và nhận trả hàng để phục vụ vận chuyển."
-              />
-            )}
-          </div>
-        </Card>
-      </div>
-
-      <Card className="mt-6 p-5">
-        <SectionHeading
-          icon="wallet"
-          title="Tài khoản nhận tiền"
-          description="accountReference được mã hoá; API chỉ trả về 4 ký tự cuối. Cập nhật sẽ reset verification về PENDING."
-          actions={
-            <Button
-              size="sm"
-              onClick={() => setPayoutForm({ open: true, editing: null })}
-            >
-              <Icon name="plus" size={14} />
-              Thêm tài khoản
-            </Button>
-          }
-        />
-
-        {data.loading ? (
-          <div className="mt-4">
-            <LoadingPanel label="Đang tải tài khoản nhận tiền…" rows={2} />
-          </div>
-        ) : payouts.length ? (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {payouts.map((payout) => (
-              <div
-                key={payout.id}
-                className="rounded-xl border border-slate-200 p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <Badge tone="blue">{payout.providerCode}</Badge>
-                      <StatusBadge status={payout.verificationStatus} />
-                    </div>
-                    <div className="mt-2 text-sm font-semibold text-slate-900">
-                      {payout.accountHolderName}
-                    </div>
-                    <div className="font-mono text-xs text-slate-500">
-                      •••• {payout.accountReferenceLast4}
-                    </div>
-                    {payout.defaultAccount && (
-                      <div className="mt-1.5">
-                        <Badge tone="green">Mặc định</Badge>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm px-2"
-                      onClick={() =>
-                        setPayoutForm({ open: true, editing: payout })
-                      }
-                      aria-label="Sửa tài khoản nhận tiền"
-                    >
-                      <Icon name="edit" size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
-                      onClick={() => setDeletingPayout(payout)}
-                      aria-label="Xoá tài khoản nhận tiền"
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  </div>
+                    {role === "OWNER" && <div className="flex gap-1">
+                    <button type="button" className="btn btn-ghost btn-sm px-2" onClick={() => setPayoutForm({ open: true, editing: payout })} aria-label="Sửa tài khoản nhận tiền"><Icon name="edit" size={15} /></button>
+                    <button type="button" className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50" onClick={() => setDeletingPayout(payout)} aria-label="Xoá tài khoản nhận tiền"><Icon name="trash" size={15} /></button>
+                  </div>}
                 </div>
               </div>
             ))}
