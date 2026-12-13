@@ -20,6 +20,7 @@ public interface ProductListingRepository
       and p.approvalStatus = 'APPROVED' and p.active = true
       and b.approvalStatus = 'APPROVED' and b.active = true
       and c.approvalStatus = 'APPROVED' and c.active = true
+      and exists (select s.id from SkuEntity s where s.listingId = l.id and s.skuStatus = 'ACTIVE')
     """)
   Page<ProductListingEntity> findPublicListings(Pageable pageable);
 }

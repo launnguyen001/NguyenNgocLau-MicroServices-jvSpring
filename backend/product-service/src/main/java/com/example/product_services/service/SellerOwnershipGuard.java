@@ -72,7 +72,8 @@ public class SellerOwnershipGuard {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found");
     }
     if ("APPROVED".equals(listing.getListingStatus()) &&
-        products.isPublicProduct(listing.getProductId())) return;
+        products.isPublicProduct(listing.getProductId()) &&
+        skus.existsByListingIdAndSkuStatus(listing.getId(), "ACTIVE")) return;
     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found");
   }
 
