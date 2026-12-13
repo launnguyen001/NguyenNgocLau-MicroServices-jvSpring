@@ -28,7 +28,7 @@ import {
 } from "@/lib/seller-fields";
 
 function MembershipManagement({ sellerId, role, currentUserId, refreshSession }) {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [inviteRole, setInviteRole] = useState("STAFF");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,8 +46,9 @@ function MembershipManagement({ sellerId, role, currentUserId, refreshSession })
   async function invite(event) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      await api.user.post("/sellers/" + sellerId + "/members", { email: email.trim(), role: inviteRole });
-      setEmail(""); setNotice("Đã gửi lời mời. Người được mời cần đăng nhập và chấp nhận.");
+      await api.user.post("/sellers/" + sellerId + "/members", { email: identifier.includes("@") ? identifier.trim() : null,
+        phoneE164: identifier.includes("@") ? null : identifier.trim(), role: inviteRole });
+      setIdentifier(""); setNotice("Đã gửi lời mời. Người được mời cần đăng nhập và chấp nhận.");
       await members.reload();
     } catch (e) { setError(e.message || "Không thể gửi lời mời."); }
     finally { setBusy(false); }
@@ -100,9 +101,9 @@ function MembershipManagement({ sellerId, role, currentUserId, refreshSession })
       {notice && <Alert tone="success" className="mt-4" onClose={() => setNotice("")}>{notice}</Alert>}
       <form onSubmit={invite} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-[1fr_180px_auto]">
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-slate-600">Email tài khoản đã đăng ký</span>
-          <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
-            placeholder="nhanvien@example.com" className="input w-full" />
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Email hoặc số điện thoại E.164</span>
+          <input type="text" required value={identifier} onChange={e => setIdentifier(e.target.value)}
+            placeholder="nhanvien@example.com hoặc +84901234567" className="input w-full" />
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Vai trò được mời</span>
