@@ -54,6 +54,7 @@ public class OrderApplicationService {
     Instant expiresAt = Instant.now().plusSeconds(reservationTtlSeconds);
     List<PreparedItem> prepared = new ArrayList<>();
     List<Reservation> reservations = new ArrayList<>();
+    Set<UUID> orderSellerIds = new HashSet<>();
     BigDecimal subtotal = BigDecimal.ZERO;
     String currency = null;
     try {
@@ -61,6 +62,8 @@ public class OrderApplicationService {
         Sku sku = clients.sku(line.getKey());
         if (!"ACTIVE".equals(sku.skuStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU is not active: " + sku.id());
         Listing listing = clients.listing(sku.listingId());
+        orderSellerIds.add(listing.sellerId());
+        if (orderSellerIds.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can contain items from only one seller. Checkout creates one order per seller.");
         if (!"APPROVED".equals(listing.listingStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
         if (currency != null && !currency.equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order cannot mix currencies.");
         currency = sku.currency();
@@ -122,10 +125,11 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order can only be cancelled while PENDING or CONFIRMED, before carrier pickup.");
     if (clients.shipmentPickedUp(orderId))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order; cancellation is no longer allowed.");
-    if ("CONFIRMED".equals(order.getStatus())) {
-      for (OrderItemEntity item : order.getItems()) clients.restock(item.getInventoryId(), item.getQuantity(), "cancel:" + item.getId());
-    } else {
-      for (OrderItemEntity item : order.getItems()) clients.release(item.getReservationId());
+    for (OrderItemEntity item : order.getItems()) {
+      Reservation reservation = clients.reservation(item.getReservationId());
+      if (reservation == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
+      if ("ACTIVE".equals(reservation.reservationStatus())) clients.release(item.getReservationId());
+      else if ("COMMITTED".equals(reservation.reservationStatus())) clients.restock(item.getInventoryId(), item.getQuantity(), "cancel:" + item.getId());
     }
     return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
   }
