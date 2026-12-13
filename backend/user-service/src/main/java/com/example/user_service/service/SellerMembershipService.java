@@ -178,7 +178,7 @@ public class SellerMembershipService {
       "shipping:read", "shipping:manage", "review:read");
     Set<String> manager = Set.of("seller:members:read", "seller:members:invite", "seller:profile:manage",
       "seller:addresses:read", "seller:addresses:manage", "seller:payouts:read",
-      "listing:read", "listing:manage", "sku:manage", "inventory:read", "inventory:adjust",
+      "listing:read", "listing:manage", "product:submit", "sku:manage", "inventory:read", "inventory:adjust",
       "order:read", "order:manage", "shipping:read", "shipping:manage", "review:read");
     Set<String> owner = new HashSet<>(manager);
     owner.addAll(Set.of("seller:members:manage", "seller:ownership:transfer", "seller:payouts:manage"));

@@ -78,7 +78,7 @@ public class ProductService {
     if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
     }
-    sellerOwnershipGuard.requireActiveMembership(request.sellerId());
+    sellerOwnershipGuard.requireSellerPermission(request.sellerId(), "product:submit");
     validateReferences(request.brandId(), request.categoryId());
     if (products.existsBySlugIgnoreCase(request.slug().trim())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Product slug already exists");
@@ -102,7 +102,7 @@ public class ProductService {
     if (!sellerOwnershipGuard.isSeller() || sellerOwnershipGuard.isAdministrator()) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
     }
-    var sellerIds = sellerOwnershipGuard.activeSellerIds();
+    var sellerIds = sellerOwnershipGuard.activeSellerIdsWithPermission("product:submit");
     return sellerIds.isEmpty()
       ? Page.empty(pageable)
       : products.findBySubmittedBySellerIdIn(sellerIds, pageable).map(mapper::toResponse);
