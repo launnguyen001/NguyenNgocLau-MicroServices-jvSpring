@@ -5,7 +5,6 @@ import com.example.user_service.entity.*;
 import com.example.user_service.enums.*;
 import com.example.user_service.exception.*;
 import com.example.user_service.repository.*;
-import jakarta.persistence.EntityManager;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,7 +19,7 @@ public class SellerMembershipService {
   private final JdbcTemplate jdbc;
 
   public SellerMembershipService(SellerMembershipRepository memberships, SellerProfileRepository sellers,
-      UserRepository users, JdbcTemplate jdbc, EntityManager entityManager) {
+      UserRepository users, JdbcTemplate jdbc) {
     this.memberships = memberships;
     this.sellers = sellers;
     this.users = users;
