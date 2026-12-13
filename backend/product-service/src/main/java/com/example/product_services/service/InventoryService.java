@@ -35,7 +35,7 @@ public class InventoryService {
   }
 
   public InventoryDtos.Response create(InventoryDtos.CreateRequest request) {
-    ownership.requireCanManageSku(request.skuId(), "inventory:manage");
+    ownership.requireCanManageSku(request.skuId(), "inventory:adjust");
     if (!skus.existsById(request.skuId())) throw notFound("SKU not found: " + request.skuId());
     if (inventories.findBySkuId(request.skuId()).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory already exists for this SKU");
@@ -76,23 +76,23 @@ public class InventoryService {
   }
 
   public InventoryDtos.Response adjust(UUID id, InventoryDtos.AdjustmentRequest request) {
-    InventoryEntity current = find(id);
-    ownership.requireCanManageSku(current.getSkuId(), "inventory:manage");
+    InventoryEntity inventory = inventories.findByIdForUpdate(id)
+      .orElseThrow(() -> notFound("Inventory not found: " + id));
+    ownership.requireCanManageSku(inventory.getSkuId(), "inventory:adjust");
     if (request.onHandDelta() == 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "onHandDelta must not be zero");
     }
-    var prior = movements.findByIdempotencyKey(request.idempotencyKey());
+    String idempotencyKey = request.idempotencyKey().trim();
+    var prior = movements.findByIdempotencyKey(idempotencyKey);
     if (prior.isPresent()) {
       InventoryMovementEntity movement = prior.get();
       if (!movement.getInventoryId().equals(id) || movement.getOnHandDelta() != request.onHandDelta()) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Idempotency key was already used for a different adjustment");
       }
-      return mapper.toResponse(find(id));
+      return mapper.toResponse(inventory);
     }
 
-    InventoryEntity inventory = inventories.findByIdForUpdate(id).orElseThrow(() ->
-      notFound("Inventory not found: " + id));
     long next;
     try { next = Math.addExact(inventory.getOnHandQuantity(), request.onHandDelta()); }
     catch (ArithmeticException ex) {
@@ -103,7 +103,7 @@ public class InventoryService {
         "Adjustment would reduce on-hand stock below reserved quantity");
     }
     inventory.setOnHandQuantity(next);
-    inventory.setVersion(inventory.getVersion() + 1);
+    inventory.setVersion(Math.addExact(inventory.getVersion(), 1));
     inventories.save(inventory);
 
     InventoryMovementEntity movement = new InventoryMovementEntity();
@@ -111,8 +111,8 @@ public class InventoryService {
     movement.setMovementType("ADJUSTMENT");
     movement.setOnHandDelta(request.onHandDelta());
     movement.setReservedDelta(0);
-    movement.setReason(request.reason());
-    movement.setIdempotencyKey(request.idempotencyKey());
+    movement.setReason(request.reason().trim());
+    movement.setIdempotencyKey(idempotencyKey);
     movements.save(movement);
     return mapper.toResponse(inventory);
   }

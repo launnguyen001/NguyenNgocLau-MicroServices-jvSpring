@@ -10,8 +10,6 @@ import com.example.product_services.repository.ProductListingRepository;
 import com.example.product_services.repository.ProductRepository;
 import java.util.UUID;
 import java.time.Instant;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -52,8 +50,8 @@ public class ProductListingService {
     ProductEntity product = products.findById(request.productId()).orElseThrow(() ->
       new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found: " + request.productId())
     );
-    if (!"APPROVED".equals(product.getApprovalStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only approved products can be listed by sellers");
+    if (!"APPROVED".equals(product.getApprovalStatus()) || !product.isActive()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only approved and active products can be listed by sellers");
     }
 
     SellerSnapshot seller = userServiceClient.getSeller(request.sellerId());
@@ -134,7 +132,20 @@ public class ProductListingService {
   ) {
     ProductListingEntity listing = find(id);
     String status = request.listingStatus();
+    String current = listing.getListingStatus();
     if (sellerOwnershipGuard.isAdministrator()) {
+      boolean validTransition = switch (status) {
+        case "APPROVED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current) || "PAUSED".equals(current);
+        case "REJECTED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current);
+        case "PAUSED" -> "APPROVED".equals(current);
+        case "ARCHIVED" -> "APPROVED".equals(current) || "PAUSED".equals(current);
+        case "PENDING_REVIEW" -> "DRAFT".equals(current) || "REJECTED".equals(current);
+        default -> false;
+      };
+      if (!validTransition) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Invalid listing transition: " + current + " -> " + status);
+      }
       listing.setListingStatus(status);
       listing.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason() : null);
       if ("PENDING_REVIEW".equals(status)) {
@@ -142,20 +153,26 @@ public class ProductListingService {
         listing.setReviewedAt(null);
         listing.setReviewedByUserId(null);
       } else if ("APPROVED".equals(status) || "REJECTED".equals(status)) {
+        if ("REJECTED".equals(status) && (request.rejectionReason() == null || request.rejectionReason().isBlank())) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection reason is required");
+        }
         listing.setReviewedAt(Instant.now());
         listing.setReviewedByUserId(currentUserId());
       }
     } else {
       sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
       if (!"PENDING_REVIEW".equals(status) ||
-        (!"DRAFT".equals(listing.getListingStatus()) && !"REJECTED".equals(listing.getListingStatus()))) {
+        (!"DRAFT".equals(current) && !"REJECTED".equals(current))) {
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Sellers can submit only draft or rejected listings for review");
       }
       listing.setListingStatus("PENDING_REVIEW");
       listing.setSubmittedAt(Instant.now());
       listing.setRejectionReason(null);
     }
-    return mapper.toResponse(listings.saveAndFlush(listing));
+    ProductListingEntity saved = listings.saveAndFlush(listing);
+    ProductListingDtos.Response response = mapper.toResponse(saved);
+    afterCommit(() -> listingSearch.index(id));
+    return response;
   }
 
   public void delete(UUID id) {
@@ -185,14 +202,12 @@ public class ProductListingService {
   }
 
   private ProductListingEntity find(UUID id) {
-    return listings.findById(id).orElseThrow(() ->
-      new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found: " + id)
-    );
+    return listings.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found: " + id));
   }
 
   private UUID currentUserId() {
-    var authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (authentication instanceof JwtAuthenticationToken jwt) {
+    var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+    if (authentication instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt) {
       return UUID.fromString(jwt.getToken().getSubject());
     }
     return null;

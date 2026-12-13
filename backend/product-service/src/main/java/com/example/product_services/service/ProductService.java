@@ -165,17 +165,23 @@ public class ProductService {
     ProductDtos.ApprovalRequest request
   ) {
     ProductEntity product = find(id);
+    String current = product.getApprovalStatus();
     String status = request.approvalStatus();
-    product.setApprovalStatus(status);
-    product.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason() : null);
-    if ("PENDING_REVIEW".equals(status)) {
-      product.setSubmittedAt(Instant.now());
-      product.setReviewedAt(null);
-      product.setReviewedByUserId(null);
-    } else {
-      product.setReviewedAt(Instant.now());
-      product.setReviewedByUserId(currentUserId());
+    if (!("APPROVED".equals(status) || "REJECTED".equals(status))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin moderation status must be APPROVED or REJECTED");
     }
+    if (!("PENDING_REVIEW".equals(current) || "REJECTED".equals(current))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "Only pending or rejected products can be moderated");
+    }
+    if ("REJECTED".equals(status) &&
+        (request.rejectionReason() == null || request.rejectionReason().isBlank())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection reason is required");
+    }
+    product.setApprovalStatus(status);
+    product.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason().trim() : null);
+    product.setReviewedAt(Instant.now());
+    product.setReviewedByUserId(currentUserId());
     ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);

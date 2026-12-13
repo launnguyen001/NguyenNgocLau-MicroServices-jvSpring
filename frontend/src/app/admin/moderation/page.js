@@ -10,6 +10,8 @@ import { formatDateTime, shortId } from "@/lib/format";
 const RESOURCES = [
   { value: "brands", label: "Thương hiệu", pending: "PENDING_REVIEW" },
   { value: "categories", label: "Danh mục", pending: "PENDING_REVIEW" },
+  { value: "products", label: "Catalog Product", pending: "PENDING_REVIEW" },
+  { value: "listings", label: "Seller Listing", pending: "PENDING_REVIEW" },
   { value: "reviews", label: "Đánh giá", pending: "PENDING" },
 ];
 
@@ -52,7 +54,7 @@ export default function AdminModerationPage() {
       <PageHeader
         eyebrow="Catalog governance"
         title="Hàng chờ kiểm duyệt"
-        description="Duyệt thương hiệu, danh mục và đánh giá. Mọi quyết định đều ghi nhận admin thực hiện, thời điểm và lý do từ chối."
+        description="Duyệt thương hiệu, danh mục, catalog product, seller listing và đánh giá. Mọi quyết định đều ghi nhận admin thực hiện, thời điểm và lý do từ chối."
         actions={<Button variant="secondary" onClick={() => list.reload()}><Icon name="refresh" size={15} /> Làm mới</Button>}
       />
       {notice && <Alert tone="info" className="mt-5" onClose={() => setNotice("")}>{notice}</Alert>}
@@ -83,6 +85,7 @@ export default function AdminModerationPage() {
                     <span>ID: {shortId(item.id, 12)}</span>
                     <span>Tạo lúc: {formatDateTime(item.createdAt)}</span>
                     {item.productId && <span>Product: {shortId(item.productId, 12)}</span>}
+                    {item.sellerId && <span>Seller: {shortId(item.sellerId, 12)}</span>}
                     {item.customerId && <span>Customer: {shortId(item.customerId, 12)}</span>}
                   </div>
                   {item.reason && <p className="mt-2 text-xs text-rose-600">Lý do: {item.reason}</p>}
