@@ -241,9 +241,9 @@ export default function AdminDashboardPage() {
             </Card>
 
             <Card className="p-5">
-              <h2 className="text-lg font-bold text-slate-900">Kết nối service</h2>
+              <h2 className="text-lg font-bold text-slate-900">Backend routes</h2>
               <p className="mt-0.5 text-sm text-slate-500">
-                Rewrite proxy được cấu hình trong Next.js.
+                Các route proxy được cấu hình trong Next.js; đây không phải health check runtime.
               </p>
               <div className="mt-4 space-y-2.5 text-sm">
                 {[
