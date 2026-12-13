@@ -18,6 +18,7 @@ import {
 import { useAsync } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import { useSeller } from "@/lib/seller-context";
+import { useAuth } from "@/lib/auth-context";
 import { formatDateTime, valueOrDash } from "@/lib/format";
 import {
   SELLER_ADDRESS_FIELDS as ADDRESS_FIELDS,
@@ -26,8 +27,140 @@ import {
   sellerPayoutPayload as payoutPayload,
 } from "@/lib/seller-fields";
 
+function MembershipManagement({ sellerId, role, currentUserId }) {
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState("STAFF");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [transferTarget, setTransferTarget] = useState(null);
+  const members = useAsync(
+    () => api.user.get("/sellers/" + sellerId + "/members"),
+    [sellerId],
+    Boolean(sellerId && (role === "OWNER" || role === "MANAGER")),
+  );
+  const isOwner = role === "OWNER";
+  const isManager = role === "MANAGER";
+
+  async function invite(event) {
+    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    try {
+      await api.user.post("/sellers/" + sellerId + "/members", { email: email.trim(), role: inviteRole });
+      setEmail(""); setNotice("Đã gửi lời mời. Người được mời cần đăng nhập và chấp nhận.");
+      await members.reload();
+    } catch (e) { setError(e.message || "Không thể gửi lời mời."); }
+    finally { setBusy(false); }
+  }
+  async function updateRole(userId, nextRole) {
+    setBusy(true); setError("");
+    try {
+      await api.user.patch("/sellers/" + sellerId + "/members/" + userId + "/role", { role: nextRole });
+      setNotice("Đã cập nhật vai trò."); await members.reload();
+    } catch (e) { setError(e.message || "Không thể cập nhật vai trò."); }
+    finally { setBusy(false); }
+  }
+  async function updateStatus(member) {
+    setBusy(true); setError("");
+    try {
+      const status = member.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+      await api.user.patch("/sellers/" + sellerId + "/members/" + member.userId + "/status", { status });
+      setNotice(status === "ACTIVE" ? "Đã kích hoạt thành viên." : "Đã tạm ngưng thành viên.");
+      await members.reload();
+    } catch (e) { setError(e.message || "Không thể cập nhật trạng thái."); }
+    finally { setBusy(false); }
+  }
+  async function removeMember() {
+    if (!removeTarget) return;
+    setBusy(true); setError("");
+    try {
+      await api.user.delete("/sellers/" + sellerId + "/members/" + removeTarget.userId);
+      setNotice("Đã thu hồi membership."); setRemoveTarget(null); await members.reload();
+    } catch (e) { setError(e.message || "Không thể thu hồi membership."); }
+    finally { setBusy(false); }
+  }
+  async function transferOwnership() {
+    if (!transferTarget) return;
+    setBusy(true); setError("");
+    try {
+      await api.user.post("/sellers/" + sellerId + "/members/" + transferTarget.userId + "/transfer-ownership", {});
+      setNotice("Đã chuyển quyền OWNER. Hãy đăng nhập lại để đồng bộ quyền mới.");
+      setTransferTarget(null); await members.reload();
+    } catch (e) { setError(e.message || "Không thể chuyển quyền sở hữu."); }
+    finally { setBusy(false); }
+  }
+
+  if (!isOwner && !isManager) return null;
+  return (
+    <Card className="mt-6 p-5">
+      <SectionHeading icon="users" title="Thành viên & phân quyền"
+        description="Membership thuộc từng cửa hàng; một tài khoản có thể giữ vai trò khác nhau ở nhiều shop." />
+      {error && <Alert tone="danger" className="mt-4">{error}</Alert>}
+      {notice && <Alert tone="success" className="mt-4" onClose={() => setNotice("")}>{notice}</Alert>}
+      <form onSubmit={invite} className="mt-4 grid gap-3 rounded-xl bg-slate-50 p-4 md:grid-cols-[1fr_180px_auto]">
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Email tài khoản đã đăng ký</span>
+          <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
+            placeholder="nhanvien@example.com" className="form-input w-full" />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold text-slate-600">Vai trò được mời</span>
+          <select value={inviteRole} onChange={e => setInviteRole(e.target.value)} className="form-input w-full">
+            <option value="STAFF">STAFF</option>
+            {isOwner && <option value="MANAGER">MANAGER</option>}
+          </select>
+        </label>
+        <div className="flex items-end"><Button type="submit" disabled={busy}>Gửi lời mời</Button></div>
+      </form>
+      {members.loading ? <div className="mt-4"><LoadingPanel rows={3} /></div> :
+        members.error ? <Alert tone="danger" className="mt-4">{members.error.message}</Alert> :
+        members.data?.length ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="data-table">
+              <thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th className="text-right">Quản lý</th></tr></thead>
+              <tbody>
+                {members.data.map(member => {
+                  const self = member.userId === currentUserId;
+                  const canManage = isOwner ? member.role !== "OWNER" : member.role === "STAFF";
+                  return <tr key={member.userId}>
+                    <td><div className="font-semibold text-slate-900">{member.displayName || member.email}</div>
+                      <div className="text-xs text-slate-500">{member.email}</div></td>
+                    <td>{isOwner && canManage ? <select disabled={busy} value={member.role}
+                      onChange={e => updateRole(member.userId, e.target.value)} className="form-input text-xs">
+                      <option value="MANAGER">MANAGER</option><option value="STAFF">STAFF</option>
+                    </select> : <Badge tone={member.role === "OWNER" ? "violet" : "slate"}>{member.role}</Badge>}</td>
+                    <td><StatusBadge status={member.status} /></td>
+                    <td><div className="flex justify-end gap-1">
+                      {isOwner && member.status === "ACTIVE" && !self && member.role !== "OWNER" &&
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => setTransferTarget(member)}>Chuyển OWNER</Button>}
+                      {canManage && member.status !== "INVITED" &&
+                        <Button size="sm" variant="secondary" disabled={busy} onClick={() => updateStatus(member)}>
+                          {member.status === "ACTIVE" ? "Tạm ngưng" : "Kích hoạt"}
+                        </Button>}
+                      {canManage && !self && member.role !== "OWNER" &&
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoveTarget(member)}>Thu hồi</Button>}
+                    </div></td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState icon="users" title="Chưa có thành viên" description="Mời nhân viên hoặc quản lý tham gia cửa hàng." />}
+      <ConfirmModal open={Boolean(removeTarget)} onClose={() => setRemoveTarget(null)}
+        onConfirm={removeMember} title="Thu hồi membership"
+        description={"Thu hồi quyền truy cập cửa hàng của " + (removeTarget?.email || "") + "?"}
+        confirmLabel="Thu hồi" />
+      <ConfirmModal open={Boolean(transferTarget)} onClose={() => setTransferTarget(null)}
+        onConfirm={transferOwnership} title="Chuyển quyền sở hữu"
+        description={"Chuyển OWNER cho " + (transferTarget?.email || "") + ". Tài khoản hiện tại sẽ thành MANAGER."}
+        confirmLabel="Chuyển OWNER" />
+    </Card>
+  );
+}
+
 export default function SellerSettingsPage() {
-  const { seller, refresh: refreshSeller } = useSeller();
+  const { seller, role, refresh: refreshSeller } = useSeller();
+  const { session } = useAuth();
   const sellerId = seller?.id;
   const [notice, setNotice] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -307,6 +440,8 @@ export default function SellerSettingsPage() {
           </div>
         )}
       </Card>
+
+      <MembershipManagement sellerId={sellerId} role={role} currentUserId={session?.userId} />
 
       <EntityFormModal
         open={profileOpen}
