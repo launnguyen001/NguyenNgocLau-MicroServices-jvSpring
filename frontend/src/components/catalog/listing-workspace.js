@@ -410,7 +410,8 @@ export default function ListingWorkspace({
         .filter(Boolean)
         .join(", ")}`,
     }));
-  const editable = listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED";
+  const canManage = scope === "admin" || membershipRole === "OWNER" || membershipRole === "MANAGER";
+  const editable = canManage && (scope === "admin" || listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED");
   const currentDelete = deleteTarget ? deleteConfig[deleteTarget.type] : null;
 
   return (
@@ -437,14 +438,14 @@ export default function ListingWorkspace({
               <Icon name="external" size={16} />
               Storefront
             </Link>
-            <Button variant="secondary" onClick={() => setListingFormOpen(true)}>
+            {editable && <Button variant="secondary" onClick={() => setListingFormOpen(true)}>
               <Icon name="edit" size={16} />
               Sửa listing
-            </Button>
-            <Button variant="danger" onClick={() => setDeleteListingOpen(true)}>
+            </Button>}
+            {editable && <Button variant="danger" onClick={() => setDeleteListingOpen(true)}>
               <Icon name="trash" size={16} />
               Xoá
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -794,7 +795,7 @@ export default function ListingWorkspace({
                       </td>
                       <td>
                         <div className="flex justify-end gap-1">
-                          <button
+                          {canManage && <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2"
                             onClick={() =>
@@ -804,15 +805,15 @@ export default function ListingWorkspace({
                             aria-label="Gán kho xuất hàng"
                           >
                             <Icon name="mapPin" size={15} />
-                          </button>
-                          <button
+                          </button>}
+                          {editable && <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2"
                             onClick={() => setSpecSku(sku)}
                             title="Thông số kỹ thuật"
                           >
                             <Icon name="code" size={15} />
-                          </button>
+                          </button>}
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2"
