@@ -70,13 +70,37 @@ public class SellerService {
   public SellerResponse update(UUID id, SellerUpdateRequest r) {
     var e = find(id);
     mapper.apply(e, r);
-    return mapper.toResponse(sellers.save(e));
+    SellerProfileEntity saved = sellers.save(e);
+    syncSellerCapabilities(id);
+    return mapper.toResponse(saved);
   }
 
   public void close(UUID id) {
     var e = find(id);
     e.setAccountStatus(SellerAccountStatus.CLOSED);
     sellers.save(e);
+    syncSellerCapabilities(id);
+  }
+
+  private void syncSellerCapabilities(UUID sellerId) {
+    for (SellerMembershipEntity membership : memberships.findAllBySellerProfile_Id(sellerId)) {
+      UUID userId = membership.getUser().getId();
+      boolean active = users.findById(userId)
+        .filter(user -> user.getAccountStatus() == AccountStatus.ACTIVE).isPresent()
+        && memberships.findAllByUser_Id(userId).stream()
+          .anyMatch(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE
+            && m.getSellerProfile().getAccountStatus() != SellerAccountStatus.SUSPENDED
+            && m.getSellerProfile().getAccountStatus() != SellerAccountStatus.CLOSED);
+      if (active) jdbc.update("""
+        INSERT INTO user_roles (user_id, role_id)
+        SELECT ?, id FROM roles WHERE role_code = 'SELLER'
+        ON CONFLICT (user_id, role_id) DO NOTHING
+        """, userId);
+      else jdbc.update("""
+        DELETE FROM user_roles WHERE user_id = ?
+          AND role_id = (SELECT id FROM roles WHERE role_code = 'SELLER')
+        """, userId);
+    }
   }
 
   private SellerProfileEntity find(UUID id) {
