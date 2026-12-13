@@ -26,10 +26,12 @@ public class BrandService {
 
   private final BrandRepository repository;
   private final BrandMapper mapper;
+  private final SellerOwnershipGuard ownership;
 
-  public BrandService(BrandRepository repository, BrandMapper mapper) {
+  public BrandService(BrandRepository repository, BrandMapper mapper, SellerOwnershipGuard ownership) {
     this.repository = repository;
     this.mapper = mapper;
+    this.ownership = ownership;
   }
 
   public BrandDtos.Response create(BrandDtos.CreateRequest request) {
@@ -46,17 +48,21 @@ public class BrandService {
   }
 
   @Transactional(readOnly = true)
-  @Cacheable(cacheNames = RedisCacheConfig.BRAND_BY_ID, key = "#id.toString()")
+  
   public BrandDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    BrandEntity entity = find(id);
+    if (!ownership.isAdministrator() && (!"APPROVED".equals(entity.getApprovalStatus()) || !entity.isActive())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Brand not found: " + id);
+    }
+    return mapper.toResponse(entity);
   }
 
   @Transactional(readOnly = true)
   public Page<BrandDtos.Response> list(Pageable pageable) {
-    return repository.findAll(pageable).map(mapper::toResponse);
+    return (ownership.isAdministrator() ? repository.findAll(pageable) : repository.findByApprovalStatusAndActiveTrue("APPROVED", pageable)).map(mapper::toResponse);
   }
 
-  @CachePut(cacheNames = RedisCacheConfig.BRAND_BY_ID, key = "#id.toString()")
+  @CacheEvict(cacheNames = RedisCacheConfig.BRAND_BY_ID, key = "#id.toString()")
   public BrandDtos.Response update(UUID id, BrandDtos.UpdateRequest request) {
     BrandEntity entity = find(id);
     String slug = request.slug().trim();
