@@ -23,6 +23,21 @@ public class SellerAddressController {
     return service.list(sellerId);
   }
 
+  // Checkout may read only the shipping-origin fields; contact details remain private to seller members.
+  @GetMapping("/pickup")
+  public SellerPickupAddressResponse pickup(@PathVariable UUID sellerId) {
+    return service.list(sellerId).stream()
+      .filter(a -> a.addressType() == com.example.user_service.enums.SellerAddressType.WAREHOUSE
+        || a.addressType() == com.example.user_service.enums.SellerAddressType.BUSINESS)
+      .sorted(java.util.Comparator
+        .comparing((SellerAddressResponse a) -> a.addressType() == com.example.user_service.enums.SellerAddressType.WAREHOUSE ? 0 : 1)
+        .thenComparing(SellerAddressResponse::defaultAddress, java.util.Comparator.reverseOrder()))
+      .findFirst()
+      .map(a -> new SellerPickupAddressResponse(a.id(), a.sellerId(), a.addressType(), a.countryCode(),
+        a.postalCode(), a.region(), a.city(), a.district(), a.ward(), a.addressLine1(), a.addressLine2()))
+      .orElseThrow(() -> new com.example.user_service.exception.ResourceNotFoundException("Seller pickup address not found."));
+  }
+
   @GetMapping("/{id}")
   public SellerAddressResponse get(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt) {
