@@ -18,7 +18,6 @@ public class SellerMembershipService {
   private final SellerProfileRepository sellers;
   private final UserRepository users;
   private final JdbcTemplate jdbc;
-  private final EntityManager entityManager;
 
   public SellerMembershipService(SellerMembershipRepository memberships, SellerProfileRepository sellers,
       UserRepository users, JdbcTemplate jdbc, EntityManager entityManager) {
