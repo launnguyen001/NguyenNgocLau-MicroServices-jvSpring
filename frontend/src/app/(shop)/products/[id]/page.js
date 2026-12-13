@@ -311,39 +311,27 @@ export default function ProductDetailPage() {
     return map;
   }, [sellers.data]);
 
-  const sellerOffers = useMemo(() => {
-    const list = detail.data?.listings || [];
-    return list
-      .map((listing) => {
-        const seller = sellerMap.get(listing.sellerId) || null;
-        const priceStats = getSkuPriceStats(listing.skus);
-        return {
-          listing,
-          seller,
-          displayName: sellerDisplayName(seller, listing.sellerId),
-          sellerHref: `/sellers/${listing.sellerId}`,
-          priceLabel: formatPriceRange(listing.skus),
-          minPrice: priceStats?.min ?? Number.POSITIVE_INFINITY,
-          isApproved: isApprovedOrActiveListing(listing.listingStatus),
-        };
-      })
-      .sort((a, b) => {
-        if (a.isApproved !== b.isApproved) return a.isApproved ? -1 : 1;
-        if (a.minPrice !== b.minPrice) return a.minPrice - b.minPrice;
-        return (
-          new Date(b.listing.updatedAt).getTime() -
-          new Date(a.listing.updatedAt).getTime()
-        );
-      });
-  }, [detail.data, sellerMap]);
-
-  const mediaItems = useMemo(() => {
-    const items = [];
-    (detail.data?.listings || []).forEach((listing) => {
-      (listing.media || []).forEach((media) => items.push(media));
+  const sellerOffers = (detail.data?.listings || [])
+    .map((listing) => {
+      const seller = sellerMap.get(listing.sellerId) || null;
+      const priceStats = getSkuPriceStats(listing.skus);
+      return {
+        listing,
+        seller,
+        displayName: sellerDisplayName(seller, listing.sellerId),
+        sellerHref: "/sellers/" + listing.sellerId,
+        priceLabel: formatPriceRange(listing.skus),
+        minPrice: priceStats?.min ?? Number.POSITIVE_INFINITY,
+        isApproved: isApprovedOrActiveListing(listing.listingStatus),
+      };
+    })
+    .sort((a, b) => {
+      if (a.isApproved !== b.isApproved) return a.isApproved ? -1 : 1;
+      if (a.minPrice !== b.minPrice) return a.minPrice - b.minPrice;
+      return new Date(b.listing.updatedAt).getTime() - new Date(a.listing.updatedAt).getTime();
     });
-    return items;
-  }, [detail.data]);
+
+  const mediaItems = (detail.data?.listings || []).flatMap(listing => listing.media || []);
 
   useEffect(() => {
     if (!mediaItems.length) {
@@ -356,7 +344,7 @@ export default function ProductDetailPage() {
     );
   }, [mediaItems]);
 
-  const approvedReviews = reviews.data?.content || [];
+  const approvedReviews = useMemo(() => reviews.data?.content || [], [reviews.data?.content]);
   const average = useMemo(
     () =>
       approvedReviews.length > 0
