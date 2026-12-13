@@ -1,42 +1,43 @@
-# User Service CRUD API
-Base path: `/api/v1`. All identifiers are UUIDs. Login tokens include the authenticated user ID, role/permission authorities, and active seller membership IDs (`seller_ids`) for downstream ownership checks. Most CRUD endpoints in this service still have no authentication or authorization and must remain behind a trusted development network/gateway.
+# User Service API
+Base path: `/api/v1`. IDs are UUIDs. JWT subject is the authenticated `user_id`; clients must never choose the acting user ID.
 
-| Resource | Method + route | Behavior |
+## Authentication
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| POST | `/auth/register` | Public | Register CUSTOMER with email or E.164 phone, profile and BCrypt credential; returns access token |
+| POST | `/auth/login` | Public | Login with email or phone plus password |
+| POST | `/auth/change-password` | Authenticated | Verify current password and replace BCrypt hash |
+
+Passwords must contain 10–72 characters. Access tokens are short-lived; password changes do not retroactively invalidate already-issued stateless JWTs, so keep access-token TTL short.
+
+## Current account
+| Method | Route | Purpose |
 |---|---|---|
-| User | POST `/users` | Create user and initial profile |
-| User | GET `/users?page=0&size=20` | Paginated list |
-| User | GET `/users/{id}` | Read user and profile |
-| User | PUT `/users/{id}` | Update email, phone, account status |
-| Profile | PUT `/users/{id}/profile` | Create/update profile |
-| User | DELETE `/users/{id}` | Soft-close: status becomes CLOSED |
-| User address | GET/POST `/users/{userId}/addresses` | List/create |
-| User address | GET/PUT/DELETE `/users/{userId}/addresses/{id}` | Read/update/delete |
-| User address | PUT/DELETE `/users/{userId}/addresses/{id}` | Update/delete |
-| Seller | POST `/sellers` | Create seller and initial active OWNER membership |
-| Seller | GET `/sellers?page=0&size=20` | Paginated list |
-| Seller | GET `/sellers/{id}` | Read seller |
-| Seller | PUT `/sellers/{id}` | Update profile and basic statuses |
-| Seller | DELETE `/sellers/{id}` | Soft-close: status becomes CLOSED |
+| GET | `/me` | Read own account and profile |
+| PUT | `/me/profile` | Update own display name/avatar |
+| GET/POST | `/me/addresses` | List/create own shipping/billing addresses |
+| PUT/DELETE | `/me/addresses/{addressId}` | Update/delete own address |
 
-Seller collection and detail reads are public for guest storefront browsing. These routes return `SellerPublicResponse` (`id`, `slug`, `displayName`, account/verification status, creation time); legal name and mutable seller operations remain private.
-| Seller address | GET/POST `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
-| Seller address | GET/PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Read/update/delete |
-| Seller address | PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Update/delete |
-| Payout account | GET/POST `/sellers/{sellerId}/payout-accounts` | List/create payout destination |
-| Payout account | GET/PUT/DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Read/update/delete; update resets verification to PENDING |
-| Payout account | PUT `/sellers/{sellerId}/payout-accounts/{id}` | Replace destination; resets verification to PENDING |
-| Payout account | DELETE `/sellers/{sellerId}/payout-accounts/{id}` | Delete |
+The acting user is derived from JWT `sub`, never from a request body or path parameter. Address records support separate default-shipping and default-billing flags.
 
-## Security and data rules
-- Payout references are encrypted by the application using AES-256-GCM. Configure `USER_PAYOUT_ENCRYPTION_KEY_BASE64` as Base64 of exactly 32 random bytes and `USER_PAYOUT_ENCRYPTION_KEY_VERSION` (default `v1`). The application fails the payout-create request if the key is absent/invalid; it does not store plaintext. Responses contain only the last four characters.
-- Use HTTPS for requests containing payout account references. Do not log request bodies.
-- Never return password hashes or payout ciphertext.
-- Order and Shipping must copy address values into immutable snapshots; they must not rely on mutable address rows after checkout/shipment creation.
-- User and Seller DELETE are soft-close; address and payout DELETE physically delete records.
-- Default-address uniqueness is enforced by database partial unique indexes; services clear an existing default before assigning a replacement.
+## User administration
+The existing `/users` CRUD endpoints are administrative operations and must be restricted to ADMIN. User/Seller DELETE means soft-close; never expose credential hashes.
 
-## HTTP conventions
-POST returns 201 with Location; GET/PUT returns 200; DELETE returns 204; missing resources 404; validation 400; uniqueness/FK conflicts 409.
+## Seller accounts
+A seller is represented by `seller_profiles` and `seller_memberships`; an active seller account requires an ACTIVE seller profile and ACTIVE membership. A seller may have OWNER, MANAGER and STAFF members. Seller address types are BUSINESS, WAREHOUSE and RETURN. Warehouse addresses are seller-owned and may be multiple, with one default per address type.
 
-## Deferred
-Login/password credential workflows, role/permission CRUD and enforcement, granular authorization, KYC, membership lifecycle management beyond initial OWNER creation, and payout verification/default-account management.
+Existing seller address and payout account CRUD routes:
+- `/sellers/{sellerId}/addresses`
+- `/sellers/{sellerId}/payout-accounts`
+
+Mutations must verify that JWT subject has an active membership with the required membership role for the target seller. Seller IDs identify the target shop, not the acting user.
+
+## Downstream integration
+- Product Service may use an authenticated internal membership-check endpoint to verify an active seller membership.
+- Order and Shipping must copy recipient/address values into immutable snapshots at order/shipment creation; never rely on mutable address rows afterward.
+- User Service owns identity, credentials, profiles, seller memberships, contact addresses and encrypted payout destination references. Finance owns wallet balances, ledger and payout execution.
+
+## Existing CRUD routes
+User admin: `POST/GET /users`, `GET/PUT/DELETE /users/{id}`, `PUT /users/{id}/profile`.
+Seller: `POST/GET /sellers`, `GET/PUT/DELETE /sellers/{id}`.
+Payout references are encrypted using AES-256-GCM and responses expose only last four characters.
