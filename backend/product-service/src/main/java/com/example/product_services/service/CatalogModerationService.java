@@ -101,6 +101,18 @@ public class CatalogModerationService {
 
   private Map<String,Object> moderateSimpleCatalog(String table, String statusColumn, UUID id,
       String status, String reason, UUID actorId) {
+    if ("categories".equals(table) && "APPROVED".equals(status)) {
+      Integer parentValid = jdbc.queryForObject("""
+        SELECT CASE WHEN c.parent_category_id IS NULL OR
+          (p.approval_status='APPROVED' AND p.is_active=TRUE) THEN 1 ELSE 0 END
+        FROM categories c LEFT JOIN categories p ON p.id=c.parent_category_id
+        WHERE c.id=?
+        """, Integer.class, id);
+      if (parentValid == null || parentValid != 1) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Parent category must be approved and active before this category can be approved.");
+      }
+    }
     int changed = jdbc.update("UPDATE " + table + " SET " + statusColumn +
       "=?,reviewed_at=now(),reviewed_by_user_id=?,rejection_reason=?,updated_at=now() " +
       "WHERE id=? AND " + statusColumn + " IN ('PENDING_REVIEW','REJECTED')",
