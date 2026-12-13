@@ -6,6 +6,9 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,19 +31,24 @@ public class ListingSearchService {
   private final SkuSpecificationRepository specifications;
   private final PostgresListingSearchFallback postgresFallback;
   private final String index;
+  private final long circuitOpenMillis;
+  private final AtomicLong retryOpenSearchAtNanos = new AtomicLong();
+  private final AtomicBoolean openSearchProbeInProgress = new AtomicBoolean();
 
   public ListingSearchService(
     RestClient openSearchRestClient,
     JdbcTemplate jdbc,
     SkuSpecificationRepository specifications,
     PostgresListingSearchFallback postgresFallback,
-    @Value("${opensearch.listing-index:listings-v1}") String index
+    @Value("${opensearch.listing-index:listings-v1}") String index,
+    @Value("${opensearch.circuit-open-ms:10000}") long circuitOpenMillis
   ) {
     this.client = openSearchRestClient;
     this.jdbc = jdbc;
     this.specifications = specifications;
     this.postgresFallback = postgresFallback;
     this.index = index;
+    this.circuitOpenMillis = circuitOpenMillis;
   }
 
   public void ensureIndex() {
@@ -227,6 +235,14 @@ public class ListingSearchService {
     BigDecimal minPrice, BigDecimal maxPrice, String currency,
     String sort, int page, int size
   ) {
+    long now = System.nanoTime();
+    if (now < retryOpenSearchAtNanos.get()) {
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    }
+    if (!openSearchProbeInProgress.compareAndSet(false, true)) {
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    }
+
     try {
       List<Map<String, Object>> filters = new ArrayList<>();
       filters.add(Map.of("term", Map.of("listingStatus", "APPROVED")));
@@ -270,15 +286,29 @@ public class ListingSearchService {
         hits.path("hits").forEach(hit -> items.add(hit.path("_source")));
       }
       JsonNode aggregations = result == null ? null : result.path("aggregations");
+      retryOpenSearchAtNanos.set(0);
       return new SearchResult(items, total, page, size, aggregations, "OPENSEARCH", false);
     } catch (RestClientException ex) {
       if (!isOpenSearchUnavailable(ex)) throw ex;
-      log.warn("OpenSearch unavailable; falling back to PostgreSQL listing search", ex);
-      return postgresFallback.search(
-        q, brandId, categoryId, sellerId, minPrice, maxPrice,
-        currency, sort, page, size
+      retryOpenSearchAtNanos.set(
+        System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(circuitOpenMillis)
       );
+      log.warn("OpenSearch unavailable; opening search circuit for {} ms and using PostgreSQL", circuitOpenMillis, ex);
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+    } finally {
+      openSearchProbeInProgress.set(false);
     }
+  }
+
+  private SearchResult fallbackSearch(
+    String q, UUID brandId, UUID categoryId, UUID sellerId,
+    BigDecimal minPrice, BigDecimal maxPrice, String currency,
+    String sort, int page, int size
+  ) {
+    return postgresFallback.search(
+      q, brandId, categoryId, sellerId, minPrice, maxPrice,
+      currency, sort, page, size
+    );
   }
 
   private boolean isOpenSearchUnavailable(RestClientException exception) {
