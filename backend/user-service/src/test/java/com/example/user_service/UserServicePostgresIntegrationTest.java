@@ -311,7 +311,7 @@ class UserServicePostgresIntegrationTest {
     ));
 
     var invited = sellerMemberships.invite(seller.id(), owner.id(),
-      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+      new SellerMembershipDtos.InviteRequest(staff.email(), null, MembershipRole.STAFF));
     assertThat(invited.status()).isEqualTo(MembershipStatus.INVITED);
     assertThat(sellerMemberships.hasPermission(seller.id(), staff.id(), "listing:manage")).isFalse();
 
@@ -335,14 +335,14 @@ class UserServicePostgresIntegrationTest {
       "manager-" + UUID.randomUUID(), "Manager shop", null, owner.id()
     ));
     sellerMemberships.invite(seller.id(), owner.id(),
-      new SellerMembershipDtos.InviteRequest(manager.email(), MembershipRole.MANAGER));
+      new SellerMembershipDtos.InviteRequest(manager.email(), null, MembershipRole.MANAGER));
     sellerMemberships.accept(seller.id(), manager.id());
 
     assertThrows(com.example.user_service.exception.ConflictException.class, () ->
       sellerMemberships.invite(seller.id(), manager.id(),
-        new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.MANAGER)));
+        new SellerMembershipDtos.InviteRequest(staff.email(), null, MembershipRole.MANAGER)));
     var invitedStaff = sellerMemberships.invite(seller.id(), manager.id(),
-      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+      new SellerMembershipDtos.InviteRequest(staff.email(), null, MembershipRole.STAFF));
     assertThat(invitedStaff.status()).isEqualTo(MembershipStatus.INVITED);
     assertThrows(com.example.user_service.exception.ConflictException.class, () ->
       sellerMemberships.remove(seller.id(), manager.id(), owner.id()));
@@ -356,7 +356,7 @@ class UserServicePostgresIntegrationTest {
       "transfer-" + UUID.randomUUID(), "Transfer shop", null, owner.id()
     ));
     sellerMemberships.invite(seller.id(), owner.id(),
-      new SellerMembershipDtos.InviteRequest(nextOwner.email(), MembershipRole.MANAGER));
+      new SellerMembershipDtos.InviteRequest(nextOwner.email(), null, MembershipRole.MANAGER));
     sellerMemberships.accept(seller.id(), nextOwner.id());
 
     var transferred = sellerMemberships.transferOwnership(seller.id(), owner.id(), nextOwner.id());
@@ -378,7 +378,7 @@ class UserServicePostgresIntegrationTest {
       "suspend-" + UUID.randomUUID(), "Suspend shop", null, owner.id()
     ));
     sellerMemberships.invite(seller.id(), owner.id(),
-      new SellerMembershipDtos.InviteRequest(staff.email(), MembershipRole.STAFF));
+      new SellerMembershipDtos.InviteRequest(staff.email(), null, MembershipRole.STAFF));
     sellerMemberships.accept(seller.id(), staff.id());
     sellerMemberships.changeStatus(seller.id(), owner.id(), staff.id(),
       new SellerMembershipDtos.StatusRequest(MembershipStatus.SUSPENDED));
