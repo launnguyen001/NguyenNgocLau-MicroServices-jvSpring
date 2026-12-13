@@ -367,6 +367,7 @@ export default function SellerShell({ children }) {
               session={session}
               seller={seller}
               sellers={sellers}
+              role={role}
               onSelectSeller={selectSeller}
               logout={logout}
               onNavigate={() => setMobileOpen(false)}
