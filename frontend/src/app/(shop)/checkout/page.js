@@ -51,10 +51,8 @@ export default function CheckoutPage(){
     items:group.items.map(i=>({skuId:i.skuId,quantity:i.quantity})),
     shipping:{
      provider:"GHTK",
-     pickupProvince,pickupDistrict:warehouse.district||"",pickupWard:warehouse.ward||"",pickupAddress:[warehouse.addressLine1,warehouse.addressLine2].filter(Boolean).join(", "),
-     destinationProvince,destinationDistrict:address.district||"",destinationWard:address.ward,destinationAddress:[address.addressLine1,address.addressLine2].filter(Boolean).join(", "),
      weightGrams:Math.max(100,Number(weight)||500)*group.items.reduce((n,i)=>n+i.quantity,0),
-     declaredValueVnd:Math.round(subtotal),lengthCm:20,widthCm:15,heightCm:10
+     lengthCm:20,widthCm:15,heightCm:10
     }
    };
    try{
