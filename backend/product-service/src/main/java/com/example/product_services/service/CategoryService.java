@@ -91,10 +91,11 @@ public class CategoryService {
       HttpStatus.BAD_REQUEST,
       "Category cannot be its own parent"
     );
-    if (!repo.existsById(parent)) throw new ResponseStatusException(
-      HttpStatus.NOT_FOUND,
-      "Parent category not found: " + parent
-    );
+    CategoryEntity parentEntity = repo.findById(parent).orElseThrow(() ->
+      new ResponseStatusException(HttpStatus.NOT_FOUND, "Parent category not found: " + parent));
+    if (!"APPROVED".equals(parentEntity.getApprovalStatus()) || !parentEntity.isActive()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Parent category must be approved and active");
+    }
   }
 
   private CategoryEntity find(UUID id) {
