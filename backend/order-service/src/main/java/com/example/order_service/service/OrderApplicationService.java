@@ -44,7 +44,7 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Add an email address to your account before placing an order.");
 
     UUID orderId = UUID.nameUUIDFromBytes((customerId + ":" + idempotencyKey).getBytes(StandardCharsets.UTF_8));
-    Address address = clients.address(customerId, request.addressId());
+    Address address = clients.address(request.addressId());
     if (address == null || !customerId.equals(address.userId()))
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Delivery address does not belong to the authenticated customer.");
     if (address.city() == null || address.addressLine1() == null || address.recipientName() == null || address.recipientPhoneE164() == null)
@@ -85,10 +85,8 @@ public class OrderApplicationService {
       if (!"GHTK".equals(request.shipping().provider()))
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Checkout currently supports GHTK; GHN requires district and ward codes in seller addresses.");
       UUID sellerId = orderSellerIds.iterator().next();
-      SellerAddress warehouse = Arrays.stream(clients.sellerAddresses(sellerId))
-        .filter(a -> "WAREHOUSE".equals(a.addressType()) || "BUSINESS".equals(a.addressType()))
-        .sorted(Comparator.comparing(SellerAddress::defaultAddress).reversed())
-        .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller has no warehouse/business address."));
+      SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId);
+      if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller has no warehouse/business address.");
       String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
       String destinationProvince = address.city() == null ? address.region() : address.city();
       if (pickupProvince == null || warehouse.district() == null || warehouse.ward() == null || warehouse.addressLine1() == null
