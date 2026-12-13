@@ -149,7 +149,7 @@ public class CheckoutClients {
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
   public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant expiresAt) {}
-  public record SellerAddress(UUID id, UUID sellerId, String addressType, String region, String city, String district, String ward, String addressLine1, String addressLine2, boolean defaultAddress) {}
+  public record SellerAddress(UUID id, UUID sellerId, String addressType, String contactName, String contactPhoneE164, String countryCode, String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2, boolean defaultAddress, Instant createdAt, Instant updatedAt) {}
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
