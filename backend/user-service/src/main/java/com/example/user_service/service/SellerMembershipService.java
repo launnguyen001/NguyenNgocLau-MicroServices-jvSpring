@@ -222,8 +222,18 @@ public class SellerMembershipService {
     return seller;
   }
 
+  public void suspendAllForUser(UUID userId) {
+    memberships.findAllByUser_Id(userId).stream()
+      .filter(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE)
+      .forEach(m -> m.setMembershipStatus(MembershipStatus.SUSPENDED));
+    memberships.flush();
+    syncSellerRole(userId);
+  }
+
   private void syncSellerRole(UUID userId) {
-    boolean hasActiveSeller = memberships.findAllByUser_Id(userId).stream()
+    boolean userActive = users.findById(userId)
+      .filter(user -> user.getAccountStatus() == AccountStatus.ACTIVE).isPresent();
+    boolean hasActiveSeller = userActive && memberships.findAllByUser_Id(userId).stream()
       .anyMatch(m -> m.getMembershipStatus() == MembershipStatus.ACTIVE
         && m.getSellerProfile().getAccountStatus() != SellerAccountStatus.SUSPENDED
         && m.getSellerProfile().getAccountStatus() != SellerAccountStatus.CLOSED);
