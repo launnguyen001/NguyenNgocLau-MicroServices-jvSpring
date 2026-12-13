@@ -26,10 +26,12 @@ public class CategoryService {
 
   private final CategoryRepository repo;
   private final CategoryMapper mapper;
+  private final SellerOwnershipGuard ownership;
 
-  public CategoryService(CategoryRepository repo, CategoryMapper mapper) {
+  public CategoryService(CategoryRepository repo, CategoryMapper mapper, SellerOwnershipGuard ownership) {
     this.repo = repo;
     this.mapper = mapper;
+    this.ownership = ownership;
   }
 
   public CategoryDtos.Response create(CategoryDtos.CreateRequest r) {
@@ -46,23 +48,20 @@ public class CategoryService {
   }
 
   @Transactional(readOnly = true)
-  @Cacheable(
-    cacheNames = RedisCacheConfig.CATEGORY_BY_ID,
-    key = "#id.toString()"
-  )
   public CategoryDtos.Response get(UUID id) {
-    return mapper.toResponse(find(id));
+    CategoryEntity entity = find(id);
+    if (!ownership.isAdministrator() && (!"APPROVED".equals(entity.getApprovalStatus()) || !entity.isActive())) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found: " + id);
+    }
+    return mapper.toResponse(entity);
   }
 
   @Transactional(readOnly = true)
   public Page<CategoryDtos.Response> list(Pageable p) {
-    return repo.findAll(p).map(mapper::toResponse);
+    return (ownership.isAdministrator() ? repo.findAll(p) : repo.findByApprovalStatusAndActiveTrue("APPROVED", p)).map(mapper::toResponse);
   }
 
-  @CachePut(
-    cacheNames = RedisCacheConfig.CATEGORY_BY_ID,
-    key = "#id.toString()"
-  )
+  @CacheEvict(cacheNames = RedisCacheConfig.CATEGORY_BY_ID, key = "#id.toString()")
   public CategoryDtos.Response update(UUID id, CategoryDtos.UpdateRequest r) {
     CategoryEntity e = find(id);
     validateParent(r.parentCategoryId(), id);
