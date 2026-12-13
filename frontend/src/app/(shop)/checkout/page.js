@@ -42,7 +42,6 @@ export default function CheckoutPage(){
   for(const group of groups){
    const warehouse=(sellerAddressMap.get(group.sellerId)||[]).find(a=>a.addressType==="WAREHOUSE"||a.addressType==="BUSINESS");
    if(!warehouse){failures.push({sellerId:group.sellerId,error:"Nhà bán chưa khai báo địa chỉ kho/kinh doanh."});continue;}
-   const subtotal=group.items.reduce((sum,i)=>sum+Number(i.price)*i.quantity,0);
    const pickupProvince=warehouse.city||warehouse.region;
    const destinationProvince=address.city||address.region;
    if(!pickupProvince||!warehouse.district||!warehouse.ward||!destinationProvince||!address.district||!address.addressLine1||!address.ward){failures.push({sellerId:group.sellerId,error:"Địa chỉ kho hoặc địa chỉ nhận hàng thiếu tỉnh/thành, phường/xã hoặc địa chỉ dòng 1."});continue;}
@@ -86,6 +85,6 @@ export default function CheckoutPage(){
    </Card>
    <Card className="h-fit p-5"><h2 className="font-bold">Tổng thanh toán</h2><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Số đơn dự kiến</span><span>{groups.length}</span></div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Tạm tính hàng hoá</span><span>{formatMoney(cart.reduce((s,i)=>s+Number(i.price)*i.quantity,0),"VND")}</span></div><p className="mt-3 text-xs leading-5 text-slate-500">Phí vận chuyển được lấy trực tiếp từ GHTK cho từng seller. Hệ thống sẽ tạo từng đơn riêng theo nhà bán; nếu một nhóm thất bại, nhóm còn lại vẫn được giữ trong giỏ.</p><Button className="mt-5 w-full" loading={saving} disabled={!cart.length||addresses.loading||sellerAddresses.loading||!addressId} onClick={placeOrders}>Đặt hàng ngay <Icon name="arrowRight" size={16}/></Button>{created.length>0&&<Link href="/account/orders" className="btn btn-secondary mt-2 w-full">Xem đơn hàng đã tạo</Link>}</Card>
   </div>
-  {created.length>0&&<Card className="mt-5 p-5"><h2 className="font-bold">Đơn hàng đã tạo</h2>{created.map(o=><div key={o.id} className="mt-2 flex justify-between text-sm"><span className="font-mono">{o.id}</span><span>{o.status}</span></div>)}</Card>}
+  {created.length>0&&<Card className="mt-5 p-5"><h2 className="font-bold">Đơn hàng đã tạo</h2>{created.map(o=><div key={o.id} className="mt-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-mono">{o.id}</span><span>{o.status} · Phí ship {formatMoney(o.shippingFee,"VND")}</span></div>)}</Card>}
  </div>;
 }
