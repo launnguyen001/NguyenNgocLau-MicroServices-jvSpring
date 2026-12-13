@@ -43,7 +43,7 @@ public class SellerController {
   @PutMapping("/{id}")
   public SellerResponse update(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody SellerUpdateRequest r) {
-    access.requireMember(id, jwt);
+    access.requirePermission(id, jwt, "seller:profile:manage");
     SellerUpdateRequest safeRequest = access.isAdmin(jwt) ? r :
       new SellerUpdateRequest(r.displayName(), r.legalName(), null, null);
     return service.update(id, safeRequest);
