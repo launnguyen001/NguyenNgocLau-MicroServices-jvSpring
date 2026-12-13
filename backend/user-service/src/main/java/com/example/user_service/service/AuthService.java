@@ -40,7 +40,7 @@ public class AuthService {
 
   public AuthService(UserRepository users, SellerMembershipRepository sellerMemberships,
       UserCredentialRepository credentials, JdbcTemplate jdbc, PasswordEncoder passwordEncoder,
-      JwtEncoder jwtEncoder, @Value("\${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds) {
+      JwtEncoder jwtEncoder, @Value("${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds) {
     this.users = users;
     this.sellerMemberships = sellerMemberships;
     this.credentials = credentials;
