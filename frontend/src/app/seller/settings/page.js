@@ -369,15 +369,11 @@ export default function SellerSettingsPage() {
           icon="wallet"
           title="Tài khoản nhận tiền"
           description="accountReference được mã hoá; API chỉ trả về 4 ký tự cuối. Cập nhật sẽ reset verification về PENDING."
-          actions={
-            <Button
-              size="sm"
-              onClick={() => setPayoutForm({ open: true, editing: null })}
-            >
-              <Icon name="plus" size={14} />
-              Thêm tài khoản
+          actions={role === "OWNER" ? (
+            <Button size="sm" onClick={() => setPayoutForm({ open: true, editing: null })}>
+              <Icon name="plus" size={14} /> Thêm tài khoản
             </Button>
-          }
+          ) : null}
         />
 
         {data.loading ? (
@@ -409,26 +405,14 @@ export default function SellerSettingsPage() {
                       </div>
                     )}
                   </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm px-2"
-                      onClick={() =>
-                        setPayoutForm({ open: true, editing: payout })
-                      }
-                      aria-label="Sửa tài khoản nhận tiền"
-                    >
-                      <Icon name="edit" size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                  {role === "OWNER" && <div className="flex gap-1">
+                    <button type="button" className="btn btn-ghost btn-sm px-2"
+                      onClick={() => setPayoutForm({ open: true, editing: payout })}
+                      aria-label="Sửa tài khoản nhận tiền"><Icon name="edit" size={15} /></button>
+                    <button type="button" className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
                       onClick={() => setDeletingPayout(payout)}
-                      aria-label="Xoá tài khoản nhận tiền"
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  </div>
+                      aria-label="Xoá tài khoản nhận tiền"><Icon name="trash" size={15} /></button>
+                  </div>}
                 </div>
               </div>
             ))}
