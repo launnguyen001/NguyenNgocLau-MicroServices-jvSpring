@@ -78,7 +78,7 @@ function addressPayload(values) {
 }
 
 export default function AccountPage() {
-  const { session, ready, logout, isAdmin, refreshSession } = useAuth();
+  const { session, ready, logout, isAdmin, hasRole, refreshSession } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -175,6 +175,12 @@ export default function AccountPage() {
                 Trang quản trị
               </Link>
             )}
+            {!hasRole("SELLER") && (
+              <Link href="/become-seller" className={buttonClass("primary", "md")}>
+                <Icon name="store" size={16} /> Mở cửa hàng
+              </Link>
+            )}
+
             <Button variant="secondary" onClick={logout}>
               <Icon name="logout" size={16} />
               Đăng xuất
