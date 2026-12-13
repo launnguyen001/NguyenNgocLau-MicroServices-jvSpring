@@ -1,6 +1,7 @@
 package com.example.product_services.service;
 
 import com.example.product_services.dto.ProductDtos;
+import com.example.product_services.repository.ProductRepository;
 import tools.jackson.databind.JsonNode;
 import java.util.Map;
 import java.util.Collection;
@@ -25,13 +26,16 @@ public class ProductSearchService {
   private static final Logger log = LoggerFactory.getLogger(ProductSearchService.class);
   private final RestClient client;
   private final String index;
+  private final ProductRepository products;
 
   public ProductSearchService(
     RestClient openSearchRestClient,
-    @Value("${opensearch.index}") String index
+    @Value("${opensearch.index}") String index,
+    ProductRepository products
   ) {
     this.client = openSearchRestClient;
     this.index = index;
+    this.products = products;
   }
 
   public void index(ProductDtos.Response product) {
@@ -102,32 +106,18 @@ public class ProductSearchService {
         "operator", "and",
         "fuzziness", "AUTO:2,6"
       ));
-      Object searchQuery = administrator
-        ? textQuery
-        : Map.of("bool", Map.of(
-          "must", textQuery,
-          "filter", java.util.List.of(
-            Map.of("term", Map.of("approvalStatus.keyword", "APPROVED")),
-            Map.of("term", Map.of("active", true))
-          )
-        ));
       JsonNode result = client.post()
         .uri("/{index}/_search", index)
-        .body(Map.of(
-          "from", page * size,
-          "size", size,
-          "query", searchQuery
-        ))
+        .body(Map.of("from", 0, "size", 10000, "track_total_hits", true, "query", textQuery))
         .retrieve()
         .body(JsonNode.class);
 
       JsonNode hits = result == null ? null : result.path("hits");
-      long total = hits == null ? 0 : hits.path("total").path("value").asLong();
-      var products = new java.util.ArrayList<ProductDtos.Response>();
+      var matches = new java.util.ArrayList<ProductDtos.Response>();
       if (hits != null && hits.path("hits").isArray()) {
         hits.path("hits").forEach(hit -> {
           JsonNode source = hit.path("_source");
-          products.add(new ProductDtos.Response(
+          matches.add(new ProductDtos.Response(
             UUID.fromString(source.path("id").asText()),
             UUID.fromString(source.path("brandId").asText()),
             UUID.fromString(source.path("categoryId").asText()),
@@ -144,7 +134,15 @@ public class ProductSearchService {
           ));
         });
       }
-      return new PageImpl<>(products, PageRequest.of(page, size), total);
+
+      if (!administrator && !matches.isEmpty()) {
+        Set<UUID> publicIds = new HashSet<>(products.findPublicProductIdsByIdIn(
+          matches.stream().map(ProductDtos.Response::id).toList()));
+        matches.removeIf(product -> !publicIds.contains(product.id()));
+      }
+      int from = Math.min(Math.multiplyExact(page, size), matches.size());
+      int to = Math.min(from + size, matches.size());
+      return new PageImpl<>(matches.subList(from, to), PageRequest.of(page, size), matches.size());
     } catch (RuntimeException e) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Product search is unavailable", e);
     }
