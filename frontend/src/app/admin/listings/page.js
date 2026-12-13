@@ -15,6 +15,9 @@ import {
   Pagination,
   StatusBadge,
 } from "@/components/ui";
+import ApprovalModal, {
+  approvalActionLabel,
+} from "@/components/admin/approval-modal";
 import { useAsync } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
@@ -26,6 +29,7 @@ export default function AdminListingsPage() {
   const [editing, setEditing] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [approval, setApproval] = useState(null);
   const [notice, setNotice] = useState("");
 
   const list = useAsync(
@@ -80,12 +84,12 @@ export default function AdminListingsPage() {
           label: "Sản phẩm",
           type: "select",
           required: true,
-          options: (options.data?.products || []).map((product) => ({
+          options: approvedProducts.map((product) => ({
             value: product.id,
-            label: `${product.name} — ${product.approvalStatus}`,
+            label: `${product.name} — ${product.slug}`,
           })),
           help:
-            "Chỉ sản phẩm APPROVED mới tạo được listing. Sản phẩm mới hiện ở PENDING_REVIEW.",
+            "Chỉ sản phẩm APPROVED mới tạo được listing. Duyệt sản phẩm ở trang Sản phẩm trước khi tạo listing.",
           fullWidth: true,
         },
         {
@@ -115,7 +119,7 @@ export default function AdminListingsPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Listing"
-        description="Listing thuộc một seller cho một sản phẩm. Trạng thái khởi tạo là DRAFT; chỉ listing DRAFT/REJECTED mới sửa được nội dung."
+        description="Listing thuộc một seller cho một sản phẩm. Admin có thể duyệt/từ chối listing; chỉ listing DRAFT/REJECTED mới sửa được nội dung."
         actions={
           <Button
             onClick={() => {
@@ -145,9 +149,12 @@ export default function AdminListingsPage() {
         </Alert>
       )}
       {approvedProducts.length === 0 && !options.loading && (
-        <Alert tone="info" className="mt-5" title="Chưa có sản phẩm APPROVED">
-          Hiện chưa có endpoint duyệt sản phẩm. Bạn vẫn có thể mở form, nhưng
-          Product Service sẽ trả 409 nếu sản phẩm chưa APPROVED.
+        <Alert tone="warning" className="mt-5" title="Chưa có sản phẩm APPROVED">
+          Listing chỉ tạo được cho sản phẩm đã duyệt. Hãy sang{" "}
+          <Link href="/admin/products" className="font-semibold underline">
+            trang Sản phẩm
+          </Link>{" "}
+          để duyệt sản phẩm trước, sau đó quay lại tạo listing.
         </Alert>
       )}
 
@@ -240,6 +247,43 @@ export default function AdminListingsPage() {
                           >
                             <Icon name="edit" size={15} />
                           </button>
+
+                          {listing.listingStatus !== "APPROVED" && (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                setApproval({
+                                  item: listing,
+                                  initialStatus: "APPROVED",
+                                })
+                              }
+                            >
+                              <Icon name="check" size={14} />
+                              {listing.listingStatus === "REJECTED"
+                                ? "Duyệt lại"
+                                : "Duyệt"}
+                            </Button>
+                          )}
+
+                          {listing.listingStatus !== "REJECTED" && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                              onClick={() =>
+                                setApproval({
+                                  item: listing,
+                                  initialStatus: "REJECTED",
+                                })
+                              }
+                              aria-label={`Từ chối listing ${
+                                listing.title || shortId(listing.id)
+                              }`}
+                              title="Từ chối listing"
+                            >
+                              <Icon name="close" size={15} />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
@@ -322,6 +366,35 @@ export default function AdminListingsPage() {
             });
             setNotice("Đã tạo listing ở trạng thái DRAFT.");
           }
+          await list.reload();
+        }}
+      />
+
+      <ApprovalModal
+        open={Boolean(approval)}
+        onClose={() => setApproval(null)}
+        subject={
+          approval
+            ? `${approval.item.title || `Listing ${shortId(approval.item.id)}`} · ${
+                productMap.get(approval.item.productId)?.name ||
+                shortId(approval.item.productId)
+              }`
+            : ""
+        }
+        entityLabel="listing"
+        currentStatus={approval?.item?.listingStatus}
+        initialStatus={approval?.initialStatus || "APPROVED"}
+        help="Product Service cập nhật qua PATCH /listings/{id}/status. Admin có thể đặt mọi trạng thái hợp lệ; seller chỉ được gửi duyệt listing DRAFT/REJECTED."
+        onSubmit={async ({ status, reason }) => {
+          await api.product.patch(`/listings/${approval.item.id}/status`, {
+            listingStatus: status,
+            ...(status === "REJECTED" ? { rejectionReason: reason } : {}),
+          });
+          setNotice(
+            `${approvalActionLabel(status)} listing “${
+              approval.item.title || shortId(approval.item.id)
+            }”.`,
+          );
           await list.reload();
         }}
       />

@@ -1,0 +1,34 @@
+# Order checkout API
+
+`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. The request includes the selected carrier and the route/package details required for a live development quote. Order Service requests the GHN or GHTK quote, verifies product/listing state, then creates Product Service inventory reservations. Product Service runs the inventory Lua script atomically before Order Service persists the order.
+
+```json
+{
+  "addressId": "<customer-address-uuid>",
+  "items": [{ "skuId": "<sku-uuid>", "quantity": 2 }],
+  "shipping": {
+    "provider": "GHN",
+    "pickupProvince": "Hồ Chí Minh",
+    "pickupDistrict": "Quận 1",
+    "pickupWard": "Phường Bến Nghé",
+    "pickupAddress": "<sender address>",
+    "destinationProvince": "Hà Nội",
+    "destinationDistrict": "Quận Hoàn Kiếm",
+    "destinationWard": "Phường Hàng Bạc",
+    "destinationAddress": "<recipient address>",
+    "weightGrams": 800,
+    "declaredValueVnd": 250000,
+    "lengthCm": 20,
+    "widthCm": 15,
+    "heightCm": 10,
+    "fromDistrictId": 1450,
+    "fromWardCode": "<GHN ward code>",
+    "toDistrictId": 1442,
+    "toWardCode": "<GHN ward code>"
+  }
+}
+```
+
+The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippingQuoteId`. Configure the GHN/GHTK staging URLs and credentials in the local environment (`GHN_API_TOKEN`, `GHN_SHOP_ID`, `GHTK_API_TOKEN`); the example properties default to the carriers' development endpoints.
+
+Customers can cancel only while an order is `PENDING` or `CONFIRMED`. Cancellation also checks Shipping Service for carrier pickup and releases pending inventory reservations. GHN/GHTK webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.

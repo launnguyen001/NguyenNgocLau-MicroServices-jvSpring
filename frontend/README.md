@@ -137,10 +137,10 @@ sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
 | Route | Chức năng |
 |---|---|
 | `/admin` | Dashboard số liệu, quick actions, trạng thái kết nối service |
-| `/admin/products` | CRUD sản phẩm, tìm kiếm, liên kết brand/category |
-| `/admin/brands` | CRUD thương hiệu |
-| `/admin/categories` | CRUD danh mục (kể cả danh mục cha) |
-| `/admin/listings` | Danh sách và CRUD listing |
+| `/admin/products` | CRUD sản phẩm, tìm kiếm, duyệt/từ chối sản phẩm, liên kết brand/category |
+| `/admin/brands` | CRUD thương hiệu (trạng thái duyệt chỉ đọc) |
+| `/admin/categories` | CRUD danh mục (kể cả danh mục cha; trạng thái duyệt chỉ đọc) |
+| `/admin/listings` | Danh sách, CRUD và duyệt/từ chối listing |
 | `/admin/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications (MongoDB) |
 | `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement |
 | `/admin/reservations` | Danh sách reservation, tạo giữ hàng, release/commit |
@@ -182,7 +182,9 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `GET/POST /brands`, `GET/PUT/DELETE /brands/{id}`
 - `GET/POST /categories`, `GET/PUT/DELETE /categories/{id}`
 - `GET/POST /products`, `GET/PUT/DELETE /products/{id}`, `GET /products/search?q=`
+- `PATCH /products/{id}/approval` (admin duyệt/từ chối sản phẩm)
 - `GET/POST /listings`, `GET/PUT/DELETE /listings/{id}`
+- `PATCH /listings/{id}/status` (admin duyệt/từ chối hoặc đổi trạng thái listing)
 - `POST /listing-media`, `GET /listings/{listingId}/media`, `GET/PUT/DELETE /listing-media/{id}`
 - `POST /listing-highlights`, `GET /listings/{listingId}/highlights`, `GET/PUT/DELETE /listing-highlights/{id}`
 - `POST /skus`, `GET /listings/{listingId}/skus`, `GET/PUT/DELETE /skus/{id}`
@@ -198,9 +200,13 @@ Các giới hạn dưới đây đến từ backend, không phải từ frontend
 
 - **Order / Cart / Payment / Shipping / Admin / Chat**: các service mới là stub,
   chưa có controller. Vì vậy giao diện chưa có giỏ hàng hay checkout.
-- **Duyệt sản phẩm**: sản phẩm mới tạo ở `PENDING_REVIEW` nhưng chưa có endpoint
-  duyệt. Listing chỉ tạo được cho sản phẩm `APPROVED`, nên cần duyệt dữ liệu ở
-  database trước khi thử luồng listing.
+- **Duyệt sản phẩm/listing**: admin có thể duyệt trực tiếp trong giao diện qua
+  `PATCH /products/{id}/approval` và `PATCH /listings/{id}/status`. Listing chỉ
+  tạo được cho sản phẩm `APPROVED`.
+- **Duyệt thương hiệu/danh mục**: Product Service chỉ trả về `approvalStatus` mà
+  chưa có endpoint đổi trạng thái duyệt, nên giao diện hiển thị trạng thái ở chế
+  độ chỉ đọc. Thương hiệu/danh mục mới vẫn ở `PENDING_REVIEW` cho tới khi backend
+  bổ sung endpoint duyệt.
 - **Duyệt đánh giá**: đánh giá mới ở `PENDING`; API public chỉ trả về `APPROVED`
   và chưa có endpoint moderation. Trang `/admin/reviews` chỉ xem được đánh giá
   đã duyệt.

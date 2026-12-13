@@ -1,0 +1,49 @@
+package com.example.order_service.entity;
+
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+import org.hibernate.annotations.CreationTimestamp;
+
+@Entity
+@Table(name = "order_items")
+public class OrderItemEntity {
+  @Id private UUID id;
+  @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "order_id", nullable = false) private OrderEntity order;
+  @Column(name = "sku_id", nullable = false) private UUID skuId;
+  @Column(name = "listing_id", nullable = false) private UUID listingId;
+  @Column(name = "seller_id", nullable = false) private UUID sellerId;
+  @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
+  @Column(name = "reservation_id", nullable = false) private UUID reservationId;
+  @Column(nullable = false) private long quantity;
+  @Column(name = "unit_price", nullable = false, precision = 19, scale = 4) private BigDecimal unitPrice;
+  @Column(nullable = false, length = 3) private String currency;
+  @Column(name = "sku_label", nullable = false, length = 100) private String skuLabel;
+  @CreationTimestamp @Column(name = "created_at", nullable = false, updatable = false) private Instant createdAt;
+
+  public OrderItemEntity() {}
+  public UUID getId() { return id; }
+  public void setId(UUID v) { id = v; }
+  public OrderEntity getOrder() { return order; }
+  public void setOrder(OrderEntity v) { order = v; }
+  public UUID getSkuId() { return skuId; }
+  public void setSkuId(UUID v) { skuId = v; }
+  public UUID getListingId() { return listingId; }
+  public void setListingId(UUID v) { listingId = v; }
+  public UUID getSellerId() { return sellerId; }
+  public void setSellerId(UUID v) { sellerId = v; }
+  public UUID getInventoryId() { return inventoryId; }
+  public void setInventoryId(UUID v) { inventoryId = v; }
+  public UUID getReservationId() { return reservationId; }
+  public void setReservationId(UUID v) { reservationId = v; }
+  public long getQuantity() { return quantity; }
+  public void setQuantity(long v) { quantity = v; }
+  public BigDecimal getUnitPrice() { return unitPrice; }
+  public void setUnitPrice(BigDecimal v) { unitPrice = v; }
+  public String getCurrency() { return currency; }
+  public void setCurrency(String v) { currency = v; }
+  public String getSkuLabel() { return skuLabel; }
+  public void setSkuLabel(String v) { skuLabel = v; }
+}

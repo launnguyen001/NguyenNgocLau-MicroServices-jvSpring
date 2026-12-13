@@ -111,6 +111,17 @@ export default function AdminCategoriesPage() {
         </Alert>
       )}
 
+      <Alert
+        tone="warning"
+        className="mt-5"
+        title="Trạng thái duyệt danh mục hiện chỉ đọc"
+      >
+        Product Service chưa cung cấp endpoint đổi <code>approvalStatus</code> cho
+        danh mục (chỉ có CRUD). Giao diện hiển thị trạng thái để admin theo dõi,
+        nhưng danh mục mới vẫn ở Chờ duyệt cho tới khi backend bổ sung endpoint
+        duyệt.
+      </Alert>
+
       <Card className="mt-6 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
           <div className="text-sm text-slate-500">
@@ -173,7 +184,10 @@ export default function AdminCategoriesPage() {
                       </td>
                       <td className="text-sm text-slate-600">{category.displayOrder}</td>
                       <td>
-                        <StatusBadge status={category.approvalStatus} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={category.approvalStatus} />
+                          <Badge tone="slate">Chỉ đọc</Badge>
+                        </div>
                       </td>
                       <td>
                         <span

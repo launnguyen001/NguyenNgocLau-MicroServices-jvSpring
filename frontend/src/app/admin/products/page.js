@@ -16,6 +16,9 @@ import {
   Pagination,
   StatusBadge,
 } from "@/components/ui";
+import ApprovalModal, {
+  approvalActionLabel,
+} from "@/components/admin/approval-modal";
 import { useAsync, useDebouncedValue } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
@@ -28,6 +31,7 @@ export default function AdminProductsPage() {
   const [editing, setEditing] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [approval, setApproval] = useState(null);
   const [notice, setNotice] = useState("");
   const debouncedSearch = useDebouncedValue(search.trim(), 400);
 
@@ -139,7 +143,7 @@ export default function AdminProductsPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Sản phẩm"
-        description="CRUD /api/v1/products. Sản phẩm mới ở trạng thái PENDING_REVIEW và chưa thể tạo listing cho tới khi được duyệt."
+        description="CRUD và duyệt sản phẩm qua /api/v1/products. Sản phẩm mới ở trạng thái PENDING_REVIEW; admin dùng Duyệt/Từ chối để chuyển trạng thái trước khi tạo listing."
         actions={
           <>
             <Link href="/admin/brands" className="btn btn-secondary">
@@ -276,18 +280,41 @@ export default function AdminProductsPage() {
                           >
                             <Icon name="edit" size={15} />
                           </button>
-                          {product.approvalStatus === "PENDING_REVIEW" && (
+
+                          {product.approvalStatus !== "APPROVED" && (
                             <Button
                               size="sm"
-                              onClick={async () => {
-                                await api.product.patch(`/products/${product.id}/approval`, { approvalStatus: "APPROVED" });
-                                setNotice(`Đã duyệt product “${product.name}”.`);
-                                await list.reload();
-                              }}
+                              onClick={() =>
+                                setApproval({
+                                  item: product,
+                                  initialStatus: "APPROVED",
+                                })
+                              }
                             >
-                              Duyệt
+                              <Icon name="check" size={14} />
+                              {product.approvalStatus === "REJECTED"
+                                ? "Duyệt lại"
+                                : "Duyệt"}
                             </Button>
                           )}
+
+                          {product.approvalStatus !== "REJECTED" && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                              onClick={() =>
+                                setApproval({
+                                  item: product,
+                                  initialStatus: "REJECTED",
+                                })
+                              }
+                              aria-label={`Từ chối ${product.name}`}
+                              title="Từ chối sản phẩm"
+                            >
+                              <Icon name="close" size={15} />
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
@@ -370,6 +397,30 @@ export default function AdminProductsPage() {
             await api.product.post("/products", payload);
             setNotice(`Đã tạo sản phẩm “${payload.name}” (PENDING_REVIEW).`);
           }
+          await list.reload();
+        }}
+      />
+
+      <ApprovalModal
+        open={Boolean(approval)}
+        onClose={() => setApproval(null)}
+        subject={
+          approval
+            ? `${approval.item.name} · ${approval.item.slug}`
+            : ""
+        }
+        entityLabel="sản phẩm"
+        currentStatus={approval?.item?.approvalStatus}
+        initialStatus={approval?.initialStatus || "APPROVED"}
+        help="Product Service cập nhật qua PATCH /products/{id}/approval. Sản phẩm được duyệt và đang hoạt động mới có thể tạo listing."
+        onSubmit={async ({ status, reason }) => {
+          await api.product.patch(`/products/${approval.item.id}/approval`, {
+            approvalStatus: status,
+            ...(status === "REJECTED" ? { rejectionReason: reason } : {}),
+          });
+          setNotice(
+            `${approvalActionLabel(status)} sản phẩm “${approval.item.name}”.`,
+          );
           await list.reload();
         }}
       />

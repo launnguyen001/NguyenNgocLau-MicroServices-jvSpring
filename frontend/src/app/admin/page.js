@@ -28,15 +28,15 @@ async function safe(promise) {
 const QUICK_ACTIONS = [
   {
     href: "/admin/products",
-    label: "Tạo sản phẩm",
-    description: "Catalog, brand và category",
+    label: "Sản phẩm & duyệt",
+    description: "Tạo, duyệt hoặc từ chối sản phẩm",
     icon: "box",
     tone: "bg-emerald-50 text-emerald-700",
   },
   {
     href: "/admin/listings",
-    label: "Quản lý listing",
-    description: "SKU, media và highlight",
+    label: "Listing & duyệt",
+    description: "Duyệt listing, SKU, media, highlight",
     icon: "store",
     tone: "bg-sky-50 text-sky-700",
   },
@@ -103,7 +103,6 @@ export default function AdminDashboardPage() {
 
   const counts = data?.counts || {};
   const number = (value) => (value === undefined ? "—" : formatNumber(value));
-  const totalListings = counts.listings || 0;
 
   return (
     <div>
@@ -172,13 +171,18 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          {totalListings === 0 && (
-            <Alert tone="info" className="mt-5" title="Listing cần sản phẩm APPROVED">
-              API hiện chưa có endpoint duyệt sản phẩm. Sản phẩm mới tạo ở trạng
-              thái PENDING_REVIEW, nên Product Service sẽ từ chối tạo listing cho
-              đến khi dữ liệu được duyệt ở database.
-            </Alert>
-          )}
+          <Alert tone="info" className="mt-5" title="Duyệt catalog ngay trong trang quản trị">
+            Duyệt sản phẩm tại{" "}
+            <Link href="/admin/products" className="font-semibold underline">
+              Sản phẩm
+            </Link>{" "}
+            và duyệt listing tại{" "}
+            <Link href="/admin/listings" className="font-semibold underline">
+              Listing
+            </Link>
+            . Thương hiệu và danh mục hiện chỉ hiển thị trạng thái duyệt vì
+            Product Service chưa có endpoint đổi <code>approvalStatus</code>.
+          </Alert>
 
           <div className="mt-6 grid gap-5 xl:grid-cols-[1.3fr_0.7fr]">
             <Card className="p-5">

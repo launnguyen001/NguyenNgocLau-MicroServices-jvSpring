@@ -22,6 +22,9 @@ import {
   StatusBadge,
   buttonClass,
 } from "@/components/ui";
+import ApprovalModal, {
+  approvalActionLabel,
+} from "@/components/admin/approval-modal";
 import { useAsync } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import {
@@ -281,6 +284,7 @@ export default function ListingWorkspace({
   const [skuForm, setSkuForm] = useState({ open: false, editing: null });
   const [specSku, setSpecSku] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [approvalInitialStatus, setApprovalInitialStatus] = useState(null);
 
   const data = useAsync(async () => {
     const listing = await api.product.get(`/listings/${id}`);
@@ -430,6 +434,29 @@ export default function ListingWorkspace({
         <span className="text-xs text-slate-500">
           Cập nhật {formatDateTime(listing.updatedAt)}
         </span>
+        {scope === "admin" && (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            {listing.listingStatus !== "APPROVED" && (
+              <Button
+                size="sm"
+                onClick={() => setApprovalInitialStatus("APPROVED")}
+              >
+                <Icon name="check" size={14} />
+                {listing.listingStatus === "REJECTED" ? "Duyệt lại" : "Duyệt"}
+              </Button>
+            )}
+            {listing.listingStatus !== "REJECTED" && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setApprovalInitialStatus("REJECTED")}
+              >
+                <Icon name="close" size={14} />
+                Từ chối
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-3">
@@ -869,6 +896,30 @@ export default function ListingWorkspace({
         open={Boolean(specSku)}
         onClose={() => setSpecSku(null)}
         onSaved={() => setNotice("Đã lưu thông số SKU.")}
+      />
+
+      <ApprovalModal
+        open={scope === "admin" && Boolean(approvalInitialStatus)}
+        onClose={() => setApprovalInitialStatus(null)}
+        subject={`${listing.title || `Listing ${shortId(listing.id)}`} · ${
+          product?.name || shortId(listing.productId)
+        }`}
+        entityLabel="listing"
+        currentStatus={listing.listingStatus}
+        initialStatus={approvalInitialStatus || "APPROVED"}
+        help="Product Service cập nhật qua PATCH /listings/{id}/status. Listing APPROVED mới được index ra storefront."
+        onSubmit={async ({ status, reason }) => {
+          await api.product.patch(`/listings/${id}/status`, {
+            listingStatus: status,
+            ...(status === "REJECTED" ? { rejectionReason: reason } : {}),
+          });
+          setNotice(
+            `${approvalActionLabel(status)} listing “${
+              listing.title || shortId(listing.id)
+            }”.`,
+          );
+          await reload();
+        }}
       />
 
       <ConfirmModal
