@@ -185,7 +185,7 @@ public class ProductService {
     return response;
   }
 
-  @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
+  @CacheEvict(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
   public ProductDtos.Response updateActive(UUID id, boolean active) {
     ProductEntity product = find(id);
     product.setActive(active);
