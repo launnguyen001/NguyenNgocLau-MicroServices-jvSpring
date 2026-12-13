@@ -16,8 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class UserService {
   private final UserRepository users;
   private final UserMapper mapper;
+  private final SellerMembershipService sellerMemberships;
 
-  public UserService(UserRepository u, UserMapper m) { users = u; mapper = m; }
+  public UserService(UserRepository u, UserMapper m, SellerMembershipService sellerMemberships) {
+    users = u; mapper = m; this.sellerMemberships = sellerMemberships;
+  }
 
   public UserResponse create(UserCreateRequest r) {
     String email = normalize(r.email());
@@ -86,6 +89,7 @@ public class UserService {
     UserEntity e = find(id);
     e.setAccountStatus(AccountStatus.CLOSED);
     users.save(e);
+    sellerMemberships.suspendAllForUser(id);
   }
 
   private UserEntity find(UUID id) {
