@@ -32,6 +32,21 @@ public class CheckoutClients {
 
   public Sku sku(UUID id) { return get(product, "/api/v1/skus/{id}", Sku.class, id); }
   public Listing listing(UUID id) { return get(product, "/api/v1/listings/{id}", Listing.class, id); }
+  public boolean isActiveSellerMember(UUID sellerId, UUID userId) {
+    Boolean active = callerGet(user, "/api/v1/sellers/{sellerId}/members/{userId}/active", Boolean.class, sellerId, userId);
+    return Boolean.TRUE.equals(active);
+  }
+  public Reservation reservation(UUID reservationId) {
+    requireInventoryToken();
+    try { return product.get().uri("/api/v1/inventory-reservations/{id}", reservationId)
+      .headers(h -> h.setBearerAuth(inventoryToken)).retrieve().body(Reservation.class); }
+    catch (RestClientResponseException ex) { throw upstream(ex); }
+    catch (RestClientException ex) { throw unavailable("Product inventory reservation", ex); }
+  }
+  public SellerAddress[] sellerAddresses(UUID sellerId) {
+    SellerAddress[] values = callerGet(user, "/api/v1/sellers/{sellerId}/addresses", SellerAddress[].class, sellerId);
+    return values == null ? new SellerAddress[0] : values;
+  }
   public Address address(UUID userId, UUID addressId) {
     return callerGet(user, "/api/v1/users/{userId}/addresses/{id}", Address.class, userId, addressId);
   }
@@ -119,7 +134,7 @@ public class CheckoutClients {
   private String currentToken() {
     var auth = SecurityContextHolder.getContext().getAuthentication();
     if (auth instanceof JwtAuthenticationToken jwt) return jwt.getToken().getTokenValue();
-    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated customer token is required.");
+    throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user token is required.");
   }
   private ResponseStatusException upstream(RestClientResponseException ex) {
     HttpStatus status = ex.getStatusCode().value() == 404 ? HttpStatus.NOT_FOUND :
@@ -134,6 +149,7 @@ public class CheckoutClients {
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
   public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant expiresAt) {}
+  public record SellerAddress(UUID id, UUID sellerId, String addressType, String contactName, String contactPhoneE164, String countryCode, String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2, boolean defaultAddress, Instant createdAt, Instant updatedAt) {}
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}

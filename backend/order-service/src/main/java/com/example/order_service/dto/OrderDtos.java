@@ -10,10 +10,10 @@ public final class OrderDtos {
   private OrderDtos() {}
   public record CreateRequest(@NotNull UUID addressId, @NotEmpty @Size(max=50) List<@Valid LineRequest> items,
     @NotNull @Valid ShippingRequest shipping) {}
-  public record ShippingRequest(@NotBlank @Pattern(regexp="GHN|GHTK") String provider,
-    @NotBlank String pickupProvince, String pickupDistrict, String pickupWard, String pickupAddress,
-    @NotBlank String destinationProvince, String destinationDistrict, @NotBlank String destinationWard,
-    @NotBlank String destinationAddress, @Positive int weightGrams, @PositiveOrZero long declaredValueVnd,
+  public record ShippingRequest(@NotBlank @Pattern(regexp="GHTK") String provider,
+    String pickupProvince, String pickupDistrict, String pickupWard, String pickupAddress,
+    String destinationProvince, String destinationDistrict, String destinationWard,
+    String destinationAddress, @Positive int weightGrams, @PositiveOrZero long declaredValueVnd,
     @PositiveOrZero Integer lengthCm, @PositiveOrZero Integer widthCm, @PositiveOrZero Integer heightCm,
     Integer fromDistrictId, String fromWardCode, Integer toDistrictId, String toWardCode) {}
   public record LineRequest(@NotNull UUID skuId, @Positive long quantity) {}

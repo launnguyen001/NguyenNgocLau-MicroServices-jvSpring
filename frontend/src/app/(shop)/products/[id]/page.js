@@ -229,6 +229,18 @@ export default function ProductDetailPage() {
   const [activeImage, setActiveImage] = useState("");
   const [reviewVersion, setReviewVersion] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
+
+  const addToCart = (listing, sku) => {
+    const key = "nnl-marketplace.cart";
+    let cart = [];
+    try { cart = JSON.parse(window.localStorage.getItem(key) || "[]"); } catch { cart = []; }
+    const existing = cart.find((item) => item.skuId === sku.id);
+    if (existing) existing.quantity += 1;
+    else cart.push({ skuId: sku.id, listingId: listing.id, productId: detail.data?.product?.id, sellerId: listing.sellerId, productName: detail.data?.product?.name || "Sản phẩm", listingTitle: listing.title || "", skuLabel: sku.sellerSku, price: sku.price, currency: sku.currency, quantity: 1 });
+    window.localStorage.setItem(key, JSON.stringify(cart));
+    setCartMessage(`Đã thêm ${sku.sellerSku} vào giỏ hàng.`);
+  };
 
   const detail = useAsync(
     async () => {
@@ -815,23 +827,30 @@ export default function ProductDetailPage() {
                             {skus.length > 0 && (
                               <div className="flex flex-wrap gap-1.5">
                                 {skus.map((sku) => (
-                                  <span
+                                  <button
                                     key={sku.id}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+                                    type="button"
+                                    disabled={!isApproved || sku.skuStatus !== "ACTIVE"}
+                                    onClick={() => addToCart(listing, sku)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                    title={!isApproved ? "Listing chưa được duyệt" : sku.skuStatus !== "ACTIVE" ? "SKU không hoạt động" : "Thêm vào giỏ hàng"}
                                   >
-                                    <span className="font-semibold">
-                                      {sku.sellerSku}
-                                    </span>
-                                    <span className="font-semibold text-brand-700">
-                                      {formatMoney(sku.price, sku.currency)}
-                                    </span>
-                                  </span>
+                                    <span className="font-semibold">{sku.sellerSku}</span>
+                                    <span className="font-semibold text-brand-700">{formatMoney(sku.price, sku.currency)}</span>
+                                    <Icon name="plus" size={12} className="text-brand-600" />
+                                  </button>
                                 ))}
                               </div>
                             )}
                           </div>
                         )}
 
+                      {cartMessage && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-100 bg-brand-50 px-5 py-3 text-xs text-brand-800">
+                          <span>{cartMessage}</span>
+                          <Link href="/cart" className="font-bold underline underline-offset-2">Mở giỏ hàng</Link>
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
                         <span className="text-xs text-slate-400">
                           Cập nhật {formatDateTime(listing.updatedAt)}

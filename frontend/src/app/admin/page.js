@@ -48,6 +48,20 @@ const QUICK_ACTIONS = [
     tone: "bg-amber-50 text-amber-700",
   },
   {
+    href: "/admin/moderation",
+    label: "Hàng chờ kiểm duyệt",
+    description: "Duyệt Brand, Category và Review",
+    icon: "shield",
+    tone: "bg-amber-50 text-amber-700",
+  },
+  {
+    href: "/admin/orders",
+    label: "Đơn hàng & vận chuyển",
+    description: "Theo dõi đơn và shipment toàn marketplace",
+    icon: "truck",
+    tone: "bg-rose-50 text-rose-700",
+  },
+  {
     href: "/admin/users",
     label: "Người dùng",
     description: "Tài khoản và địa chỉ",
@@ -180,8 +194,9 @@ export default function AdminDashboardPage() {
             <Link href="/admin/listings" className="font-semibold underline">
               Listing
             </Link>
-            . Thương hiệu và danh mục hiện chỉ hiển thị trạng thái duyệt vì
-            Product Service chưa có endpoint đổi <code>approvalStatus</code>.
+            . Thương hiệu, danh mục và đánh giá được duyệt tại
+            <Link href="/admin/moderation" className="font-semibold underline">hàng chờ kiểm duyệt</Link>;
+            từ chối yêu cầu nhập lý do và được ghi nhận admin thực hiện.
           </Alert>
 
           <div className="mt-6 grid gap-5 xl:grid-cols-[1.3fr_0.7fr]">
@@ -226,37 +241,28 @@ export default function AdminDashboardPage() {
             </Card>
 
             <Card className="p-5">
-              <h2 className="text-lg font-bold text-slate-900">Kết nối service</h2>
+              <h2 className="text-lg font-bold text-slate-900">Backend routes</h2>
               <p className="mt-0.5 text-sm text-slate-500">
-                Rewrite proxy được cấu hình trong Next.js.
+                Các route proxy được cấu hình trong Next.js; đây không phải health check runtime.
               </p>
               <div className="mt-4 space-y-2.5 text-sm">
                 {[
                   ["Product Service", "8081", "/api/product/*"],
                   ["User Service", "8082", "/api/user/*"],
+                  ["Order Service", "8085", "/api/order/*"],
+                  ["Shipping Service", "8083", "/api/shipping/*"],
                 ].map(([name, port, path]) => (
                   <div key={name} className="rounded-xl border border-slate-200 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800">{name}</span>
-                      <Badge tone="green" dot>
-                        :{port}
-                      </Badge>
+                      <Badge tone="green" dot>:{port}</Badge>
                     </div>
                     <code className="mt-1 block text-xs text-slate-500">{path}</code>
                   </div>
                 ))}
-                {[
-                  "Order Service :8085",
-                  "Shipping Service :8083",
-                  "Admin Service :8084",
-                  "Chat Service :8086",
-                ].map((name) => (
-                  <div
-                    key={name}
-                    className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400"
-                  >
-                    {name}
-                    <span>Chưa có endpoint</span>
+                {["Admin Service :8084", "Chat Service :8086"].map((name) => (
+                  <div key={name} className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400">
+                    {name}<span>Chưa tích hợp</span>
                   </div>
                 ))}
               </div>

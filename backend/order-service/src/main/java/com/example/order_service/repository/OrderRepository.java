@@ -13,6 +13,16 @@ public interface OrderRepository extends JpaRepository<OrderEntity, UUID> {
   Optional<OrderEntity> findByIdempotencyKey(String key);
   @EntityGraph(attributePaths = "items") Optional<OrderEntity> findByCustomerIdAndIdempotencyKey(UUID customerId, String key);
   @EntityGraph(attributePaths = "items") Optional<OrderEntity> findByIdAndCustomerId(UUID id, UUID customerId);
+  @EntityGraph(attributePaths = "items")
+  org.springframework.data.domain.Page<OrderEntity> findByCustomerIdOrderByCreatedAtDesc(UUID customerId, org.springframework.data.domain.Pageable pageable);
+  @EntityGraph(attributePaths = "items")
+  org.springframework.data.domain.Page<OrderEntity> findDistinctByItemsSellerIdIn(java.util.Collection<UUID> sellerIds, org.springframework.data.domain.Pageable pageable);
+  @Override
+  @EntityGraph(attributePaths = "items")
+  org.springframework.data.domain.Page<OrderEntity> findAll(org.springframework.data.domain.Pageable pageable);
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @EntityGraph(attributePaths = "items")
+  Optional<OrderEntity> findLockedById(UUID id);
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @EntityGraph(attributePaths = "items")
   Optional<OrderEntity> findLockedByIdAndCustomerId(UUID id, UUID customerId);

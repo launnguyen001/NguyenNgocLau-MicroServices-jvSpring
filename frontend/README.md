@@ -1,9 +1,7 @@
 # NNL Marketplace — Frontend
 
 Giao diện Next.js (App Router, JavaScript, Tailwind CSS) cho hệ thống marketplace
-đa nhà bán. Frontend gọi trực tiếp các API hiện có của **User Service** và
-**Product Service** thông qua rewrite proxy của Next.js, không cần cấu hình CORS
-ở backend.
+đa nhà bán. Frontend gọi User, Product, Order và Shipping Service thông qua rewrite proxy của Next.js, không cần cấu hình CORS ở backend.
 
 ## Công nghệ
 
@@ -18,6 +16,8 @@ Giao diện Next.js (App Router, JavaScript, Tailwind CSS) cho hệ thống mark
 - Node.js 20+ và npm
 - User Service chạy ở `http://127.0.0.1:8082`
 - Product Service chạy ở `http://127.0.0.1:8081`
+- Shipping Service chạy ở `http://127.0.0.1:8083`
+- Order Service chạy ở `http://127.0.0.1:8085`
 - PostgreSQL / Redis / OpenSearch / MongoDB theo hướng dẫn của từng backend
 
 ## Cài đặt
@@ -36,6 +36,8 @@ cp .env.example .env.local
 ```dotenv
 USER_SERVICE_URL=http://127.0.0.1:8082
 PRODUCT_SERVICE_URL=http://127.0.0.1:8081
+SHIPPING_SERVICE_URL=http://127.0.0.1:8083
+ORDER_SERVICE_URL=http://127.0.0.1:8085
 ```
 
 ## Chạy backend
@@ -51,6 +53,14 @@ cd backend/product-service
 
 # Terminal 2 — User Service (:8082)
 cd backend/user-service
+./mvnw spring-boot:run
+
+# Terminal 3 — Shipping Service (:8083)
+cd backend/shipping-service
+./mvnw spring-boot:run
+
+# Terminal 4 — Order Service (:8085)
+cd backend/order-service
 ./mvnw spring-boot:run
 ```
 
@@ -86,8 +96,12 @@ npm run start   # Chạy bản build production
 |---|---|
 | `/api/user/*` | `USER_SERVICE_URL/api/v1/*` |
 | `/api/product/*` | `PRODUCT_SERVICE_URL/api/v1/*` |
+| `/api/order/*` | `ORDER_SERVICE_URL/api/v1/*` |
+| `/api/shipping/*` | `SHIPPING_SERVICE_URL/api/v1/*` |
 | `/health/user` | `USER_SERVICE_URL/actuator/health` |
 | `/health/product` | `PRODUCT_SERVICE_URL/api/v1/products?size=1` (public probe) |
+| `/health/order` | `ORDER_SERVICE_URL/actuator/health` |
+| `/health/shipping` | `SHIPPING_SERVICE_URL/actuator/health` |
 
 `api.js` tự gắn `Authorization: Bearer <token>` cho mọi request (trừ login).
 Khi gặp `401`, frontend phát sự kiện `marketplace:unauthorized` và tự đăng xuất.
@@ -128,6 +142,9 @@ Các tài khoản này được seed bởi User Service
 | `/products/[id]` | Chi tiết sản phẩm, listing, media, highlight, SKU, đánh giá |
 | `/login` | Đăng nhập JWT, chọn nhanh tài khoản demo |
 | `/account` | Hồ sơ, cập nhật tài khoản, CRUD địa chỉ |
+| `/cart` | Giỏ hàng theo SKU, cập nhật số lượng, xóa SKU |
+| `/checkout` | Tạo đơn theo từng seller, báo giá GHTK, chọn địa chỉ nhận |
+| `/account/orders` | Lịch sử đơn, trạng thái vận chuyển, hủy đơn khi còn hợp lệ |
 
 Tìm kiếm dùng `/products/search?q=...` (OpenSearch). Nếu OpenSearch chưa sẵn
 sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
@@ -137,9 +154,11 @@ sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
 | Route | Chức năng |
 |---|---|
 | `/admin` | Dashboard số liệu, quick actions, trạng thái kết nối service |
+| `/admin/moderation` | Duyệt Brand, Category, Review và ghi lý do từ chối |
+| `/admin/orders` | Theo dõi toàn bộ đơn hàng và shipment |
 | `/admin/products` | CRUD sản phẩm, tìm kiếm, duyệt/từ chối sản phẩm, liên kết brand/category |
-| `/admin/brands` | CRUD thương hiệu (trạng thái duyệt chỉ đọc) |
-| `/admin/categories` | CRUD danh mục (kể cả danh mục cha; trạng thái duyệt chỉ đọc) |
+| `/admin/brands` | CRUD thương hiệu; duyệt/từ chối trong hàng chờ moderation |
+| `/admin/categories` | CRUD danh mục (kể cả danh mục cha); duyệt/từ chối trong hàng chờ moderation |
 | `/admin/listings` | Danh sách, CRUD và duyệt/từ chối listing |
 | `/admin/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications (MongoDB) |
 | `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement |
@@ -158,6 +177,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 | Route | Chức năng |
 |---|---|
 | `/seller` | Dashboard listing/SKU/sản phẩm, việc cần làm, trạng thái cửa hàng |
+| `/seller/orders` | Xem đơn của seller đang chọn, xác nhận/từ chối đơn và theo dõi shipment |
 | `/seller/listings` | Danh sách listing của seller, tạo/sửa/xoá listing DRAFT/REJECTED |
 | `/seller/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications |
 | `/seller/products` | Catalog read-only, chọn sản phẩm `APPROVED` để tạo listing |
@@ -177,12 +197,27 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `GET/POST /sellers/{sellerId}/addresses`, `GET/PUT/DELETE /sellers/{sellerId}/addresses/{id}`
 - `GET/POST /sellers/{sellerId}/payout-accounts`, `GET/PUT/DELETE /sellers/{sellerId}/payout-accounts/{id}`
 
+### Order Service
+
+- `POST /orders` (Idempotency-Key, GHTK quote derived from seller warehouse/customer address, inventory reservation)
+- `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`
+- `GET /orders/operations?sellerId=` (Seller/Admin)
+- `PATCH /orders/operations/{id}/status` (Seller confirm/reject)
+
+### Shipping Service
+
+- `POST /shipping/quotes`
+- `GET /shipments/operations` (Seller/Admin)
+- `GET /shipments/orders/{orderId}/picked-up`
+- `POST /shipping/webhooks/ghn`, `POST /shipping/webhooks/ghtk`
+
 ### Product Service
 
 - `GET/POST /brands`, `GET/PUT/DELETE /brands/{id}`
 - `GET/POST /categories`, `GET/PUT/DELETE /categories/{id}`
 - `GET/POST /products`, `GET/PUT/DELETE /products/{id}`, `GET /products/search?q=`
 - `PATCH /products/{id}/approval` (admin duyệt/từ chối sản phẩm)
+- `GET /admin/moderation/brands|categories|reviews?status=` và `PATCH /admin/moderation/{resource}/{id}` (admin duyệt/từ chối, rejection reason bắt buộc)
 - `GET/POST /listings`, `GET/PUT/DELETE /listings/{id}`
 - `PATCH /listings/{id}/status` (admin duyệt/từ chối hoặc đổi trạng thái listing)
 - `POST /listing-media`, `GET /listings/{listingId}/media`, `GET/PUT/DELETE /listing-media/{id}`
@@ -198,22 +233,16 @@ highlight, specification và review được giới hạn theo seller đang ch�
 
 Các giới hạn dưới đây đến từ backend, không phải từ frontend:
 
-- **Order / Cart / Payment / Shipping / Admin / Chat**: các service mới là stub,
-  chưa có controller. Vì vậy giao diện chưa có giỏ hàng hay checkout.
+- **Payment**: chưa có payment provider/transaction lifecycle; Order hiện chỉ ghi nhận checkout và phí vận chuyển.
+- **Admin Service / Chat Service**: chưa nằm trong luồng order/checkout hiện tại; Admin là giao diện quản trị, còn quyền moderation được kiểm tra trực tiếp ở Product Service.
 - **Duyệt sản phẩm/listing**: admin có thể duyệt trực tiếp trong giao diện qua
   `PATCH /products/{id}/approval` và `PATCH /listings/{id}/status`. Listing chỉ
   tạo được cho sản phẩm `APPROVED`.
-- **Duyệt thương hiệu/danh mục**: Product Service chỉ trả về `approvalStatus` mà
-  chưa có endpoint đổi trạng thái duyệt, nên giao diện hiển thị trạng thái ở chế
-  độ chỉ đọc. Thương hiệu/danh mục mới vẫn ở `PENDING_REVIEW` cho tới khi backend
-  bổ sung endpoint duyệt.
-- **Duyệt đánh giá**: đánh giá mới ở `PENDING`; API public chỉ trả về `APPROVED`
-  và chưa có endpoint moderation. Trang `/admin/reviews` chỉ xem được đánh giá
-  đã duyệt.
+- **Duyệt thương hiệu/danh mục/đánh giá**: dùng `/admin/moderation` và yêu cầu `ROLE_ADMIN`; từ chối bắt buộc có lý do.
+- **Order split theo seller**: checkout tạo một Order riêng cho mỗi seller để mỗi đơn chỉ có một pickup origin và một carrier quote. Nhiều seller có thể được thanh toán theo nhiều order; đây chưa phải parent-order/checkout transaction atomic.
 - **Inventory**: không có PUT/DELETE; mọi thay đổi phải qua adjustment với
   `idempotencyKey`.
-- **Reservation**: cần `orderId` từ Order Service (chưa triển khai), hiện phải
-  nhập UUID thủ công.
+- **Reservation**: Order Service tạo reservation khi checkout; seller confirm sẽ commit reservation, client cancel hoặc seller reject sẽ release/restock theo trạng thái thực tế.
 - **Payout account**: `accountReference` chỉ trả về 4 ký tự cuối; khi cập nhật
   phải nhập lại toàn bộ tham chiếu và verification reset về `PENDING`.
 - **Payout encryption key**: User Service cần biến
