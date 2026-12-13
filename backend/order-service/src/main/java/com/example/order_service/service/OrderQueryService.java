@@ -23,7 +23,7 @@ public class OrderQueryService {
   return orders.findByCustomerIdOrderByCreatedAtDesc(customer,PageRequest.of(page,size)).map(this::response);
  }
  @Transactional(readOnly=true)
- public Page<?> operationsOrders(int page,int size){
+ public Page<?> operationsOrders(int page,int size,UUID selectedSellerId){
   var auth=SecurityContextHolder.getContext().getAuthentication();
   boolean admin=auth!=null&&auth.getAuthorities().stream().anyMatch(a->"ROLE_ADMIN".equals(a.getAuthority()));
   Pageable pageable=PageRequest.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt"));
@@ -32,7 +32,10 @@ public class OrderQueryService {
    throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller or admin access is required.");
   List<UUID> sellerIds=sellerIds(jwt);
   if(sellerIds.isEmpty())return Page.empty(pageable);
-  return orders.findDistinctByItemsSellerIdIn(sellerIds,pageable).map(order->sellerResponse(order,sellerIds));
+  if(selectedSellerId==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"sellerId is required for seller operations.");
+  if(!sellerIds.contains(selectedSellerId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership is not present in the authenticated token.");
+  List<UUID> selected=List.of(selectedSellerId);
+  return orders.findDistinctByItemsSellerIdIn(selected,pageable).map(order->sellerResponse(order,selected));
  }
  private OrderDtos.Response response(OrderEntity o){
   return new OrderDtos.Response(o.getId(),o.getCustomerId(),o.getStatus(),o.getSubtotal(),o.getShippingFee(),o.getShippingProvider(),o.getShippingQuoteId(),o.getCurrency(),
