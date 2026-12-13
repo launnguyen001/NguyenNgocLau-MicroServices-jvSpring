@@ -62,9 +62,14 @@ public class SellerMembershipService {
     if (actorRole == MembershipRole.MANAGER && request.role() != MembershipRole.STAFF)
       throw new ConflictException("MANAGER may invite STAFF only.");
     var seller = requireOperationalSeller(sellerId);
-    String email = request.email().trim().toLowerCase(Locale.ROOT);
-    UserEntity target = users.findByEmailIgnoreCase(email)
-      .orElseThrow(() -> new ResourceNotFoundException("An existing user with this email is required."));
+    if ((request.email() == null || request.email().isBlank())
+        && (request.phoneE164() == null || request.phoneE164().isBlank()))
+      throw new ConflictException("Provide an email address or E.164 phone number.");
+    UserEntity target = request.email() != null && !request.email().isBlank()
+      ? users.findByEmailIgnoreCase(request.email().trim().toLowerCase(Locale.ROOT))
+          .orElseThrow(() -> new ResourceNotFoundException("An existing user with this email is required."))
+      : users.findByPhoneE164(request.phoneE164().trim())
+          .orElseThrow(() -> new ResourceNotFoundException("An existing user with this phone is required."));
     if (target.getAccountStatus() != AccountStatus.ACTIVE)
       throw new ConflictException("The invited user account is not active.");
 
