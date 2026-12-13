@@ -172,7 +172,7 @@ export default function ShopHeader() {
                     Tài khoản của tôi
                   </Link>
                   <Link href="/account/orders" className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900">
-                    <Icon name="package" size={16} />
+                    <Icon name="box" size={16} />
                     Đơn mua
                   </Link>
                   {isAdmin && (
