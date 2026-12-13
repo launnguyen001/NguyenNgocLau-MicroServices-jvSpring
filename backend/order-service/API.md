@@ -49,3 +49,6 @@ Seller operations are currently read-only. Per-seller fulfillment state transiti
 - PATCH /api/v1/orders/operations/{orderId}/status with { "status": "CANCELLED" } rejects a PENDING order and releases active reservations (or restocks reservations already committed during a retried confirmation).
 
 An order is restricted to one seller. The checkout UI splits a multi-seller cart into one order per seller because a single carrier quote and pickup origin cannot safely represent multiple seller warehouses. Seller actions also re-check the seller membership against User Service; seller IDs from request bodies are never trusted. Customer cancellation inspects each reservation's actual state, so a partially completed confirmation can be compensated safely.
+
+
+Checkout security note: Order Service derives the pickup address from the seller's WAREHOUSE/BUSINESS address in User Service, the destination from the authenticated customer's saved address, and declared value from current SKU prices. Client-supplied pickup/destination fields and declaredValueVnd are ignored. The current checkout provider is GHTK; GHN is rejected until seller address records persist carrier district/ward codes. Server-enforced package minimum is 500g per unit and 20×15×10cm; a higher requested weight/dimension may be used for conservative quoting.
