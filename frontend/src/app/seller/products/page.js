@@ -44,7 +44,7 @@ export default function SellerProductsPage() {
           api.product.get("/listings?size=200&sort=createdAt,desc"),
           api.product.get("/brands?size=200&sort=name,asc").catch(() => null),
           api.product.get("/categories?size=200&sort=name,asc").catch(() => null),
-          api.product.get("/products/submissions/mine?size=100&sort=createdAt,desc"),
+          canManage ? api.product.get("/products/submissions/mine?size=100&sort=createdAt,desc") : Promise.resolve({ content: [] }),
         ]);
       const byId = new Map();
       [...(productsPage?.content || []), ...(submissionsPage?.content || [])].forEach((item) => byId.set(item.id, item));
@@ -57,7 +57,7 @@ export default function SellerProductsPage() {
         categories: categoriesPage?.content || [],
       };
     },
-    [sellerId],
+    [sellerId, canManage],
     Boolean(sellerId),
   );
 
