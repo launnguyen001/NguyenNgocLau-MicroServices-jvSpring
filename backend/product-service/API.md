@@ -90,7 +90,7 @@ Review creation always starts in `PENDING`. Public collection listing returns on
 
 - Category-specific specification templates and validation against category schemas.
 - Authentication/authorization outside product and listing ownership rules, and verification of customer purchase through Order Service.
-- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged, and search returns `503` while OpenSearch is unavailable.
+- Automatic reconciliation of missed OpenSearch updates after an outage. Product writes index after PostgreSQL commits; failed indexing is logged. The catalog Product search endpoint (`/api/v1/products/search`) still returns `503` while OpenSearch is unavailable; marketplace Listing search has the PostgreSQL fallback documented below.
 
 ## Service boundaries
 
@@ -98,7 +98,7 @@ PostgreSQL is authoritative for catalog, listings, SKU price, and inventory. Sel
 
 ### Search availability and PostgreSQL fallback
 
-`GET /api/v1/listings/search` uses OpenSearch as its primary provider. Connection failures, timeouts, HTTP 5xx responses, and HTTP 429 responses trigger a PostgreSQL fallback.
+`GET /api/v1/listings/search` uses OpenSearch as its primary provider. Connection failures, timeouts, HTTP 404 (missing index), HTTP 5xx responses, and HTTP 408/429 responses trigger a PostgreSQL fallback.
 
 The fallback preserves public visibility rules, Brand/Category/Seller filters, currency-aware price filters, sorting, pagination, response item shape, and Brand/Category/Seller aggregation buckets. It uses PostgreSQL `ILIKE`, so fuzzy matching, OpenSearch relevance scoring, and MongoDB SKU-attribute search are unavailable during fallback. Relevance sorting is approximated by exact/prefix title and product-name matches followed by update time.
 
