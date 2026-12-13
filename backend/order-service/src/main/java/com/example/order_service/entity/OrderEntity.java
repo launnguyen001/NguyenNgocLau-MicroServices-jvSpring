@@ -6,21 +6,24 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "customer_orders")
 public class OrderEntity {
-  @Id private UUID id;
-  @Column(name = "customer_id", nullable = false) private UUID customerId;
+  @Id @JdbcTypeCode(SqlTypes.BINARY) private UUID id;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "customer_id", nullable = false) private UUID customerId;
+  @Column(name = "customer_email", length = 320) private String customerEmail;
   @Column(nullable = false, length = 24) private String status;
   @Column(nullable = false, precision = 19, scale = 4) private BigDecimal subtotal;
   @Column(name = "shipping_fee", nullable = false) private long shippingFee;
   @Column(name = "shipping_provider", nullable = false, length = 12) private String shippingProvider;
-  @Column(name = "shipping_quote_id") private UUID shippingQuoteId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "shipping_quote_id") private UUID shippingQuoteId;
   @Column(nullable = false, length = 3) private String currency;
   @Column(name = "idempotency_key", nullable = false, unique = true, length = 160) private String idempotencyKey;
-  @Column(name = "address_id", nullable = false) private UUID addressId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "address_id", nullable = false) private UUID addressId;
   @Column(name = "recipient_name", nullable = false, length = 160) private String recipientName;
   @Column(name = "recipient_phone", nullable = false, length = 32) private String recipientPhone;
   @Column(name = "country_code", nullable = false, length = 2) private String countryCode;
@@ -41,6 +44,8 @@ public class OrderEntity {
   public void setId(UUID v) { id = v; }
   public UUID getCustomerId() { return customerId; }
   public void setCustomerId(UUID v) { customerId = v; }
+  public String getCustomerEmail() { return customerEmail; }
+  public void setCustomerEmail(String v) { customerEmail = v; }
   public String getStatus() { return status; }
   public void setStatus(String v) { status = v; }
   public BigDecimal getSubtotal() { return subtotal; }

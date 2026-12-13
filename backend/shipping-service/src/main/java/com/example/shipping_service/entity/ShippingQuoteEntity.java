@@ -3,13 +3,15 @@ package com.example.shipping_service.entity;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity @Table(name="shipping_quotes")
 public class ShippingQuoteEntity {
   @Id private UUID id;
   @Column(nullable=false,length=12) private String provider;
   @Column(nullable=false) private long amount;
-  @Column(nullable=false,length=3) private String currency;
+  @JdbcTypeCode(SqlTypes.CHAR) @Column(nullable=false,length=3) private String currency;
   @Column(name="delivery_available",nullable=false) private boolean deliveryAvailable;
   @Column(name="provider_quote_name",length=120) private String providerQuoteName;
   @Column(name="request_snapshot",nullable=false,columnDefinition="text") private String requestSnapshot;

@@ -39,6 +39,9 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header (1-160 chars) is required.");
     var existing = orders.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
     if (existing.isPresent()) return response(existing.get());
+    String customerEmail = callerEmail();
+    if (customerEmail == null)
+      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Add an email address to your account before placing an order.");
 
     UUID orderId = UUID.nameUUIDFromBytes((customerId + ":" + idempotencyKey).getBytes(StandardCharsets.UTF_8));
     Address address = clients.address(customerId, request.addressId());
@@ -113,7 +116,8 @@ public class OrderApplicationService {
     }
 
     OrderEntity order = new OrderEntity();
-    order.setId(orderId); order.setCustomerId(customerId); order.setStatus("PENDING"); order.setSubtotal(subtotal);
+    order.setId(orderId); order.setCustomerId(customerId); order.setCustomerEmail(customerEmail);
+    order.setStatus("PENDING"); order.setSubtotal(subtotal);
     order.setShippingFee(shippingQuote.amount()); order.setShippingProvider(shippingQuote.provider()); order.setShippingQuoteId(shippingQuote.id());
     order.setCurrency(currency == null ? "VND" : currency); order.setIdempotencyKey(idempotencyKey);
     order.setAddressId(address.id()); order.setRecipientName(address.recipientName());
@@ -172,6 +176,14 @@ public class OrderApplicationService {
     if (!(auth instanceof JwtAuthenticationToken jwt)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Customer authentication is required.");
     try { return UUID.fromString(jwt.getToken().getSubject()); }
     catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid customer subject claim."); }
+  }
+  private String callerEmail() {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth instanceof JwtAuthenticationToken jwt) {
+      String email = jwt.getToken().getClaimAsString("email");
+      return email == null || email.isBlank() ? null : email.trim();
+    }
+    return null;
   }
   private OrderDtos.Response response(OrderEntity order) {
     return new OrderDtos.Response(order.getId(), order.getCustomerId(), order.getStatus(), order.getSubtotal(), order.getShippingFee(),

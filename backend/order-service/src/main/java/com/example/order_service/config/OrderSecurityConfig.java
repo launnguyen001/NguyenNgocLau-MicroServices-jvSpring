@@ -16,9 +16,11 @@ import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.client.RestClient;
 
 @Configuration
 public class OrderSecurityConfig {
+  @Bean RestClient.Builder orderRestClientBuilder() { return RestClient.builder(); }
   @Bean SecretKey orderJwtKey(@Value("${security.jwt.secret-base64}") String value) {
     byte[] secret = Base64.getDecoder().decode(value);
     if (secret.length < 32) throw new IllegalStateException("JWT key must contain at least 256 bits.");

@@ -6,17 +6,19 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "order_items")
 public class OrderItemEntity {
-  @Id private UUID id;
+  @Id @JdbcTypeCode(SqlTypes.BINARY) private UUID id;
   @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "order_id", nullable = false) private OrderEntity order;
-  @Column(name = "sku_id", nullable = false) private UUID skuId;
-  @Column(name = "listing_id", nullable = false) private UUID listingId;
-  @Column(name = "seller_id", nullable = false) private UUID sellerId;
-  @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
-  @Column(name = "reservation_id", nullable = false) private UUID reservationId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "sku_id", nullable = false) private UUID skuId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "listing_id", nullable = false) private UUID listingId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "seller_id", nullable = false) private UUID sellerId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "reservation_id", nullable = false) private UUID reservationId;
   @Column(nullable = false) private long quantity;
   @Column(name = "unit_price", nullable = false, precision = 19, scale = 4) private BigDecimal unitPrice;
   @Column(nullable = false, length = 3) private String currency;
