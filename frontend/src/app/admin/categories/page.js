@@ -1,0 +1,320 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Icon from "@/components/icons";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmModal,
+  EmptyState,
+  EntityFormModal,
+  LoadingPanel,
+  PageHeader,
+  Pagination,
+  StatusBadge,
+} from "@/components/ui";
+import { useAsync } from "@/lib/hooks";
+import { api, qs } from "@/lib/api";
+import { formatDateTime, formatNumber } from "@/lib/format";
+
+const SIZE = 10;
+
+export default function AdminCategoriesPage() {
+  const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  const list = useAsync(
+    () =>
+      api.product.get(
+        qs("/categories", { page, size: SIZE, sort: "displayOrder,asc" }),
+      ),
+    [page],
+  );
+
+  const all = useAsync(() => api.product.get("/categories?size=200&sort=displayOrder,asc"), []);
+
+  const categoryMap = useMemo(() => {
+    const map = new Map();
+    (all.data?.content || []).forEach((category) => map.set(category.id, category));
+    return map;
+  }, [all.data]);
+
+  const parentOptions = (all.data?.content || [])
+    .filter((category) => category.id !== editing?.id)
+    .map((category) => ({ value: category.id, label: category.name }));
+
+  const fields = [
+    { name: "name", label: "Tên danh mục", required: true },
+    {
+      name: "slug",
+      label: "Slug",
+      required: true,
+      help: "Duy nhất, dùng cho URL.",
+    },
+    {
+      name: "parentCategoryId",
+      label: "Danh mục cha",
+      type: "select",
+      options: parentOptions,
+      placeholder: "— Không có danh mục cha —",
+    },
+    {
+      name: "displayOrder",
+      label: "Thứ tự hiển thị",
+      type: "number",
+      min: 0,
+      defaultValue: 0,
+    },
+    {
+      name: "description",
+      label: "Mô tả",
+      type: "textarea",
+      fullWidth: true,
+    },
+    ...(editing
+      ? [{ name: "active", label: "Đang hoạt động", type: "checkbox" }]
+      : []),
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Catalog"
+        title="Danh mục"
+        description="Quản lý cây danh mục. Danh mục cha phải tồn tại và không được tự tham chiếu chính nó."
+        actions={
+          <Button
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            <Icon name="plus" size={16} />
+            Thêm danh mục
+          </Button>
+        }
+      />
+
+      {notice && (
+        <Alert tone="success" className="mt-5" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      )}
+      {(list.error || all.error) && (
+        <Alert tone="danger" className="mt-5">
+          {(list.error || all.error).message}
+        </Alert>
+      )}
+
+      <Alert
+        tone="warning"
+        className="mt-5"
+        title="Trạng thái duyệt danh mục hiện chỉ đọc"
+      >
+        Product Service chưa cung cấp endpoint đổi <code>approvalStatus</code> cho
+        danh mục (chỉ có CRUD). Giao diện hiển thị trạng thái để admin theo dõi,
+        nhưng danh mục mới vẫn ở Chờ duyệt cho tới khi backend bổ sung endpoint
+        duyệt.
+      </Alert>
+
+      <Card className="mt-6 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+          <div className="text-sm text-slate-500">
+            Tổng cộng{" "}
+            <span className="font-semibold text-slate-800">
+              {list.data?.totalElements === undefined
+                ? "—"
+                : formatNumber(list.data.totalElements)}
+            </span>{" "}
+            danh mục
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => list.reload()}>
+            <Icon name="refresh" size={14} />
+            Làm mới
+          </Button>
+        </div>
+
+        {list.loading ? (
+          <div className="p-5">
+            <LoadingPanel label="Đang tải danh mục…" rows={4} />
+          </div>
+        ) : list.data?.content?.length ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Danh mục</th>
+                    <th>Slug</th>
+                    <th>Danh mục cha</th>
+                    <th>Thứ tự</th>
+                    <th>Trạng thái</th>
+                    <th>Hoạt động</th>
+                    <th className="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.data.content.map((category) => (
+                    <tr key={category.id}>
+                      <td>
+                        <div className="font-semibold text-slate-900">{category.name}</div>
+                        <div className="mt-0.5 max-w-xs truncate text-xs text-slate-400">
+                          {category.description || "—"}
+                        </div>
+                      </td>
+                      <td>
+                        <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                          {category.slug}
+                        </code>
+                      </td>
+                      <td>
+                        {category.parentCategoryId ? (
+                          <Badge tone="slate">
+                            {categoryMap.get(category.parentCategoryId)?.name ||
+                              category.parentCategoryId.slice(0, 8)}
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-slate-400">Gốc</span>
+                        )}
+                      </td>
+                      <td className="text-sm text-slate-600">{category.displayOrder}</td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={category.approvalStatus} />
+                          <Badge tone="slate">Chỉ đọc</Badge>
+                        </div>
+                      </td>
+                      <td>
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                            category.active ? "text-emerald-700" : "text-slate-500"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              category.active ? "bg-emerald-500" : "bg-slate-400"
+                            }`}
+                          />
+                          {category.active ? "Có" : "Không"}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2"
+                            onClick={() => {
+                              setEditing(category);
+                              setFormOpen(true);
+                            }}
+                            aria-label={`Sửa ${category.name}`}
+                          >
+                            <Icon name="edit" size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
+                            onClick={() => setDeleting(category)}
+                            aria-label={`Xoá ${category.name}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="border-t border-slate-100 px-5 py-4">
+              <Pagination
+                page={list.data.number}
+                totalPages={list.data.totalPages}
+                onPageChange={setPage}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="p-5">
+            <EmptyState
+              icon="grid"
+              title="Chưa có danh mục"
+              description="Tạo danh mục gốc trước, sau đó có thể thêm danh mục con."
+              action={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Icon name="plus" size={14} />
+                  Thêm danh mục
+                </Button>
+              }
+            />
+          </div>
+        )}
+      </Card>
+
+      <EntityFormModal
+        open={formOpen}
+        onClose={() => {
+          setFormOpen(false);
+          setEditing(null);
+        }}
+        title={editing ? "Sửa danh mục" : "Thêm danh mục"}
+        description="POST/PUT /categories. Thứ tự hiển thị dùng để sắp xếp danh mục trên storefront."
+        fields={fields}
+        initialValues={{
+          name: editing?.name || "",
+          slug: editing?.slug || "",
+          parentCategoryId: editing?.parentCategoryId || "",
+          displayOrder: editing?.displayOrder ?? 0,
+          description: editing?.description || "",
+          active: editing?.active ?? true,
+        }}
+        onSubmit={async (values) => {
+          const payload = {
+            parentCategoryId: values.parentCategoryId || null,
+            name: values.name.trim(),
+            slug: values.slug.trim(),
+            description: values.description.trim() || null,
+            displayOrder: Math.max(0, Number(values.displayOrder) || 0),
+            ...(editing ? { active: Boolean(values.active) } : {}),
+          };
+          if (editing) {
+            await api.product.put(`/categories/${editing.id}`, payload);
+            setNotice(`Đã cập nhật danh mục “${payload.name}”.`);
+          } else {
+            await api.product.post("/categories", payload);
+            setNotice(`Đã tạo danh mục “${payload.name}”.`);
+          }
+          await Promise.all([list.reload(), all.reload()]);
+        }}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          await api.product.delete(`/categories/${deleting.id}`);
+          setNotice(`Đã xoá danh mục “${deleting.name}”.`);
+          await Promise.all([list.reload(), all.reload()]);
+        }}
+        title="Xoá danh mục"
+        description={
+          deleting
+            ? `Bạn chắc chắn muốn xoá “${deleting.name}”? Thao tác sẽ thất bại nếu còn danh mục con hoặc sản phẩm tham chiếu.`
+            : ""
+        }
+        confirmLabel="Xoá danh mục"
+      />
+    </div>
+  );
+}

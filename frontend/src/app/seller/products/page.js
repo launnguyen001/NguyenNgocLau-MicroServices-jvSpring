@@ -1,0 +1,344 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import Icon from "@/components/icons";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  EntityFormModal,
+  LoadingPanel,
+  PageHeader,
+  Pagination,
+  Select,
+  StatusBadge,
+  buttonClass,
+} from "@/components/ui";
+import { useAsync } from "@/lib/hooks";
+import { api } from "@/lib/api";
+import { useSeller } from "@/lib/seller-context";
+import { formatNumber, shortId } from "@/lib/format";
+
+const PAGE_SIZE = 12;
+
+export default function SellerProductsPage() {
+  const { seller } = useSeller();
+  const sellerId = seller?.id;
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [categoryId, setCategoryId] = useState("");
+  const [creatingProduct, setCreatingProduct] = useState(null);
+  const [submissionOpen, setSubmissionOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  const data = useAsync(
+    async () => {
+      const [productsPage, listingsPage, brandsPage, categoriesPage, submissionsPage] =
+        await Promise.all([
+          api.product.get("/products?size=200&sort=name,asc"),
+          api.product.get("/listings?size=200&sort=createdAt,desc"),
+          api.product.get("/brands?size=200&sort=name,asc").catch(() => null),
+          api.product.get("/categories?size=200&sort=name,asc").catch(() => null),
+          api.product.get("/products/submissions/mine?size=100&sort=createdAt,desc"),
+        ]);
+      const byId = new Map();
+      [...(productsPage?.content || []), ...(submissionsPage?.content || [])].forEach((item) => byId.set(item.id, item));
+      return {
+        products: [...byId.values()],
+        listings: (listingsPage?.content || []).filter(
+          (item) => item.sellerId === sellerId,
+        ),
+        brands: brandsPage?.content || [],
+        categories: categoriesPage?.content || [],
+      };
+    },
+    [sellerId],
+    Boolean(sellerId),
+  );
+
+  const products = useMemo(() => data.data?.products || [], [data.data]);
+  const categories = data.data?.categories || [];
+  const approvedBrands = (data.data?.brands || []).filter((brand) => brand.approvalStatus === "APPROVED" && (brand.active ?? brand.isActive) !== false);
+  const approvedCategories = categories.filter((category) => category.approvalStatus === "APPROVED" && (category.active ?? category.isActive) !== false);
+  const brandMap = useMemo(() => {
+    const map = new Map();
+    (data.data?.brands || []).forEach((item) => map.set(item.id, item));
+    return map;
+  }, [data.data?.brands]);
+
+  const listingByProduct = useMemo(() => {
+    const map = new Map();
+    (data.data?.listings || []).forEach((item) =>
+      map.set(item.productId, item),
+    );
+    return map;
+  }, [data.data?.listings]);
+
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return products.filter((product) => {
+      if (categoryId && product.categoryId !== categoryId) return false;
+      if (!needle) return true;
+      return `${product.name} ${product.slug} ${product.description || ""}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [products, search, categoryId]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const paged = filtered.slice(
+    safePage * PAGE_SIZE,
+    safePage * PAGE_SIZE + PAGE_SIZE,
+  );
+
+  if (!seller) return null;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Catalog"
+        title="Catalog sản phẩm"
+        description="Product là mẫu dùng chung trong catalog. Listing mới là mặt hàng và giá bán riêng của cửa hàng bạn. Chọn template đã duyệt để bắt đầu bán, hoặc gửi đề xuất product mới cho admin."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => data.reload()}>
+              <Icon name="refresh" size={16} />
+              Làm mới
+            </Button>
+            <Button onClick={() => setSubmissionOpen(true)}>
+              <Icon name="plus" size={16} />
+              Đề xuất product
+            </Button>
+          </>
+        }
+      />
+
+      {notice && (
+        <Alert tone="success" className="mt-5" onClose={() => setNotice("")}>
+          {notice}
+        </Alert>
+      )}
+      {data.error && (
+        <Alert tone="danger" className="mt-5">
+          {data.error.message}
+        </Alert>
+      )}
+
+      <Card className="mt-6 overflow-hidden">
+        <div className="grid gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-[1fr_220px_auto] sm:items-center">
+          <div className="relative">
+            <Icon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(0);
+              }}
+              className="input pl-9"
+              placeholder="Tìm theo tên, slug, mô tả…"
+            />
+          </div>
+          <Select
+            value={categoryId}
+            onChange={(event) => {
+              setCategoryId(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">Tất cả danh mục</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </Select>
+          <div className="text-sm text-slate-500 sm:text-right">
+            <span className="font-semibold text-slate-800">
+              {formatNumber(filtered.length)}
+            </span>{" "}
+            sản phẩm
+          </div>
+        </div>
+
+        {data.loading ? (
+          <div className="p-5">
+            <LoadingPanel label="Đang tải catalog…" rows={4} />
+          </div>
+        ) : paged.length ? (
+          <>
+            <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
+              {paged.map((product) => {
+                const listing = listingByProduct.get(product.id);
+                const approved = product.approvalStatus === "APPROVED" && product.active !== false;
+                return (
+                  <div
+                    key={product.id}
+                    className="flex flex-col rounded-xl border border-slate-200 p-4 transition hover:border-brand-200"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                        <Icon name="box" size={20} />
+                      </div>
+                      <StatusBadge status={product.approvalStatus} />
+                    </div>
+                    <div className="mt-3 text-sm font-bold text-slate-900">
+                      {product.name}
+                    </div>
+                    <div className="mt-1 text-[11px] font-semibold text-slate-500">
+                      Template catalog
+                      {product.submittedBySellerId && (
+                        <span className="ml-1 font-normal text-slate-400">
+                          · đề xuất bởi seller {product.submittedBySellerId === sellerId ? "(bạn)" : shortId(product.submittedBySellerId, 8)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      <code>{product.slug}</code>
+                    </div>
+                    <div className="mt-2 flex-1 text-xs leading-5 text-slate-500">
+                      {product.description || "Chưa có mô tả."}
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      {brandMap.get(product.brandId) && (
+                        <Badge tone="slate">
+                          {brandMap.get(product.brandId).name}
+                        </Badge>
+                      )}
+                      <span className="font-mono">
+                        {shortId(product.id, 8)}
+                      </span>
+                    </div>
+                    <div className="mt-4 flex items-center gap-2">
+                      {listing ? (
+                        <>
+                          <Link
+                            href={`/seller/listings/${listing.id}`}
+                            className={buttonClass("secondary", "sm")}
+                          >
+                            <Icon name="eye" size={14} />
+                            Listing của bạn
+                          </Link>
+                          <StatusBadge status={listing.listingStatus} />
+                        </>
+                      ) : approved ? (
+                        <Button
+                          size="sm"
+                          onClick={() => setCreatingProduct(product)}
+                        >
+                          <Icon name="plus" size={14} />
+                          Tạo listing
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          Chờ duyệt trước khi tạo listing
+                        </span>
+                      )}
+                      <Link
+                        href={`/products/${product.id}`}
+                        target="_blank"
+                        className="btn btn-ghost btn-sm ml-auto px-2"
+                        aria-label="Xem trên cửa hàng"
+                      >
+                        <Icon name="external" size={14} />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="border-t border-slate-100 px-5 py-4">
+              <Pagination
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={setPage}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="p-5">
+            <EmptyState
+              icon="box"
+              title="Không tìm thấy sản phẩm"
+              description="Thử từ khoá khác hoặc bỏ lọc danh mục."
+            />
+          </div>
+        )}
+      </Card>
+
+      <EntityFormModal
+        open={submissionOpen}
+        onClose={() => setSubmissionOpen(false)}
+        title="Đề xuất product vào catalog"
+        description="Admin sẽ kiểm tra thông tin trước khi duyệt. Product đã duyệt trở thành template catalog dùng chung; listing và SKU của cửa hàng được tạo riêng sau đó."
+        fields={[
+          { name: "brandId", label: "Thương hiệu", type: "select", required: true, options: approvedBrands.map((brand) => ({ value: brand.id, label: brand.name })) },
+          { name: "categoryId", label: "Danh mục", type: "select", required: true, options: approvedCategories.map((category) => ({ value: category.id, label: category.name })) },
+          { name: "name", label: "Tên product", required: true, fullWidth: true },
+          { name: "slug", label: "Slug", required: true, fullWidth: true, help: "Dùng chữ thường, số và dấu gạch ngang; slug phải duy nhất." },
+          { name: "description", label: "Mô tả tham khảo", type: "textarea", rows: 4, fullWidth: true },
+        ]}
+        initialValues={{ brandId: "", categoryId: "", name: "", slug: "", description: "" }}
+        size="lg"
+        submitLabel="Gửi admin duyệt"
+        onSubmit={async (values) => {
+          await api.product.post("/products/submissions", {
+            sellerId,
+            brandId: values.brandId,
+            categoryId: values.categoryId,
+            name: values.name.trim(),
+            slug: values.slug.trim(),
+            description: values.description.trim() || null,
+          });
+          setNotice("Đã gửi product ở trạng thái chờ duyệt. Bạn có thể theo dõi trạng thái trong catalog.");
+          await data.reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={Boolean(creatingProduct)}
+        onClose={() => setCreatingProduct(null)}
+        title="Tạo listing từ sản phẩm"
+        description={
+          creatingProduct
+            ? `${creatingProduct.name} · ${creatingProduct.slug}`
+            : ""
+        }
+        fields={[
+          { name: "title", label: "Tiêu đề listing" },
+          {
+            name: "description",
+            label: "Mô tả",
+            type: "textarea",
+            rows: 5,
+            fullWidth: true,
+          },
+        ]}
+        initialValues={{
+          title: creatingProduct?.name || "",
+          description: creatingProduct?.description || "",
+        }}
+        size="lg"
+        submitLabel="Tạo listing"
+        onSubmit={async (values) => {
+          if (!creatingProduct) return;
+          await api.product.post("/listings", {
+            productId: creatingProduct.id,
+            sellerId,
+            title: values.title?.trim() || null,
+            description: values.description?.trim() || null,
+          });
+          setNotice(`Đã tạo listing DRAFT cho “${creatingProduct.name}”.`);
+          await data.reload();
+        }}
+      />
+    </div>
+  );
+}

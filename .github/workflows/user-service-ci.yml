@@ -1,0 +1,108 @@
+name: User service and marketplace contract checks
+
+on:
+  push:
+    branches: [user]
+    paths:
+      - "backend/user-service/**"
+      - "backend/product-service/**"
+      - "backend/order-service/**"
+      - "backend/shipping-service/**"
+      - "frontend/**"
+      - ".github/workflows/user-service-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/user-service/**"
+      - "backend/product-service/**"
+      - "backend/order-service/**"
+      - "backend/shipping-service/**"
+      - "frontend/**"
+      - ".github/workflows/user-service-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: user-service-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  user-service-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: user_service_test
+          POSTGRES_USER: marketplace
+          POSTGRES_PASSWORD: marketplace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketplace -d user_service_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      USER_SERVICE_DATASOURCE_URL: jdbc:postgresql://localhost:5432/user_service_test
+      USER_SERVICE_DATASOURCE_USERNAME: marketplace
+      USER_SERVICE_DATASOURCE_PASSWORD: marketplace
+      USER_SERVICE_DATASOURCE_DRIVER: org.postgresql.Driver
+      JWT_SECRET_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      USER_PAYOUT_ENCRYPTION_KEY_BASE64: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      USER_PAYOUT_ENCRYPTION_KEY_VERSION: ci-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: backend/user-service/pom.xml
+      - name: Run Flyway and User Service integration tests
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -f backend/user-service/pom.xml verify && exit 0
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 20)); fi
+          done
+          exit 1
+
+  downstream-contract-compilation:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        service: [product-service, order-service, shipping-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: backend/${{ matrix.service }}/pom.xml
+      - name: Compile downstream service and tests
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -f backend/${{ matrix.service }}/pom.xml -DskipTests package && exit 0
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 20)); fi
+          done
+          exit 1
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
