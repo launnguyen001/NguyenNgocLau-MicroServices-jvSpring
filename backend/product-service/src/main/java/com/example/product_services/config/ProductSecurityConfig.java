@@ -76,6 +76,8 @@ public class ProductSecurityConfig {
         auth
           .requestMatchers("/actuator/health")
           .permitAll()
+          .requestMatchers("/api/v1/admin/moderation/**")
+          .hasAuthority("ROLE_ADMIN")
           .requestMatchers(
             HttpMethod.PATCH,
             "/api/v1/products/*/approval",
