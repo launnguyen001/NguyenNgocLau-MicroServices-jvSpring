@@ -98,7 +98,7 @@ export default function AdminModerationPage() {
                 )}
               </div>
             ))}
-          </div> : <div className="p-6"><EmptyState icon="shieldCheck" title="Không có bản ghi" description="Không có dữ liệu ở trạng thái đang chọn." /></div>}
+          </div> : <div className="p-6"><EmptyState icon="shield" title="Không có bản ghi" description="Không có dữ liệu ở trạng thái đang chọn." /></div>}
       </Card>
     </div>
   );
