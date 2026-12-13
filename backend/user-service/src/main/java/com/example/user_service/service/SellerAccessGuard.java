@@ -27,8 +27,9 @@ public class SellerAccessGuard {
     if (isAdmin(jwt)) return MembershipRole.OWNER;
     var membership = memberships.findById(new SellerMembershipId(sellerId, UUID.fromString(jwt.getSubject())))
       .orElseThrow(() -> new AccessDeniedException("Active seller membership is required."));
-    if (membership.getMembershipStatus() != MembershipStatus.ACTIVE)
-      throw new AccessDeniedException("Active seller membership is required.");
+    if (membership.getMembershipStatus() != MembershipStatus.ACTIVE
+        || membership.getUser().getAccountStatus() != com.example.user_service.enums.AccountStatus.ACTIVE)
+      throw new AccessDeniedException("Active seller membership and user account are required.");
     SellerAccountStatus status = membership.getSellerProfile().getAccountStatus();
     if (status == SellerAccountStatus.SUSPENDED || status == SellerAccountStatus.CLOSED)
       throw new AccessDeniedException("Seller account is not operational.");
