@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/icons";
+import AddressMapFormFields from "@/components/address-map-form-fields";
 import {
   Alert,
   Badge,
@@ -384,7 +385,11 @@ export default function AdminSellerDetailPage() {
           }
           await data.reload();
         }}
-      />
+      >
+        {({ values, update }) => (
+          <AddressMapFormFields enabled={addressForm.open} values={values} update={update} />
+        )}
+      </EntityFormModal>
 
       <EntityFormModal
         open={payoutForm.open}

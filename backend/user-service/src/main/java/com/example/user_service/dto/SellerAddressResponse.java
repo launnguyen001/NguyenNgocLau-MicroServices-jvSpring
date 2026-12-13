@@ -2,6 +2,7 @@ package com.example.user_service.dto;
 
 import com.example.user_service.enums.SellerAddressType;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 public record SellerAddressResponse(
@@ -18,6 +19,8 @@ public record SellerAddressResponse(
   String ward,
   String addressLine1,
   String addressLine2,
+  BigDecimal latitude,
+  BigDecimal longitude,
   boolean defaultAddress,
   Instant createdAt,
   Instant updatedAt

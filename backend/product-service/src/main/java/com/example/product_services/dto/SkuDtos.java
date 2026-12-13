@@ -16,7 +16,8 @@ public final class SkuDtos {
       integer = 15,
       fraction = 4
     ) BigDecimal price,
-    @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency
+    @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency,
+    UUID warehouseAddressId
   ) {}
 
   public record UpdateRequest(
@@ -29,6 +30,8 @@ public final class SkuDtos {
     @NotBlank @Pattern(regexp = "ACTIVE|INACTIVE") String skuStatus
   ) {}
 
+  public record WarehouseRequest(@NotNull UUID warehouseAddressId) {}
+
   public record Response(
     UUID id,
     UUID listingId,
@@ -36,6 +39,7 @@ public final class SkuDtos {
     BigDecimal price,
     String currency,
     String skuStatus,
+    UUID warehouseAddressId,
     Instant createdAt,
     Instant updatedAt
   ) {}

@@ -15,13 +15,13 @@ import {
   SectionHeading,
   StatusBadge,
 } from "@/components/ui";
+import SellerAddressDialog from "@/components/seller/seller-address-dialog";
 import { useAsync } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import { useSeller } from "@/lib/seller-context";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateTime, valueOrDash } from "@/lib/format";
 import {
-  SELLER_ADDRESS_FIELDS as ADDRESS_FIELDS,
   SELLER_PAYOUT_FIELDS as PAYOUT_FIELDS,
   sellerAddressPayload as addressPayload,
   sellerPayoutPayload as payoutPayload,
@@ -171,14 +171,13 @@ export default function SellerSettingsPage() {
   const [deletingAddress, setDeletingAddress] = useState(null);
   const [deletingPayout, setDeletingPayout] = useState(null);
 
-  const data = useAsync(
-    async () => {
-      const [addresses, payouts] = await Promise.all([
-        api.user.get(`/sellers/${sellerId}/addresses`).catch(() => []),
-        api.user.get(`/sellers/${sellerId}/payout-accounts`).catch(() => []),
-      ]);
-      return { addresses, payouts };
-    },
+  const addressData = useAsync(
+    () => api.user.get(`/sellers/${sellerId}/addresses`),
+    [sellerId],
+    Boolean(sellerId),
+  );
+  const payoutData = useAsync(
+    () => api.user.get(`/sellers/${sellerId}/payout-accounts`),
     [sellerId],
     Boolean(sellerId),
   );
@@ -186,11 +185,11 @@ export default function SellerSettingsPage() {
   if (!seller) return null;
   if (role === "STAFF") return <Alert tone="warning" title="Không đủ quyền">Chỉ OWNER hoặc MANAGER được quản lý hồ sơ cửa hàng, địa chỉ kho và tài khoản nhận tiền.</Alert>;
 
-  const addresses = data.data?.addresses || [];
-  const payouts = data.data?.payouts || [];
+  const addresses = addressData.data || [];
+  const payouts = payoutData.data || [];
 
   const reloadAll = async () => {
-    await Promise.all([data.reload(), refreshSeller()]);
+    await Promise.allSettled([addressData.reload(), payoutData.reload(), refreshSeller()]);
   };
 
   return (
@@ -200,7 +199,7 @@ export default function SellerSettingsPage() {
         title="Hồ sơ & thanh toán"
         description={`Thông tin công khai, địa chỉ vận hành và tài khoản nhận tiền của ${seller.displayName}.`}
         actions={
-          <Button variant="secondary" onClick={() => data.reload()}>
+          <Button variant="secondary" onClick={reloadAll}>
             <Icon name="refresh" size={16} />
             Làm mới
           </Button>
@@ -212,9 +211,9 @@ export default function SellerSettingsPage() {
           {notice}
         </Alert>
       )}
-      {data.error && (
+      {(addressData.error || payoutData.error) && (
         <Alert tone="danger" className="mt-5">
-          {data.error.message}
+          {(addressData.error || payoutData.error).message}
         </Alert>
       )}
 
@@ -285,7 +284,7 @@ export default function SellerSettingsPage() {
           <SectionHeading
             icon="mapPin"
             title="Địa chỉ seller"
-            description="BUSINESS, WAREHOUSE hoặc RETURN. Mỗi loại nên có tối đa một địa chỉ mặc định."
+            description="BUSINESS, WAREHOUSE hoặc RETURN. Địa chỉ WAREHOUSE/BUSINESS được chọn làm kho xuất hàng cho từng SKU; mỗi loại nên có tối đa một địa chỉ mặc định."
             actions={
               <Button
                 size="sm"
@@ -297,10 +296,16 @@ export default function SellerSettingsPage() {
             }
           />
           <div className="mt-4 space-y-3">
-            {data.loading ? (
+            {addressData.error && !addresses.length ? (
+              <Alert tone="danger" title="Không tải được địa chỉ seller">
+                {addressData.error.message} · Kiểm tra user-service và quyền địa chỉ của thành viên.
+              </Alert>
+            ) : addressData.loading && !addresses.length ? (
               <LoadingPanel label="Đang tải địa chỉ…" rows={2} />
             ) : addresses.length ? (
-              addresses.map((address) => (
+              <>
+              {addressData.error && <Alert tone="warning">Không làm mới được danh sách từ server: {addressData.error.message}</Alert>}
+              {addresses.map((address) => (
                 <div
                   key={address.id}
                   className="rounded-xl border border-slate-200 p-4"
@@ -352,7 +357,8 @@ export default function SellerSettingsPage() {
                     </div>
                   </div>
                 </div>
-              ))
+              ))}
+              </>
             ) : (
               <EmptyState
                 icon="mapPin"
@@ -376,7 +382,9 @@ export default function SellerSettingsPage() {
           ) : null}
         />
 
-        {data.loading ? (
+        {payoutData.error ? (
+          <Alert tone="danger" className="mt-4">{payoutData.error.message}</Alert>
+        ) : payoutData.loading ? (
           <div className="mt-4">
             <LoadingPanel label="Đang tải tài khoản nhận tiền…" rows={2} />
           </div>
@@ -461,29 +469,29 @@ export default function SellerSettingsPage() {
         }}
       />
 
-      <EntityFormModal
+      <SellerAddressDialog
         open={addressForm.open}
         onClose={() => setAddressForm({ open: false, editing: null })}
-        title={
-          addressForm.editing ? "Sửa địa chỉ seller" : "Thêm địa chỉ seller"
-        }
-        fields={ADDRESS_FIELDS}
-        initialValues={addressForm.editing || {}}
-        size="lg"
-        submitLabel={addressForm.editing ? "Lưu thay đổi" : "Thêm địa chỉ"}
+        initialAddress={addressForm.editing}
         onSubmit={async (values) => {
           const payload = addressPayload(values);
+          let saved;
           if (addressForm.editing) {
-            await api.user.put(
+            saved = await api.user.put(
               `/sellers/${sellerId}/addresses/${addressForm.editing.id}`,
               payload,
             );
             setNotice("Đã cập nhật địa chỉ seller.");
           } else {
-            await api.user.post(`/sellers/${sellerId}/addresses`, payload);
+            saved = await api.user.post(`/sellers/${sellerId}/addresses`, payload);
             setNotice("Đã thêm địa chỉ seller.");
           }
-          await data.reload();
+          addressData.setData((current) => {
+            const currentAddresses = current || [];
+            return addressForm.editing
+              ? currentAddresses.map((item) => item.id === saved.id ? saved : item)
+              : [saved, ...currentAddresses];
+          });
         }}
       />
 
@@ -529,7 +537,7 @@ export default function SellerSettingsPage() {
             );
             setNotice("Đã thêm tài khoản nhận tiền.");
           }
-          await data.reload();
+          await payoutData.reload();
         }}
       />
 
@@ -541,7 +549,8 @@ export default function SellerSettingsPage() {
             `/sellers/${sellerId}/addresses/${deletingAddress.id}`,
           );
           setNotice("Đã xoá địa chỉ seller.");
-          await data.reload();
+          addressData.setData((current) => (current || []).filter((item) => item.id !== deletingAddress.id));
+          setDeletingAddress(null);
         }}
         title="Xoá địa chỉ seller"
         description={`Xoá địa chỉ ${deletingAddress?.addressType || ""} của “${
@@ -558,7 +567,7 @@ export default function SellerSettingsPage() {
             `/sellers/${sellerId}/payout-accounts/${deletingPayout.id}`,
           );
           setNotice("Đã xoá tài khoản nhận tiền.");
-          await data.reload();
+          await payoutData.reload();
         }}
         title="Xoá tài khoản nhận tiền"
         description={`Xoá tài khoản ${deletingPayout?.providerCode || ""} •••• ${

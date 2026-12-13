@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
@@ -58,6 +59,34 @@ public class UserServiceClient {
     return Boolean.TRUE.equals(allowed);
   }
 
+  /**
+   * Resolve a seller address with the caller's own token so User Service can
+   * enforce membership/ownership. Used when a seller or admin assigns a
+   * warehouse to a SKU.
+   */
+  public SellerAddressSnapshot getSellerAddress(UUID sellerId, UUID addressId) {
+    String token = currentToken();
+    try {
+      return restClient
+        .get()
+        .uri("/api/v1/sellers/{sellerId}/addresses/{addressId}", sellerId, addressId)
+        .headers(headers -> headers.setBearerAuth(token))
+        .retrieve()
+        .body(SellerAddressSnapshot.class);
+    } catch (RestClientResponseException ex) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "Warehouse address is invalid for this seller."
+      );
+    } catch (RestClientException ex) {
+      throw new ResponseStatusException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "User Service is unavailable or could not verify the warehouse address.",
+        ex
+      );
+    }
+  }
+
   private String currentToken() {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
@@ -95,5 +124,19 @@ public class UserServiceClient {
     String legalName,
     String accountStatus,
     String verificationStatus
+  ) {}
+
+  public record SellerAddressSnapshot(
+    UUID id,
+    UUID sellerId,
+    String addressType,
+    String countryCode,
+    String postalCode,
+    String region,
+    String city,
+    String district,
+    String ward,
+    String addressLine1,
+    String addressLine2
   ) {}
 }

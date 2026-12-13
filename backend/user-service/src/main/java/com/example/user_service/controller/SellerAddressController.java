@@ -25,10 +25,12 @@ public class SellerAddressController {
 
   // Checkout may read only the shipping-origin fields; contact details remain private to seller members.
   @GetMapping("/pickup")
-  public SellerPickupAddressResponse pickup(@PathVariable UUID sellerId) {
+  public SellerPickupAddressResponse pickup(@PathVariable UUID sellerId,
+      @RequestParam(required = false) UUID addressId) {
     return service.list(sellerId).stream()
       .filter(a -> a.addressType() == com.example.user_service.enums.SellerAddressType.WAREHOUSE
         || a.addressType() == com.example.user_service.enums.SellerAddressType.BUSINESS)
+      .filter(a -> addressId == null || a.id().equals(addressId))
       .sorted(java.util.Comparator
         .comparing((SellerAddressResponse a) -> a.addressType() == com.example.user_service.enums.SellerAddressType.WAREHOUSE ? 0 : 1)
         .thenComparing(SellerAddressResponse::defaultAddress, java.util.Comparator.reverseOrder()))

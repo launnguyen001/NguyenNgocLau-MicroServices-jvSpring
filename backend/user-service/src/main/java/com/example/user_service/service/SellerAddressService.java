@@ -6,12 +6,16 @@ import com.example.user_service.exception.ResourceNotFoundException;
 import com.example.user_service.mapper.AddressMapper;
 import com.example.user_service.repository.*;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
 public class SellerAddressService {
+
+  private static final Logger log = LoggerFactory.getLogger(SellerAddressService.class);
 
   private final SellerProfileRepository sellers;
   private final SellerAddressRepository addresses;
@@ -27,13 +31,19 @@ public class SellerAddressService {
     mapper = m;
   }
 
+  @Transactional(readOnly = true)
   public List<SellerAddressResponse> list(UUID sellerId) {
-    requireSeller(sellerId);
-    return addresses
-      .findAllBySellerProfile_Id(sellerId)
-      .stream()
-      .map(mapper::toResponse)
-      .toList();
+    try {
+      requireSeller(sellerId);
+      return addresses
+        .findAllBySellerProfile_Id(sellerId)
+        .stream()
+        .map(mapper::toResponse)
+        .toList();
+    } catch (RuntimeException ex) {
+      log.error("Could not list addresses for seller {}", sellerId, ex);
+      throw ex;
+    }
   }
 
   public SellerAddressResponse get(UUID sellerId, UUID id) {
@@ -41,12 +51,21 @@ public class SellerAddressService {
   }
 
   public SellerAddressResponse create(UUID sellerId, SellerAddressRequest r) {
-    var seller = requireSeller(sellerId);
-    var e = new SellerAddressEntity();
-    e.setSellerProfile(seller);
-    clearDefault(sellerId, null, r);
-    mapper.apply(e, r);
-    return mapper.toResponse(addresses.save(e));
+    try {
+      requireCoordinatePair(r);
+      var seller = requireSeller(sellerId);
+      var e = new SellerAddressEntity();
+      e.setSellerProfile(seller);
+      clearDefault(sellerId, null, r);
+      // Persist removal of an existing default before inserting the replacement.
+      // PostgreSQL enforces ux_seller_addresses_default_by_type immediately.
+      addresses.flush();
+      mapper.apply(e, r);
+      return mapper.toResponse(addresses.saveAndFlush(e));
+    } catch (RuntimeException ex) {
+      log.error("Could not create an address for seller {}", sellerId, ex);
+      throw ex;
+    }
   }
 
   public SellerAddressResponse update(
@@ -54,10 +73,12 @@ public class SellerAddressService {
     UUID id,
     SellerAddressRequest r
   ) {
+    requireCoordinatePair(r);
     var e = find(sellerId, id);
     clearDefault(sellerId, id, r);
+    addresses.flush();
     mapper.apply(e, r);
-    return mapper.toResponse(addresses.save(e));
+    return mapper.toResponse(addresses.saveAndFlush(e));
   }
 
   public void delete(UUID sellerId, UUID id) {
@@ -72,6 +93,14 @@ public class SellerAddressService {
         (except == null || !a.getId().equals(except)) &&
         a.getAddressType() == r.addressType()
       ) a.setDefaultAddress(false);
+    }
+  }
+
+  private void requireCoordinatePair(SellerAddressRequest request) {
+    if ((request.latitude() == null) != (request.longitude() == null)) {
+      throw new org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.BAD_REQUEST,
+        "Latitude and longitude must be supplied together.");
     }
   }
 

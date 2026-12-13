@@ -26,10 +26,10 @@ export const SELLER_ADDRESS_FIELDS = [
     help: "Hai chữ cái in hoa, ví dụ VN.",
   },
   { name: "postalCode", label: "Mã bưu chính" },
-  { name: "region", label: "Tỉnh / bang" },
+  { name: "region", label: "Tỉnh / bang", required: true },
   { name: "city", label: "Thành phố", required: true },
-  { name: "district", label: "Quận / huyện" },
-  { name: "ward", label: "Phường / xã" },
+  { name: "district", label: "Quận / huyện", required: true },
+  { name: "ward", label: "Phường / xã", required: true },
   {
     name: "addressLine1",
     label: "Địa chỉ dòng 1",
@@ -37,6 +37,8 @@ export const SELLER_ADDRESS_FIELDS = [
     fullWidth: true,
   },
   { name: "addressLine2", label: "Địa chỉ dòng 2", fullWidth: true },
+  { name: "latitude", type: "hidden", defaultValue: null },
+  { name: "longitude", type: "hidden", defaultValue: null },
   {
     name: "defaultAddress",
     label: "Địa chỉ mặc định",
@@ -80,6 +82,8 @@ export function sellerAddressPayload(values) {
     ward: values.ward?.trim() || null,
     addressLine1: values.addressLine1?.trim(),
     addressLine2: values.addressLine2?.trim() || null,
+    latitude: values.latitude == null ? null : Number(values.latitude),
+    longitude: values.longitude == null ? null : Number(values.longitude),
     defaultAddress: Boolean(values.defaultAddress),
   };
 }

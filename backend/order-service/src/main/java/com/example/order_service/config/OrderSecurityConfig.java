@@ -43,6 +43,12 @@ public class OrderSecurityConfig {
     return http.csrf(AbstractHttpConfigurer::disable)
       .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health").permitAll()
+        .requestMatchers("/api/v1/cart", "/api/v1/cart/**").hasAuthority("ROLE_CUSTOMER")
+        // Seller order operations have their own ownership and permission checks in
+        // OrderQueryService and OrderOperationsService. Keep them ahead of the
+        // customer-only /orders/** matcher below.
+        .requestMatchers("/api/v1/orders/operations", "/api/v1/orders/operations/**")
+          .hasAnyAuthority("ROLE_ADMIN", "ROLE_SELLER")
         .requestMatchers("/api/v1/orders/**").hasAuthority("ROLE_CUSTOMER").anyRequest().authenticated())
       .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(orderJwtConverter)))
       .build();

@@ -57,6 +57,8 @@ public class AddressMapper {
     e.setWard(r.ward());
     e.setAddressLine1(r.addressLine1());
     e.setAddressLine2(r.addressLine2());
+    e.setLatitude(r.latitude());
+    e.setLongitude(r.longitude());
     e.setDefaultAddress(Boolean.TRUE.equals(r.defaultAddress()));
   }
 
@@ -75,6 +77,8 @@ public class AddressMapper {
       e.getWard(),
       e.getAddressLine1(),
       e.getAddressLine2(),
+      e.getLatitude(),
+      e.getLongitude(),
       Boolean.TRUE.equals(e.getDefaultAddress()),
       e.getCreatedAt(),
       e.getUpdatedAt()

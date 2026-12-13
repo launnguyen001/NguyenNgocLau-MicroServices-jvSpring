@@ -27,10 +27,12 @@ public class OrderApplicationService {
   private final OrderRepository orders;
   private final OrderPersistence persistence;
   private final CheckoutClients clients;
+  private final CartService cart;
   private final long reservationTtlSeconds;
   public OrderApplicationService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients,
-    @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
-    this.orders = orders; this.persistence = persistence; this.clients = clients; this.reservationTtlSeconds = reservationTtlSeconds;
+    CartService cart, @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
+    this.orders = orders; this.persistence = persistence; this.clients = clients; this.cart = cart;
+    this.reservationTtlSeconds = reservationTtlSeconds;
   }
 
   public OrderDtos.Response create(OrderDtos.CreateRequest request, String idempotencyKey) {
@@ -57,6 +59,7 @@ public class OrderApplicationService {
     List<PreparedItem> prepared = new ArrayList<>();
     List<Reservation> reservations = new ArrayList<>();
     Set<UUID> orderSellerIds = new HashSet<>();
+    Set<UUID> warehouseIds = new HashSet<>();
     BigDecimal subtotal = BigDecimal.ZERO;
     String currency = null;
     try {
@@ -69,6 +72,9 @@ public class OrderApplicationService {
         if (!"APPROVED".equals(listing.listingStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
         if (currency != null && !currency.equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order cannot mix currencies.");
         if (!"VND".equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Carrier checkout currently supports VND orders only.");
+        if (sku.warehouseAddressId() == null)
+          throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "SKU has no assigned seller warehouse: " + sku.id());
+        warehouseIds.add(sku.warehouseAddressId());
         currency = sku.currency();
         Inventory inventory = clients.inventoryForSku(sku.id());
         UUID itemId = UUID.nameUUIDFromBytes((orderId + ":" + sku.id()).getBytes(StandardCharsets.UTF_8));
@@ -84,8 +90,11 @@ public class OrderApplicationService {
       if (totalQuantity > 60) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order may contain at most 60 units for carrier quoting.");
       if (!"GHTK".equals(request.shipping().provider()))
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Checkout currently supports GHTK; GHN requires district and ward codes in seller addresses.");
+      if (warehouseIds.size() > 1)
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can only ship from one seller warehouse. Checkout creates one order per warehouse.");
       UUID sellerId = orderSellerIds.iterator().next();
-      SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId);
+      UUID warehouseId = warehouseIds.iterator().next();
+      SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId, warehouseId);
       if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller has no warehouse/business address.");
       String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
       String destinationProvince = address.city() == null ? address.region() : address.city();
@@ -130,7 +139,10 @@ public class OrderApplicationService {
       order.getItems().add(item);
     }
     try {
-      return response(persistence.saveCreated(order));
+      OrderDtos.Response result = response(persistence.saveCreated(order));
+      try { cart.removeOrderedSkus(customerId, quantities.keySet()); }
+      catch (RuntimeException ignored) { /* the order is already durable; cart cleanup is best-effort */ }
+      return result;
     } catch (RuntimeException ex) {
       // A concurrent retry with the same key may have committed the same order and reservation.
       var concurrent = orders.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);

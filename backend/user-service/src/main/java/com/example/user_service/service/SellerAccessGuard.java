@@ -24,6 +24,9 @@ public class SellerAccessGuard {
 
   @Transactional(readOnly = true)
   public MembershipRole requireMember(UUID sellerId, Jwt jwt) {
+    if (jwt == null) {
+      throw new AccessDeniedException("An authenticated user is required for seller access.");
+    }
     if (isAdmin(jwt)) return MembershipRole.OWNER;
     var membership = memberships.findById(new SellerMembershipId(sellerId, UUID.fromString(jwt.getSubject())))
       .orElseThrow(() -> new AccessDeniedException("Active seller membership is required."));
@@ -36,6 +39,7 @@ public class SellerAccessGuard {
     return membership.getMemberRole();
   }
 
+  @Transactional(readOnly = true)
   public void requirePermission(UUID sellerId, Jwt jwt, String permission) {
     if (isAdmin(jwt)) return;
     MembershipRole role = requireMember(sellerId, jwt);

@@ -470,6 +470,8 @@ class UserServicePostgresIntegrationTest {
       "Ward 1",
       "2 Integration Street",
       null,
+      null,
+      null,
       defaultAddress
     );
   }

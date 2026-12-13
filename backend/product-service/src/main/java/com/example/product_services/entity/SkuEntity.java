@@ -34,6 +34,9 @@ public class SkuEntity {
   @Column(name = "sku_status", nullable = false, length = 16)
   private String skuStatus = "ACTIVE";
 
+  @Column(name = "warehouse_address_id")
+  private UUID warehouseAddressId;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -86,6 +89,14 @@ public class SkuEntity {
 
   public void setSkuStatus(String v) {
     skuStatus = v;
+  }
+
+  public UUID getWarehouseAddressId() {
+    return warehouseAddressId;
+  }
+
+  public void setWarehouseAddressId(UUID v) {
+    warehouseAddressId = v;
   }
 
   public Instant getCreatedAt() {

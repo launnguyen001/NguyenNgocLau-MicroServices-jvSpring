@@ -73,6 +73,11 @@ function ProductsContent() {
           name: listing.productName,
           slug: listing.productSlug,
           description: listing.description,
+          specifications: (listing.skus || [])
+            .flatMap((sku) => Object.entries(sku.attributes || {}))
+            .filter(([, value]) => value !== null && value !== "")
+            .slice(0, 3)
+            .map(([label, value]) => ({ label, value })),
           approvalStatus: "APPROVED",
           listingTitle: listing.title,
           sellerName: listing.sellerName,
@@ -262,6 +267,7 @@ function ProductsContent() {
                   category={categoryMap.get(product.categoryId)}
                   title={product.listingTitle || product.name}
                   priceLabel={product.priceLabel || undefined}
+                  specifications={product.specifications}
                   footer={product.sellerName ? (
                     <span className="truncate text-xs font-medium text-slate-500">
                       {product.priceLabel ? `${product.priceLabel} · ` : ""}{product.sellerName}

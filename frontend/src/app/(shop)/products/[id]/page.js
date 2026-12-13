@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/icons";
 import {
   Alert,
@@ -40,8 +40,11 @@ import {
 } from "@/lib/marketplace";
 
 /* ------------------------------------------------------------------ */
-/* Nhỏ gọn, dùng lại nhiều nơi                                         */
+/* Thành phần nhỏ dùng lại                                             */
 /* ------------------------------------------------------------------ */
+
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2";
 
 function Stars({ value = 0, size = 14 }) {
   return (
@@ -59,6 +62,22 @@ function Stars({ value = 0, size = 14 }) {
         />
       ))}
     </span>
+  );
+}
+
+function SectionHeading({ title, description, aside }) {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">
+          {title}
+        </h2>
+        {description && (
+          <p className="mt-1 text-sm text-slate-500">{description}</p>
+        )}
+      </div>
+      {aside}
+    </div>
   );
 }
 
@@ -85,7 +104,10 @@ function SellerCircle({ href, name, size = 40, verified = false }) {
       href={href}
       title={`Xem gian hàng ${name}`}
       aria-label={`Xem gian hàng ${name}`}
-      className="group relative inline-flex shrink-0 rounded-full ring-2 ring-white transition hover:ring-brand-300 focus-visible:outline-none focus-visible:ring-brand-500"
+      className={cn(
+        "group relative inline-flex shrink-0 rounded-full ring-2 ring-white transition hover:ring-brand-300",
+        focusRing,
+      )}
     >
       <Avatar name={name} size={size} />
       {verified && (
@@ -94,6 +116,377 @@ function SellerCircle({ href, name, size = 40, verified = false }) {
         </span>
       )}
     </Link>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Thư viện ảnh                                                        */
+/* ------------------------------------------------------------------ */
+
+function Gallery({ items, active, onChange, name }) {
+  const urls = items.map((media) => media.mediaUrl);
+  const index = Math.max(0, urls.indexOf(active));
+  const hasMany = urls.length > 1;
+
+  const step = (delta) => {
+    if (!hasMany) return;
+    onChange(urls[(index + delta + urls.length) % urls.length]);
+  };
+
+  return (
+    <div>
+      <div
+        tabIndex={hasMany ? 0 : -1}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowLeft") step(-1);
+          if (event.key === "ArrowRight") step(1);
+        }}
+        className={cn(
+          "group relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-500 via-teal-600 to-slate-900",
+          focusRing,
+        )}
+      >
+        {active ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={active}
+            alt={name}
+            className="h-full w-full object-cover"
+            onError={() => onChange("")}
+          />
+        ) : (
+          <>
+            <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_20%_20%,white,transparent_35%),radial-gradient(circle_at_80%_70%,white,transparent_30%)]" />
+            <span className="relative text-8xl font-black text-white/90">
+              {initials(name)}
+            </span>
+          </>
+        )}
+
+        {hasMany && (
+          <>
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              aria-label="Ảnh trước"
+              className={cn(
+                "absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 opacity-0 shadow-md backdrop-blur transition hover:bg-white group-hover:opacity-100 group-focus-within:opacity-100 max-lg:opacity-100",
+                focusRing,
+              )}
+            >
+              <Icon name="chevronRight" size={18} className="rotate-180" />
+            </button>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              aria-label="Ảnh sau"
+              className={cn(
+                "absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 opacity-0 shadow-md backdrop-blur transition hover:bg-white group-hover:opacity-100 group-focus-within:opacity-100 max-lg:opacity-100",
+                focusRing,
+              )}
+            >
+              <Icon name="chevronRight" size={18} />
+            </button>
+            <span className="absolute bottom-3 right-3 rounded-full bg-slate-900/70 px-2.5 py-1 text-xs font-medium tabular-nums text-white backdrop-blur">
+              {index + 1} / {urls.length}
+            </span>
+          </>
+        )}
+      </div>
+
+      {hasMany && (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {items.slice(0, 10).map((media) => (
+            <button
+              key={media.id}
+              type="button"
+              onClick={() => onChange(media.mediaUrl)}
+              aria-label="Xem ảnh"
+              aria-current={active === media.mediaUrl}
+              className={cn(
+                "h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-100 transition sm:h-20 sm:w-20",
+                active === media.mediaUrl
+                  ? "border-brand-500"
+                  : "border-transparent opacity-60 hover:opacity-100",
+                focusRing,
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={media.thumbnailUrl || media.mediaUrl}
+                alt={media.altText || name}
+                className="h-full w-full object-cover"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Panel SKU đang chọn: thông số + thêm vào giỏ (sticky bên phải)       */
+/* ------------------------------------------------------------------ */
+
+function SpecList({ attributes }) {
+  const [showAll, setShowAll] = useState(false);
+  const entries = Object.entries(attributes || {});
+  const LIMIT = 8;
+  const visible = showAll ? entries : entries.slice(0, LIMIT);
+
+  if (!entries.length) {
+    return (
+      <p className="rounded-xl bg-slate-50 px-3 py-4 text-center text-sm text-slate-500">
+        Nhà bán chưa cung cấp thông số cho phiên bản này.
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      <dl className="overflow-hidden rounded-xl border border-slate-200 text-sm">
+        {visible.map(([name, value], index) => (
+          <div
+            key={name}
+            className={cn(
+              "grid grid-cols-[40%_minmax(0,1fr)] gap-3 px-3 py-2.5",
+              index % 2 === 0 ? "bg-slate-50/80" : "bg-white",
+            )}
+          >
+            <dt className="text-slate-500">{name}</dt>
+            <dd className="break-words font-medium text-slate-900">
+              {String(value)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {entries.length > LIMIT && (
+        <button
+          type="button"
+          onClick={() => setShowAll((value) => !value)}
+          className={cn(
+            "mt-2 inline-flex items-center gap-1 rounded-md text-xs font-semibold text-brand-700 hover:text-brand-800",
+            focusRing,
+          )}
+        >
+          {showAll ? "Thu gọn" : `Xem tất cả ${entries.length} thông số`}
+          <Icon
+            name="chevronDown"
+            size={13}
+            className={cn("transition", showAll && "rotate-180")}
+          />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SelectedSkuPanel({
+  entry,
+  offers,
+  onSelect,
+  quantity,
+  onQuantityChange,
+  onAddToCart,
+  saving,
+  added,
+  message,
+  messageTone,
+  canCheckout,
+  loginHref,
+}) {
+  if (!entry) {
+    return (
+      <Card className="p-5">
+        <EmptyState
+          icon="store"
+          title="Chưa có phiên bản để chọn"
+          description="Sản phẩm này chưa có nhà bán nào niêm yết SKU."
+        />
+      </Card>
+    );
+  }
+
+  const { sku, offer } = entry;
+  const totalSkus = offers.reduce(
+    (sum, item) => sum + (item.listing.skus || []).length,
+    0,
+  );
+  const buyable = offer.isApproved && sku.skuStatus === "ACTIVE";
+  const blockedReason = !offer.isApproved
+    ? "Listing này chưa được duyệt nên chưa thể đặt mua."
+    : sku.skuStatus !== "ACTIVE"
+      ? "Phiên bản này hiện không hoạt động."
+      : "";
+  const subtotal = Number(sku.price) * quantity;
+
+  return (
+    <Card className="overflow-hidden">
+      {/* Phiên bản + giá */}
+      <div className="space-y-4 border-b border-slate-100 p-5">
+        {totalSkus > 1 ? (
+          <Field label="Phiên bản">
+            <Select
+              value={sku.id}
+              onChange={(event) => onSelect(event.target.value)}
+            >
+              {offers
+                .filter((item) => (item.listing.skus || []).length > 0)
+                .map((item) => (
+                  <optgroup key={item.listing.id} label={item.displayName}>
+                    {item.listing.skus.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.sellerSku} ·{" "}
+                        {formatMoney(option.price, option.currency)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+            </Select>
+          </Field>
+        ) : (
+          <div>
+            <div className="text-xs font-medium text-slate-500">Phiên bản</div>
+            <div className="mt-0.5 text-sm font-bold text-slate-900">
+              {sku.sellerSku}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-end justify-between gap-3">
+          <div className="text-3xl font-extrabold tracking-tight text-slate-900">
+            {formatMoney(sku.price, sku.currency)}
+          </div>
+          {sku.skuStatus && sku.skuStatus !== "ACTIVE" ? (
+            <StatusBadge status={sku.skuStatus} />
+          ) : offer.isApproved ? (
+            <Badge tone="green">Sẵn sàng đặt mua</Badge>
+          ) : (
+            <StatusBadge status={offer.listing.listingStatus} />
+          )}
+        </div>
+
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2">
+          <SellerCircle
+            href={offer.sellerHref}
+            name={offer.displayName}
+            size={28}
+            verified={offer.seller?.verificationStatus === "VERIFIED"}
+          />
+          <div className="min-w-0 flex-1 text-xs text-slate-500">
+            Bán bởi{" "}
+            <Link
+              href={offer.sellerHref}
+              className="font-semibold text-slate-900 hover:text-brand-700"
+            >
+              {offer.displayName}
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Thông số */}
+      <div className="p-5">
+        <h3 className="mb-3 text-sm font-bold text-slate-900">
+          Thông số chi tiết
+        </h3>
+        <SpecList key={sku.id} attributes={sku.attributes} />
+      </div>
+
+      {/* Mua hàng */}
+      <div className="space-y-3 border-t border-slate-100 bg-slate-50/70 p-5">
+        {message && (
+          <div
+            role="status"
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs",
+              messageTone === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-amber-200 bg-amber-50 text-amber-800",
+            )}
+          >
+            <span>{message}</span>
+            {messageTone === "success" ? (
+              <Link
+                href="/cart"
+                className="font-bold underline underline-offset-2"
+              >
+                Mở giỏ hàng
+              </Link>
+            ) : !canCheckout ? (
+              <Link
+                href={loginHref}
+                className="font-bold underline underline-offset-2"
+              >
+                Đăng nhập
+              </Link>
+            ) : null}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white">
+            <button
+              type="button"
+              aria-label="Giảm số lượng"
+              onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+              disabled={quantity <= 1}
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-l-xl text-lg leading-none text-slate-600 transition hover:bg-slate-50 hover:text-brand-700 disabled:opacity-30",
+                focusRing,
+              )}
+            >
+              −
+            </button>
+            <span
+              className="w-9 text-center text-sm font-semibold tabular-nums text-slate-900"
+              aria-live="polite"
+            >
+              {quantity}
+            </span>
+            <button
+              type="button"
+              aria-label="Tăng số lượng"
+              onClick={() => onQuantityChange(Math.min(99, quantity + 1))}
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-r-xl text-slate-600 transition hover:bg-slate-50 hover:text-brand-700",
+                focusRing,
+              )}
+            >
+              <Icon name="plus" size={14} />
+            </button>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-slate-500">Tạm tính</div>
+            <div className="text-base font-bold tabular-nums text-slate-900">
+              {formatMoney(subtotal, sku.currency)}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={!buyable || saving}
+          onClick={() => onAddToCart(sku, quantity)}
+          className={cn(
+            buttonClass("primary", "lg", "w-full"),
+            "disabled:cursor-not-allowed disabled:opacity-50",
+          )}
+        >
+          <Icon name={added ? "check" : "cart"} size={18} />
+          {saving
+            ? "Đang thêm…"
+            : added
+              ? "Đã thêm vào giỏ"
+              : "Thêm vào giỏ hàng"}
+        </button>
+
+        {blockedReason && (
+          <p className="text-xs leading-5 text-slate-500">{blockedReason}</p>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -172,7 +565,7 @@ function ReviewForm({ product, onCreated }) {
     <form onSubmit={submit} className="space-y-3">
       {error && <Alert tone="danger">{error}</Alert>}
       {success && <Alert tone="success">{success}</Alert>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Số sao" required>
           <Select
             value={rating}
@@ -219,27 +612,243 @@ function ReviewForm({ product, onCreated }) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Khu vực đánh giá (phía dưới trang)                                   */
+/* ------------------------------------------------------------------ */
+
+function ReviewsSection({
+  product,
+  reviews,
+  loading,
+  average,
+  distribution,
+  onCreated,
+}) {
+  const PAGE = 5;
+  const [filter, setFilter] = useState(0);
+  const [visible, setVisible] = useState(PAGE);
+  const [showForm, setShowForm] = useState(false);
+
+  const filtered = filter
+    ? reviews.filter((review) => review.rating === filter)
+    : reviews;
+  const shown = filtered.slice(0, visible);
+
+  return (
+    <section
+      id="reviews"
+      className="mt-14 scroll-mt-24 border-t border-slate-200 pt-10"
+    >
+      <SectionHeading
+        title="Đánh giá từ khách hàng"
+        description="Chỉ hiển thị đánh giá đã được duyệt."
+        aside={
+          <button
+            type="button"
+            onClick={() => setShowForm((value) => !value)}
+            aria-expanded={showForm}
+            className={buttonClass("secondary", "sm")}
+          >
+            <Icon name="star" size={14} />
+            {showForm ? "Đóng form" : "Viết đánh giá"}
+          </button>
+        }
+      />
+
+      {showForm && (
+        <Card className="mt-5 p-5">
+          <ReviewForm product={product} onCreated={onCreated} />
+        </Card>
+      )}
+
+      <div className="mt-6 grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
+        {/* Tóm tắt điểm */}
+        <Card className="self-start p-5">
+          <div className="flex items-center gap-4">
+            <div className="text-5xl font-extrabold tracking-tight text-slate-900">
+              {average ? average.toFixed(1) : "—"}
+            </div>
+            <div>
+              <Stars value={average || 0} size={18} />
+              <div className="mt-1 text-xs text-slate-500">
+                {reviews.length} đánh giá
+              </div>
+            </div>
+          </div>
+          <div className="mt-5 space-y-1" role="group" aria-label="Lọc theo số sao">
+            {distribution.map(({ star, count }) => {
+              const percent = reviews.length ? (count / reviews.length) * 100 : 0;
+              const active = filter === star;
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  disabled={!count}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setFilter(active ? 0 : star);
+                    setVisible(PAGE);
+                  }}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition",
+                    active
+                      ? "bg-brand-50 text-brand-800"
+                      : "text-slate-500 hover:bg-slate-50 disabled:hover:bg-transparent",
+                    "disabled:cursor-default disabled:opacity-60",
+                    focusRing,
+                  )}
+                >
+                  <span className="w-9 shrink-0 text-left font-medium">
+                    {star} sao
+                  </span>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                    <span
+                      className="block h-full rounded-full bg-amber-400"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </span>
+                  <span className="w-5 shrink-0 text-right tabular-nums">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        {/* Danh sách */}
+        <div className="min-w-0">
+          {filter > 0 && (
+            <div className="mb-3 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              <span>
+                Đang xem <strong>{filter} sao</strong> ({filtered.length} đánh
+                giá)
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilter(0)}
+                className={cn(
+                  "rounded-md text-xs font-semibold text-brand-700 hover:text-brand-800",
+                  focusRing,
+                )}
+              >
+                Xem tất cả
+              </button>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            {shown.map((review) => (
+              <article
+                key={review.id}
+                className="rounded-2xl border border-slate-200 bg-white p-5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Stars value={review.rating} />
+                    <span className="text-xs font-semibold text-slate-700">
+                      {review.rating}/5
+                    </span>
+                  </div>
+                  <time className="shrink-0 text-xs text-slate-400">
+                    {formatDateTime(review.createdAt)}
+                  </time>
+                </div>
+                {review.title && (
+                  <h3 className="mt-2.5 text-sm font-bold text-slate-900">
+                    {review.title}
+                  </h3>
+                )}
+                {review.body && (
+                  <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
+                    {review.body}
+                  </p>
+                )}
+              </article>
+            ))}
+
+            {!loading && !filtered.length && (
+              <EmptyState
+                icon="star"
+                title={filter ? `Chưa có đánh giá ${filter} sao` : "Chưa có đánh giá"}
+                description={
+                  filter
+                    ? "Thử bỏ bộ lọc để xem các đánh giá khác."
+                    : "Hãy là người đầu tiên chia sẻ cảm nhận về sản phẩm."
+                }
+              />
+            )}
+          </div>
+
+          {filtered.length > visible && (
+            <button
+              type="button"
+              onClick={() => setVisible((value) => value + PAGE)}
+              className={cn(buttonClass("secondary", "md"), "mt-4 w-full")}
+            >
+              Xem thêm {Math.min(PAGE, filtered.length - visible)} đánh giá
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Trang chính                                                         */
 /* ------------------------------------------------------------------ */
 
 export default function ProductDetailPage() {
   const params = useParams();
   const id = params?.id;
-  const { session } = useAuth();
+  const { session, hasRole } = useAuth();
   const [activeImage, setActiveImage] = useState("");
   const [reviewVersion, setReviewVersion] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [cartMessage, setCartMessage] = useState("");
+  const [descExpanded, setDescExpanded] = useState(false);
 
-  const addToCart = (listing, sku) => {
-    const key = "nnl-marketplace.cart";
-    let cart = [];
-    try { cart = JSON.parse(window.localStorage.getItem(key) || "[]"); } catch { cart = []; }
-    const existing = cart.find((item) => item.skuId === sku.id);
-    if (existing) existing.quantity += 1;
-    else cart.push({ skuId: sku.id, listingId: listing.id, productId: detail.data?.product?.id, sellerId: listing.sellerId, productName: detail.data?.product?.name || "Sản phẩm", listingTitle: listing.title || "", skuLabel: sku.sellerSku, price: sku.price, currency: sku.currency, quantity: 1 });
-    window.localStorage.setItem(key, JSON.stringify(cart));
-    setCartMessage(`Đã thêm ${sku.sellerSku} vào giỏ hàng.`);
+  // SKU đang chọn + giỏ hàng
+  const [selectedSkuId, setSelectedSkuId] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [cartMessage, setCartMessage] = useState("");
+  const [cartTone, setCartTone] = useState("info");
+  const [cartSaving, setCartSaving] = useState(false);
+  const [cartAdded, setCartAdded] = useState(false);
+  const skuPanelRef = useRef(null);
+  const addedTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(addedTimer.current), []);
+
+  const canCheckout = Boolean(session) && hasRole("CUSTOMER");
+
+  const addToCart = async (sku, qty) => {
+    if (!session) {
+      setCartTone("info");
+      setCartMessage("Vui lòng đăng nhập tài khoản khách hàng để thêm vào giỏ.");
+      return;
+    }
+    if (!hasRole("CUSTOMER")) {
+      setCartTone("info");
+      setCartMessage(
+        "Tài khoản hiện tại không có quyền mua hàng. Hãy dùng tài khoản CUSTOMER.",
+      );
+      return;
+    }
+    setCartSaving(true);
+    setCartMessage("");
+    try {
+      await api.order.post("/cart/items", { skuId: sku.id, quantity: qty });
+      setCartTone("success");
+      setCartMessage(`Đã thêm ${qty} × ${sku.sellerSku} vào giỏ hàng.`);
+      setCartAdded(true);
+      clearTimeout(addedTimer.current);
+      addedTimer.current = setTimeout(() => setCartAdded(false), 2500);
+    } catch (error) {
+      setCartTone("info");
+      setCartMessage(error?.message || "Không thêm được vào giỏ hàng.");
+    } finally {
+      setCartSaving(false);
+    }
   };
 
   const detail = useAsync(
@@ -269,7 +878,24 @@ export default function ProductDetailPage() {
           media: media.status === "fulfilled" ? media.value : [],
           highlights:
             highlights.status === "fulfilled" ? highlights.value : [],
-          skus: skus.status === "fulfilled" ? skus.value : [],
+          skus:
+            skus.status === "fulfilled"
+              ? await Promise.all(
+                skus.value.map(async (sku) => {
+                  try {
+                    const specification = await api.product.get(
+                      `/skus/${sku.id}/specifications`,
+                    );
+                    return {
+                      ...sku,
+                      attributes: specification.attributes || {},
+                    };
+                  } catch {
+                    return { ...sku, attributes: {} };
+                  }
+                }),
+              )
+              : [],
         };
       });
 
@@ -300,7 +926,7 @@ export default function ProductDetailPage() {
   const reviews = useAsync(
     () =>
       api.product.get(
-        qs(`/reviews`, { productId: id, size: 20, sort: "createdAt,desc" }),
+        qs(`/reviews`, { productId: id, size: 50, sort: "createdAt,desc" }),
       ),
     [id, reviewVersion],
   );
@@ -311,27 +937,85 @@ export default function ProductDetailPage() {
     return map;
   }, [sellers.data]);
 
-  const sellerOffers = (detail.data?.listings || [])
-    .map((listing) => {
-      const seller = sellerMap.get(listing.sellerId) || null;
-      const priceStats = getSkuPriceStats(listing.skus);
-      return {
-        listing,
-        seller,
-        displayName: sellerDisplayName(seller, listing.sellerId),
-        sellerHref: "/sellers/" + listing.sellerId,
-        priceLabel: formatPriceRange(listing.skus),
-        minPrice: priceStats?.min ?? Number.POSITIVE_INFINITY,
-        isApproved: isApprovedOrActiveListing(listing.listingStatus),
-      };
-    })
-    .sort((a, b) => {
-      if (a.isApproved !== b.isApproved) return a.isApproved ? -1 : 1;
-      if (a.minPrice !== b.minPrice) return a.minPrice - b.minPrice;
-      return new Date(b.listing.updatedAt).getTime() - new Date(a.listing.updatedAt).getTime();
-    });
+  const sellerOffers = useMemo(
+    () =>
+      (detail.data?.listings || [])
+        .map((listing) => {
+          const seller = sellerMap.get(listing.sellerId) || null;
+          const priceStats = getSkuPriceStats(listing.skus);
+          return {
+            listing,
+            seller,
+            displayName: sellerDisplayName(seller, listing.sellerId),
+            sellerHref: "/sellers/" + listing.sellerId,
+            priceLabel: formatPriceRange(listing.skus),
+            minPrice: priceStats?.min ?? Number.POSITIVE_INFINITY,
+            isApproved: isApprovedOrActiveListing(listing.listingStatus),
+          };
+        })
+        .sort((a, b) => {
+          if (a.isApproved !== b.isApproved) return a.isApproved ? -1 : 1;
+          if (a.minPrice !== b.minPrice) return a.minPrice - b.minPrice;
+          return (
+            new Date(b.listing.updatedAt).getTime() -
+            new Date(a.listing.updatedAt).getTime()
+          );
+        }),
+    [detail.data, sellerMap],
+  );
 
-  const mediaItems = (detail.data?.listings || []).flatMap(listing => listing.media || []);
+  // Danh sách phẳng mọi SKU kèm nhà bán/listing của nó
+  const skuEntries = useMemo(
+    () =>
+      sellerOffers.flatMap((offer) =>
+        (offer.listing.skus || []).map((sku) => ({ sku, offer })),
+      ),
+    [sellerOffers],
+  );
+
+  // Tự chọn SKU mặc định: SKU mua được đầu tiên (nhà bán giá tốt nhất)
+  useEffect(() => {
+    if (!skuEntries.length) {
+      if (selectedSkuId) setSelectedSkuId("");
+      return;
+    }
+    if (skuEntries.some((entry) => entry.sku.id === selectedSkuId)) return;
+    const pick =
+      skuEntries.find(
+        (entry) => entry.offer.isApproved && entry.sku.skuStatus === "ACTIVE",
+      ) || skuEntries[0];
+    setSelectedSkuId(pick.sku.id);
+  }, [skuEntries, selectedSkuId]);
+
+  const selectedEntry = useMemo(
+    () => skuEntries.find((entry) => entry.sku.id === selectedSkuId) || null,
+    [skuEntries, selectedSkuId],
+  );
+
+  const selectSku = (skuId, { scroll = false } = {}) => {
+    if (skuId === selectedSkuId) return;
+    setSelectedSkuId(skuId);
+    setQuantity(1);
+    setCartMessage("");
+    setCartAdded(false);
+    // Màn hình nhỏ: panel nằm bên dưới, cuộn tới để người dùng thấy thông số
+    if (
+      scroll &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 1023px)").matches
+    ) {
+      skuPanelRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }
+  };
+
+  const mediaItems = useMemo(
+    () =>
+      (detail.data?.listings || []).flatMap((listing) => listing.media || []),
+    [detail.data],
+  );
 
   useEffect(() => {
     if (!mediaItems.length) {
@@ -344,7 +1028,10 @@ export default function ProductDetailPage() {
     );
   }, [mediaItems]);
 
-  const approvedReviews = useMemo(() => reviews.data?.content || [], [reviews.data?.content]);
+  const approvedReviews = useMemo(
+    () => reviews.data?.content || [],
+    [reviews.data?.content],
+  );
   const average = useMemo(
     () =>
       approvedReviews.length > 0
@@ -416,14 +1103,22 @@ export default function ProductDetailPage() {
   const loginHref = `/login?next=${encodeURIComponent(`/products/${product.id}`)}`;
   const multiSeller = sellerOffers.length > 1;
   const bestOfferId = multiSeller
-    ? sellerOffers.find((offer) => offer.isApproved && Number.isFinite(offer.minPrice))
-      ?.listing.id
+    ? sellerOffers.find(
+      (offer) => offer.isApproved && Number.isFinite(offer.minPrice),
+    )?.listing.id
     : null;
   const visibleSellers = sellerOffers.slice(0, 5);
   const hiddenSellerCount = sellerOffers.length - visibleSellers.length;
+  const description = product.description || "";
+  const longDescription = description.length > 480;
+
+  const mobileBuyable =
+    selectedEntry &&
+    selectedEntry.offer.isApproved &&
+    selectedEntry.sku.skuStatus === "ACTIVE";
 
   return (
-    <div className="shop-container py-6 lg:py-10">
+    <div className="shop-container py-6 pb-28 lg:py-10 lg:pb-10">
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
@@ -444,55 +1139,15 @@ export default function ProductDetailPage() {
 
       {/* ============================ HERO ============================ */}
       <section className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-12">
-        {/* Gallery */}
         <div className="lg:sticky lg:top-24 lg:self-start">
-          <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-emerald-500 via-teal-600 to-slate-900">
-            {activeImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={activeImage}
-                alt={product.name}
-                className="h-full w-full object-cover"
-                onError={() => setActiveImage("")}
-              />
-            ) : (
-              <>
-                <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_20%_20%,white,transparent_35%),radial-gradient(circle_at_80%_70%,white,transparent_30%)]" />
-                <span className="relative text-8xl font-black text-white/90">
-                  {initials(product.name)}
-                </span>
-              </>
-            )}
-          </div>
-
-          {mediaItems.length > 1 && (
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-              {mediaItems.slice(0, 10).map((media) => (
-                <button
-                  key={media.id}
-                  type="button"
-                  onClick={() => setActiveImage(media.mediaUrl)}
-                  aria-label="Xem ảnh"
-                  className={cn(
-                    "h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-100 transition sm:h-20 sm:w-20",
-                    activeImage === media.mediaUrl
-                      ? "border-brand-500"
-                      : "border-transparent opacity-70 hover:opacity-100",
-                  )}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={media.thumbnailUrl || media.mediaUrl}
-                    alt={media.altText || product.name}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              ))}
-            </div>
-          )}
+          <Gallery
+            items={mediaItems}
+            active={activeImage}
+            onChange={setActiveImage}
+            name={product.name}
+          />
         </div>
 
-        {/* Thông tin chính */}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {brand && <Badge tone="blue">{brand.name}</Badge>}
@@ -539,23 +1194,13 @@ export default function ProductDetailPage() {
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2">
-              {session ? (
-                <a
-                  href="#seller-offers"
-                  className={buttonClass("primary", "lg", "flex-1")}
-                >
-                  <Icon name="store" size={18} />
-                  {multiSeller ? "Chọn nhà bán" : "Xem chào bán"}
-                </a>
-              ) : (
-                <Link
-                  href={loginHref}
-                  className={buttonClass("primary", "lg", "flex-1")}
-                >
-                  <Icon name="cart" size={18} />
-                  Đăng nhập để mua
-                </Link>
-              )}
+              <a
+                href="#seller-offers"
+                className={buttonClass("primary", "lg", "flex-1")}
+              >
+                <Icon name="store" size={18} />
+                {multiSeller ? "Chọn nhà bán & phiên bản" : "Chọn phiên bản"}
+              </a>
               <button
                 type="button"
                 onClick={handleShare}
@@ -566,6 +1211,25 @@ export default function ProductDetailPage() {
               </button>
             </div>
           </div>
+
+          {/* Điểm nổi bật */}
+          {highlights.length > 0 && (
+            <ul className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {highlights.map((text) => (
+                <li
+                  key={text}
+                  className="flex gap-2 text-sm leading-6 text-slate-600"
+                >
+                  <Icon
+                    name="check"
+                    size={16}
+                    className="mt-1 shrink-0 text-brand-600"
+                  />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
 
           {/* Nhà bán: avatar tròn bấm để sang tường */}
           {sellerOffers.length > 0 && (
@@ -628,7 +1292,8 @@ export default function ProductDetailPage() {
                       name={sellerOffers[0].displayName}
                       size={44}
                       verified={
-                        sellerOffers[0].seller?.verificationStatus === "VERIFIED"
+                        sellerOffers[0].seller?.verificationStatus ===
+                        "VERIFIED"
                       }
                     />
                     <div className="min-w-0">
@@ -667,38 +1332,44 @@ export default function ProductDetailPage() {
               )}
             </div>
           )}
-
-          {/* Điểm nổi bật */}
-          {highlights.length > 0 && (
-            <ul className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-              {highlights.map((text) => (
-                <li
-                  key={text}
-                  className="flex gap-2 text-sm leading-6 text-slate-600"
-                >
-                  <Icon
-                    name="check"
-                    size={16}
-                    className="mt-1 shrink-0 text-brand-600"
-                  />
-                  {text}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       </section>
 
       {/* ========================= NỘI DUNG ========================= */}
-      <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-12">
+      <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-14">
           {/* Mô tả */}
           <section id="description" className="scroll-mt-24">
-            <h2 className="text-xl font-bold text-slate-900">Mô tả sản phẩm</h2>
-            <p className="mt-3 max-w-3xl whitespace-pre-line text-[15px] leading-7 text-slate-600">
-              {product.description ||
-                "Nhà bán chưa cung cấp mô tả chi tiết cho sản phẩm này."}
-            </p>
+            <SectionHeading title="Mô tả sản phẩm" />
+            <div className="relative mt-3 max-w-3xl">
+              <p
+                className={cn(
+                  "whitespace-pre-line text-[15px] leading-7 text-slate-600",
+                  longDescription && !descExpanded && "line-clamp-6",
+                )}
+              >
+                {description ||
+                  "Nhà bán chưa cung cấp mô tả chi tiết cho sản phẩm này."}
+              </p>
+              {longDescription && (
+                <button
+                  type="button"
+                  onClick={() => setDescExpanded((value) => !value)}
+                  aria-expanded={descExpanded}
+                  className={cn(
+                    "mt-2 inline-flex items-center gap-1 rounded-md text-sm font-semibold text-brand-700 hover:text-brand-800",
+                    focusRing,
+                  )}
+                >
+                  {descExpanded ? "Thu gọn" : "Xem thêm"}
+                  <Icon
+                    name="chevronDown"
+                    size={14}
+                    className={cn("transition", descExpanded && "rotate-180")}
+                  />
+                </button>
+              )}
+            </div>
             <dl className="mt-5 grid max-w-md grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm">
               <div>
                 <dt className="text-slate-500">Danh mục</dt>
@@ -715,21 +1386,17 @@ export default function ProductDetailPage() {
             </dl>
           </section>
 
-          {/* Nhà bán & chào bán — thay thế 3 khối lặp trước đây */}
+          {/* Nhà bán & chào bán */}
           <section id="seller-offers" className="scroll-mt-24">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  Nhà bán sản phẩm này
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Bấm vào ảnh hoặc tên nhà bán để xem gian hàng.
-                </p>
-              </div>
-              <span className="shrink-0 text-sm font-semibold text-slate-500">
-                {sellerOffers.length} nhà bán
-              </span>
-            </div>
+            <SectionHeading
+              title="Chọn nhà bán & phiên bản"
+              description="Bấm vào một phiên bản để xem thông số và thêm vào giỏ hàng."
+              aside={
+                <span className="shrink-0 text-sm font-semibold text-slate-500">
+                  {sellerOffers.length} nhà bán
+                </span>
+              }
+            />
 
             <div className="mt-5 space-y-4">
               {sellerOffers.map(
@@ -743,12 +1410,16 @@ export default function ProductDetailPage() {
                 }) => {
                   const skus = listing.skus || [];
                   const isBest = listing.id === bestOfferId;
+                  const hasSelected = skus.some(
+                    (sku) => sku.id === selectedSkuId,
+                  );
                   return (
                     <Card
                       key={listing.id}
                       className={cn(
-                        "overflow-hidden",
-                        isBest && "ring-2 ring-brand-500/60",
+                        "overflow-hidden transition",
+                        hasSelected &&
+                        "border-brand-400 shadow-md ring-1 ring-brand-400/60",
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-4 p-5">
@@ -808,37 +1479,84 @@ export default function ProductDetailPage() {
                               </h3>
                             )}
                             {listing.description && (
-                              <p className="line-clamp-3 text-sm leading-6 text-slate-600">
+                              <p className="line-clamp-2 text-sm leading-6 text-slate-600">
                                 {listing.description}
                               </p>
                             )}
+
                             {skus.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {skus.map((sku) => (
-                                  <button
-                                    key={sku.id}
-                                    type="button"
-                                    disabled={!isApproved || sku.skuStatus !== "ACTIVE"}
-                                    onClick={() => addToCart(listing, sku)}
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                    title={!isApproved ? "Listing chưa được duyệt" : sku.skuStatus !== "ACTIVE" ? "SKU không hoạt động" : "Thêm vào giỏ hàng"}
-                                  >
-                                    <span className="font-semibold">{sku.sellerSku}</span>
-                                    <span className="font-semibold text-brand-700">{formatMoney(sku.price, sku.currency)}</span>
-                                    <Icon name="plus" size={12} className="text-brand-600" />
-                                  </button>
-                                ))}
+                              <div
+                                role="radiogroup"
+                                aria-label={`Phiên bản của ${displayName}`}
+                                className="grid gap-2 sm:grid-cols-2"
+                              >
+                                {skus.map((sku) => {
+                                  const selected = sku.id === selectedSkuId;
+                                  const inactive =
+                                    !isApproved || sku.skuStatus !== "ACTIVE";
+                                  const hint = Object.values(sku.attributes || {})
+                                    .slice(0, 3)
+                                    .map(String)
+                                    .join(" · ");
+                                  return (
+                                    <button
+                                      key={sku.id}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={selected}
+                                      onClick={() =>
+                                        selectSku(sku.id, { scroll: true })
+                                      }
+                                      className={cn(
+                                        "flex min-w-0 flex-col gap-0.5 rounded-xl border bg-white px-3.5 py-2.5 text-left transition",
+                                        selected
+                                          ? "border-brand-500 bg-brand-50/60 ring-1 ring-brand-500"
+                                          : "border-slate-200 hover:border-slate-300 hover:shadow-sm",
+                                        inactive && !selected && "opacity-60",
+                                        focusRing,
+                                      )}
+                                    >
+                                      <span className="flex items-center justify-between gap-2">
+                                        <span className="truncate text-sm font-semibold text-slate-900">
+                                          {sku.sellerSku}
+                                        </span>
+                                        <span
+                                          className={cn(
+                                            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                                            selected
+                                              ? "border-brand-500 bg-brand-500 text-white"
+                                              : "border-slate-300",
+                                          )}
+                                          aria-hidden="true"
+                                        >
+                                          {selected && (
+                                            <Icon name="check" size={10} />
+                                          )}
+                                        </span>
+                                      </span>
+                                      <span className="text-sm font-bold text-brand-700">
+                                        {formatMoney(sku.price, sku.currency)}
+                                      </span>
+                                      {hint && (
+                                        <span className="truncate text-xs text-slate-500">
+                                          {hint}
+                                        </span>
+                                      )}
+                                      {inactive && (
+                                        <span className="text-[11px] font-medium text-amber-700">
+                                          {!isApproved
+                                            ? "Listing chờ duyệt"
+                                            : "Tạm ngừng bán"}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
                         )}
 
-                      {cartMessage && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-100 bg-brand-50 px-5 py-3 text-xs text-brand-800">
-                          <span>{cartMessage}</span>
-                          <Link href="/cart" className="font-bold underline underline-offset-2">Mở giỏ hàng</Link>
-                        </div>
-                      )}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3">
                         <span className="text-xs text-slate-400">
                           Cập nhật {formatDateTime(listing.updatedAt)}
@@ -873,98 +1591,28 @@ export default function ProductDetailPage() {
               )}
             </div>
           </section>
-
-          {/* Danh sách đánh giá */}
-          <section id="reviews" className="scroll-mt-24">
-            <h2 className="text-xl font-bold text-slate-900">
-              Đánh giá từ khách hàng
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Chỉ hiển thị đánh giá đã được duyệt.
-            </p>
-
-            <div className="mt-5 space-y-3">
-              {approvedReviews.map((review) => (
-                <article
-                  key={review.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <Stars value={review.rating} />
-                    <time className="shrink-0 text-xs text-slate-400">
-                      {formatDateTime(review.createdAt)}
-                    </time>
-                  </div>
-                  {review.title && (
-                    <h3 className="mt-2 text-sm font-bold text-slate-900">
-                      {review.title}
-                    </h3>
-                  )}
-                  {review.body && (
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      {review.body}
-                    </p>
-                  )}
-                </article>
-              ))}
-              {!reviews.loading && !approvedReviews.length && (
-                <EmptyState
-                  icon="star"
-                  title="Chưa có đánh giá"
-                  description="Hãy là người đầu tiên chia sẻ cảm nhận về sản phẩm."
-                />
-              )}
-            </div>
-          </section>
         </div>
 
-        {/* Cột phải: tóm tắt đánh giá + viết đánh giá */}
-        <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-          <Card className="p-5">
-            <div className="flex items-center gap-4">
-              <div className="text-4xl font-extrabold text-slate-900">
-                {average ? average.toFixed(1) : "—"}
-              </div>
-              <div>
-                <Stars value={average || 0} size={16} />
-                <div className="mt-1 text-xs text-slate-500">
-                  {approvedReviews.length} đánh giá
-                </div>
-              </div>
-            </div>
-            <div className="mt-4 space-y-1.5">
-              {distribution.map(({ star, count }) => {
-                const percent = approvedReviews.length
-                  ? (count / approvedReviews.length) * 100
-                  : 0;
-                return (
-                  <div
-                    key={star}
-                    className="flex items-center gap-2 text-xs text-slate-500"
-                  >
-                    <span className="w-8 shrink-0">{star} sao</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-amber-400"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                    <span className="w-5 shrink-0 text-right">{count}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-
-          <Card className="p-5">
-            <h3 className="mb-3 text-sm font-bold text-slate-900">
-              Viết đánh giá
-            </h3>
-            <ReviewForm
-              product={product}
-              onCreated={() => setReviewVersion((value) => value + 1)}
-            />
-          </Card>
+        {/* Cột phải (sticky): thông số SKU đang chọn + thêm vào giỏ */}
+        <aside
+          ref={skuPanelRef}
+          aria-label="Thông số và mua phiên bản đang chọn"
+          className="scroll-mt-24 space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+        >
+          <SelectedSkuPanel
+            entry={selectedEntry}
+            offers={sellerOffers}
+            onSelect={(skuId) => selectSku(skuId)}
+            quantity={quantity}
+            onQuantityChange={setQuantity}
+            onAddToCart={addToCart}
+            saving={cartSaving}
+            added={cartAdded}
+            message={cartMessage}
+            messageTone={cartTone}
+            canCheckout={canCheckout}
+            loginHref={loginHref}
+          />
 
           <p className="flex gap-2 px-1 text-xs leading-5 text-slate-500">
             <Icon
@@ -977,6 +1625,57 @@ export default function ProductDetailPage() {
           </p>
         </aside>
       </div>
+
+      {/* ======================= ĐÁNH GIÁ (bên dưới) ======================= */}
+      <ReviewsSection
+        product={product}
+        reviews={approvedReviews}
+        loading={reviews.loading}
+        average={average}
+        distribution={distribution}
+        onCreated={() => setReviewVersion((value) => value + 1)}
+      />
+
+      {/* Thanh mua hàng cố định trên mobile */}
+      {selectedEntry && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-xl items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                skuPanelRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "start",
+                })
+              }
+              className={cn("min-w-0 flex-1 rounded-lg text-left", focusRing)}
+              aria-label="Xem thông số phiên bản đang chọn"
+            >
+              <div className="truncate text-xs text-slate-500">
+                {selectedEntry.sku.sellerSku} · Xem thông số
+              </div>
+              <div className="truncate text-lg font-extrabold text-slate-900">
+                {formatMoney(
+                  selectedEntry.sku.price,
+                  selectedEntry.sku.currency,
+                )}
+              </div>
+            </button>
+            <button
+              type="button"
+              disabled={!mobileBuyable || cartSaving}
+              onClick={() => addToCart(selectedEntry.sku, quantity)}
+              className={cn(
+                buttonClass("primary", "lg"),
+                "shrink-0 disabled:cursor-not-allowed disabled:opacity-50",
+              )}
+            >
+              <Icon name={cartAdded ? "check" : "cart"} size={18} />
+              {cartSaving ? "Đang thêm…" : cartAdded ? "Đã thêm" : "Thêm vào giỏ"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

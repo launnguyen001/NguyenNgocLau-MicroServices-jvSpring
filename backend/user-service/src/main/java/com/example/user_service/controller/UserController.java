@@ -5,7 +5,6 @@ import com.example.user_service.service.UserService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.data.domain.*;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -24,9 +23,34 @@ public class UserController {
   }
 
   @GetMapping
-  public Page<UserResponse> list(@PageableDefault(size = 20, sort = "createdAt",
-      direction = Sort.Direction.DESC) Pageable p) {
-    return service.list(p);
+  public Page<UserResponse> list(
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "createdAt,desc") String sort) {
+    if (page < 0 || size < 1 || size > 200) {
+      throw new org.springframework.web.server.ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "page must be non-negative and size must be between 1 and 200");
+    }
+
+    String[] parts = sort.split(",", -1);
+    if (parts.length < 1 || parts.length > 2) {
+      throw new org.springframework.web.server.ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "sort must use property,direction format");
+    }
+    String property = switch (parts[0]) {
+      case "displayName" -> "profile.displayName";
+      case "email", "phoneE164", "accountStatus", "createdAt", "updatedAt" -> parts[0];
+      default -> throw new org.springframework.web.server.ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "Unsupported user sort property: " + parts[0]);
+    };
+    Sort.Direction direction;
+    try {
+      direction = parts.length == 1 ? Sort.Direction.ASC : Sort.Direction.fromString(parts[1]);
+    } catch (IllegalArgumentException ex) {
+      throw new org.springframework.web.server.ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "Sort direction must be asc or desc");
+    }
+    return service.list(PageRequest.of(page, size, Sort.by(direction, property)));
   }
 
   @GetMapping("/{id}")

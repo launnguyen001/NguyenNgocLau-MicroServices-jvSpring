@@ -3,6 +3,7 @@ package com.example.user_service.entity;
 import com.example.user_service.enums.SellerAddressType;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -56,6 +57,12 @@ public class SellerAddressEntity {
 
   @Column(name = "address_line2", length = 255)
   private String addressLine2;
+
+  @Column(name = "latitude", precision = 10, scale = 7)
+  private BigDecimal latitude;
+
+  @Column(name = "longitude", precision = 10, scale = 7)
+  private BigDecimal longitude;
 
   @Column(name = "is_default", nullable = false)
   private Boolean defaultAddress = false;
@@ -173,6 +180,11 @@ public class SellerAddressEntity {
   public String getAddressLine2() {
     return addressLine2;
   }
+
+  public BigDecimal getLatitude() { return latitude; }
+  public void setLatitude(BigDecimal latitude) { this.latitude = latitude; }
+  public BigDecimal getLongitude() { return longitude; }
+  public void setLongitude(BigDecimal longitude) { this.longitude = longitude; }
 
   public void setAddressLine2(String addressLine2) {
     this.addressLine2 = addressLine2;

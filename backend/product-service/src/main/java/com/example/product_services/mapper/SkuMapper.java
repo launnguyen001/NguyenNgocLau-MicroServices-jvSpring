@@ -13,6 +13,7 @@ public class SkuMapper {
     e.setSellerSku(r.sellerSku().trim());
     e.setPrice(r.price());
     e.setCurrency(r.currency());
+    e.setWarehouseAddressId(r.warehouseAddressId());
     return e;
   }
 
@@ -31,6 +32,7 @@ public class SkuMapper {
       e.getPrice(),
       e.getCurrency(),
       e.getSkuStatus(),
+      e.getWarehouseAddressId(),
       e.getCreatedAt(),
       e.getUpdatedAt()
     );

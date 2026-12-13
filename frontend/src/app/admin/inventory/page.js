@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import {
@@ -210,7 +211,7 @@ export default function AdminInventoryPage() {
       <PageHeader
         eyebrow="Vận hành"
         title="Tồn kho"
-        description="Inventory không có PUT/DELETE. Mọi thay đổi phải đi qua POST /inventories/{id}/adjustments và được ghi thành movement."
+        description="Inventory không có PUT/DELETE. Mọi thay đổi phải đi qua POST /inventories/{id}/adjustments và được ghi thành movement. Kho xuất hàng được gán trên SKU."
         actions={
           <>
             <Button variant="secondary" onClick={() => list.reload()}>
@@ -292,6 +293,7 @@ export default function AdminInventoryPage() {
                 <tr>
                   <th>SKU</th>
                   <th>Sản phẩm / listing</th>
+                  <th>Kho xuất hàng</th>
                   <th>On-hand</th>
                   <th>Reserved</th>
                   <th>Available</th>
@@ -326,6 +328,25 @@ export default function AdminInventoryPage() {
                           <span className="font-mono text-xs text-slate-400">
                             {shortId(item.skuId, 12)}
                           </span>
+                        )}
+                      </td>
+                      <td className="text-xs">
+                        {sku?.warehouseAddressId ? (
+                          <span className="font-mono text-slate-600">
+                            {shortId(sku.warehouseAddressId, 8)}
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-amber-600">
+                            Chưa gán
+                          </span>
+                        )}
+                        {sku?.listingId && (
+                          <Link
+                            href={`/admin/listings/${sku.listingId}`}
+                            className="ml-2 font-semibold text-brand-700 underline underline-offset-2"
+                          >
+                            Gán
+                          </Link>
                         )}
                       </td>
                       <td className="font-semibold text-slate-900">

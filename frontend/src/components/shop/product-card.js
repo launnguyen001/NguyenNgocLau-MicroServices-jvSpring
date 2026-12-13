@@ -25,6 +25,7 @@ export default function ProductCard({
   priceLabel,
   title,
   description,
+  specifications = [],
   status,
   href,
 }) {
@@ -87,6 +88,15 @@ export default function ProductCard({
           <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-400">
             Sản phẩm thuộc danh mục {category?.name || "đang cập nhật"}.
           </p>
+        )}
+        {specifications.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1" aria-label="Thông số nổi bật">
+            {specifications.slice(0, 3).map((item) => (
+              <span key={item.label} className="rounded-md bg-slate-100 px-1.5 py-1 text-[10px] text-slate-600">
+                <b>{item.label}:</b> {String(item.value)}
+              </span>
+            ))}
+          </div>
         )}
         <div className="mt-auto flex items-center justify-between gap-2 pt-4">
           {footer ||

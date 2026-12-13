@@ -142,8 +142,8 @@ Các tài khoản này được seed bởi User Service
 | `/products/[id]` | Chi tiết sản phẩm, listing, media, highlight, SKU, đánh giá |
 | `/login` | Đăng nhập JWT, chọn nhanh tài khoản demo |
 | `/account` | Hồ sơ, cập nhật tài khoản, CRUD địa chỉ |
-| `/cart` | Giỏ hàng theo SKU, cập nhật số lượng, xóa SKU |
-| `/checkout` | Tạo đơn theo từng seller, báo giá GHTK, chọn địa chỉ nhận |
+| `/cart` | Giỏ hàng lưu DB theo tài khoản, cập nhật số lượng, xóa SKU |
+| `/checkout` | Tạo đơn theo từng seller + kho xuất hàng, báo giá GHTK, chọn địa chỉ nhận |
 | `/account/orders` | Lịch sử đơn, trạng thái vận chuyển, hủy đơn khi còn hợp lệ |
 
 Tìm kiếm dùng `/products/search?q=...` (OpenSearch). Nếu OpenSearch chưa sẵn
@@ -161,7 +161,7 @@ sàng (HTTP 503), UI tự fallback sang `/products` và lọc phía client.
 | `/admin/categories` | CRUD danh mục (kể cả danh mục cha); duyệt/từ chối trong hàng chờ moderation |
 | `/admin/listings` | Danh sách, CRUD và duyệt/từ chối listing |
 | `/admin/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications (MongoDB) |
-| `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement |
+| `/admin/inventory` | Danh sách tồn kho, tạo inventory, điều chỉnh on-hand, xem movement và kho xuất hàng của SKU |
 | `/admin/reservations` | Danh sách reservation, tạo giữ hàng, release/commit |
 | `/admin/reviews` | Đánh giá đã duyệt, lọc theo sản phẩm, xem chi tiết + ảnh |
 | `/admin/users` | CRUD người dùng, soft-close |
@@ -179,7 +179,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 | `/seller` | Dashboard listing/SKU/sản phẩm, việc cần làm, trạng thái cửa hàng |
 | `/seller/orders` | Xem đơn của seller đang chọn, xác nhận/từ chối đơn và theo dõi shipment |
 | `/seller/listings` | Danh sách listing của seller, tạo/sửa/xoá listing DRAFT/REJECTED |
-| `/seller/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications |
+| `/seller/listings/[id]` | Chi tiết listing: media, highlight, SKU, specifications, gán kho xuất hàng cho từng SKU |
 | `/seller/products` | Catalog read-only, chọn sản phẩm `APPROVED` để tạo listing |
 | `/seller/reviews` | Đánh giá đã duyệt của sản phẩm thuộc seller, xem chi tiết + ảnh |
 | `/seller/settings` | Thông tin cửa hàng, địa chỉ, tài khoản nhận tiền |
@@ -195,11 +195,13 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `GET/POST /sellers`, `GET/PUT/DELETE /sellers/{id}`
 - `GET /sellers/{sellerId}/members/{userId}/active` (kiểm tra membership của seller)
 - `GET/POST /sellers/{sellerId}/addresses`, `GET/PUT/DELETE /sellers/{sellerId}/addresses/{id}`
+- `GET /sellers/{sellerId}/addresses/pickup?addressId=` (đọc pickup origin công khai cho checkout, không lộ liên hệ)
 - `GET/POST /sellers/{sellerId}/payout-accounts`, `GET/PUT/DELETE /sellers/{sellerId}/payout-accounts/{id}`
 
 ### Order Service
 
-- `POST /orders` (Idempotency-Key, GHTK quote derived from seller warehouse/customer address, inventory reservation)
+- `GET /cart`, `POST /cart/items`, `PUT/DELETE /cart/items/{skuId}`, `DELETE /cart` (giỏ hàng lưu DB theo `customer_id`)
+- `POST /orders` (Idempotency-Key, GHTK quote derived from SKU warehouse/customer address, inventory reservation, tự xoá SKU đã đặt khỏi cart)
 - `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`
 - `GET /orders/operations?sellerId=` (Seller/Admin)
 - `PATCH /orders/operations/{id}/status` (Seller confirm/reject)
@@ -223,6 +225,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `POST /listing-media`, `GET /listings/{listingId}/media`, `GET/PUT/DELETE /listing-media/{id}`
 - `POST /listing-highlights`, `GET /listings/{listingId}/highlights`, `GET/PUT/DELETE /listing-highlights/{id}`
 - `POST /skus`, `GET /listings/{listingId}/skus`, `GET/PUT/DELETE /skus/{id}`
+- `PATCH /skus/{id}/warehouse` (gán kho WAREHOUSE/BUSINESS của seller làm pickup origin cho SKU)
 - `GET/POST /skus/{skuId}/specifications`, `PUT/DELETE /skus/{skuId}/specifications`
 - `POST /inventories`, `GET /inventories`, `GET /inventories/{id}`, `GET /inventories/{id}/movements`, `POST /inventories/{id}/adjustments`
 - `GET/POST /inventory-reservations`, `GET /inventory-reservations/{id}`, `POST /inventory-reservations/{id}/release`, `POST /inventory-reservations/{id}/commit`
@@ -239,7 +242,9 @@ Các giới hạn dưới đây đến từ backend, không phải từ frontend
   `PATCH /products/{id}/approval` và `PATCH /listings/{id}/status`. Listing chỉ
   tạo được cho sản phẩm `APPROVED`.
 - **Duyệt thương hiệu/danh mục/đánh giá**: dùng `/admin/moderation` và yêu cầu `ROLE_ADMIN`; từ chối bắt buộc có lý do.
-- **Order split theo seller**: checkout tạo một Order riêng cho mỗi seller để mỗi đơn chỉ có một pickup origin và một carrier quote. Nhiều seller có thể được thanh toán theo nhiều order; đây chưa phải parent-order/checkout transaction atomic.
+- **Order split theo seller + kho**: checkout tạo một Order riêng cho mỗi cặp seller/kho xuất hàng để mỗi đơn chỉ có một pickup origin và một carrier quote. Nhiều seller hoặc nhiều kho có thể sinh nhiều order; đây chưa phải parent-order/checkout transaction atomic.
+- **SKU warehouse**: mỗi SKU gắn tối đa một `warehouseAddressId` (WAREHOUSE/BUSINESS của seller) vì Product Service đang có một inventory aggregate cho mỗi SKU. Nếu seller cần tách tồn kho theo nhiều kho, cần đổi schema inventory thành nhiều bản ghi/SKU.
+- **Cart**: giỏ hàng yêu cầu đăng nhập `ROLE_CUSTOMER`; chưa hỗ trợ giỏ khách vãng lai hoặc merge giỏ localStorage cũ. Checkout vẫn giới hạn VND và GHTK.
 - **Inventory**: không có PUT/DELETE; mọi thay đổi phải qua adjustment với
   `idempotencyKey`.
 - **Reservation**: Order Service tạo reservation khi checkout; seller confirm sẽ commit reservation, client cancel hoặc seller reject sẽ release/restock theo trạng thái thực tế.

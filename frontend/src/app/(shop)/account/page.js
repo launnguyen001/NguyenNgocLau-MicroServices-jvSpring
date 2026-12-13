@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import AddressMapFormFields from "@/components/address-map-form-fields";
 import {
   Alert,
   Avatar,
@@ -41,10 +42,10 @@ const ADDRESS_FIELDS = [
     help: "Hai chữ cái in hoa, ví dụ VN.",
   },
   { name: "postalCode", label: "Mã bưu chính" },
-  { name: "region", label: "Tỉnh / bang" },
+  { name: "region", label: "Tỉnh / bang", required: true },
   { name: "city", label: "Thành phố", required: true },
-  { name: "district", label: "Quận / huyện" },
-  { name: "ward", label: "Phường / xã" },
+  { name: "district", label: "Quận / huyện", required: true },
+  { name: "ward", label: "Phường / xã", required: true },
   { name: "addressLine1", label: "Địa chỉ dòng 1", required: true, fullWidth: true },
   { name: "addressLine2", label: "Địa chỉ dòng 2", fullWidth: true },
   {
@@ -419,7 +420,7 @@ export default function AccountPage() {
           setEditingAddress(null);
         }}
         title={editingAddress ? "Sửa địa chỉ" : "Thêm địa chỉ"}
-        description="Các trường có dấu * là bắt buộc theo validation của User Service."
+        description="Tìm địa chỉ hoặc ghim vị trí trên bản đồ để tự điền đủ thông tin giao hàng. Kiểm tra lại địa chỉ cụ thể trước khi lưu."
         fields={ADDRESS_FIELDS}
         initialValues={addressInitial}
         onSubmit={async (values) => {
@@ -433,7 +434,11 @@ export default function AccountPage() {
         }}
         size="lg"
         submitLabel={editingAddress ? "Lưu thay đổi" : "Thêm địa chỉ"}
-      />
+      >
+        {({ values, update }) => (
+          <AddressMapFormFields enabled={addressOpen} values={values} update={update} />
+        )}
+      </EntityFormModal>
 
       <EntityFormModal
         open={passwordOpen}

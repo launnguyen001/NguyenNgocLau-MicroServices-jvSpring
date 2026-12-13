@@ -1,5 +1,6 @@
 package com.example.product_services.service;
 
+import com.example.product_services.client.UserServiceClient;
 import com.example.product_services.dto.SkuDtos;
 import com.example.product_services.entity.*;
 import com.example.product_services.mapper.SkuMapper;
@@ -18,27 +19,33 @@ public class SkuService {
   private final ProductListingRepository listings;
   private final SkuMapper mapper;
   private final SellerOwnershipGuard sellerOwnershipGuard;
+  private final UserServiceClient userServiceClient;
 
   public SkuService(
     SkuRepository s,
     ProductListingRepository l,
     SkuMapper m,
-    SellerOwnershipGuard guard
+    SellerOwnershipGuard guard,
+    UserServiceClient userServiceClient
   ) {
     skus = s;
     listings = l;
     mapper = m;
     sellerOwnershipGuard = guard;
+    this.userServiceClient = userServiceClient;
   }
 
   public SkuDtos.Response create(SkuDtos.CreateRequest r) {
-    ensureEditable(r.listingId());
+    ProductListingEntity listing = ensureEditable(r.listingId());
     if (
       skus.existsByListingIdAndSellerSku(r.listingId(), r.sellerSku().trim())
     ) throw new ResponseStatusException(
       HttpStatus.CONFLICT,
       "Seller SKU already exists in this listing"
     );
+    if (r.warehouseAddressId() != null) {
+      requireWarehouse(listing.getSellerId(), r.warehouseAddressId());
+    }
     return mapper.toResponse(skus.save(mapper.toEntity(r)));
   }
 
@@ -79,13 +86,26 @@ public class SkuService {
     return mapper.toResponse(skus.save(e));
   }
 
+  /**
+   * Warehouse can be corrected without reopening an approved SKU/listing.
+   * The seller still has to be an active member of the owning listing.
+   */
+  public SkuDtos.Response assignWarehouse(UUID id, UUID warehouseAddressId) {
+    SkuEntity e = find(id);
+    ProductListingEntity listing = ensureExists(e.getListingId());
+    sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
+    requireWarehouse(listing.getSellerId(), warehouseAddressId);
+    e.setWarehouseAddressId(warehouseAddressId);
+    return mapper.toResponse(skus.save(e));
+  }
+
   public void delete(UUID id) {
     SkuEntity e = find(id);
     ensureEditable(e.getListingId());
     skus.delete(e);
   }
 
-  private void ensureEditable(UUID id) {
+  private ProductListingEntity ensureEditable(UUID id) {
     ProductListingEntity l = ensureExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
     if (!sellerOwnershipGuard.isAdministrator() && (
@@ -95,6 +115,23 @@ public class SkuService {
       HttpStatus.CONFLICT,
       "SKUs can only be changed on draft or rejected listings"
     );
+    return l;
+  }
+
+  private void requireWarehouse(UUID sellerId, UUID warehouseAddressId) {
+    var address = userServiceClient.getSellerAddress(sellerId, warehouseAddressId);
+    if (address == null || (!"WAREHOUSE".equals(address.addressType()) && !"BUSINESS".equals(address.addressType()))) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "SKU warehouse must be a WAREHOUSE or BUSINESS address of the seller."
+      );
+    }
+    if (!sellerId.equals(address.sellerId())) {
+      throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        "SKU warehouse does not belong to the listing seller."
+      );
+    }
   }
 
   private ProductListingEntity ensureExists(UUID id) {

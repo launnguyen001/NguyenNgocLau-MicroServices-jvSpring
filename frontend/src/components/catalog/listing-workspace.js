@@ -282,18 +282,20 @@ export default function ListingWorkspace({
   const [mediaForm, setMediaForm] = useState({ open: false, editing: null });
   const [highlightForm, setHighlightForm] = useState({ open: false, editing: null });
   const [skuForm, setSkuForm] = useState({ open: false, editing: null });
+  const [warehouseForm, setWarehouseForm] = useState({ open: false, sku: null });
   const [specSku, setSpecSku] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [approvalInitialStatus, setApprovalInitialStatus] = useState(null);
 
   const data = useAsync(async () => {
     const listing = await api.product.get(`/listings/${id}`);
-    const [product, seller, media, highlights, skus] = await Promise.allSettled([
+    const [product, seller, media, highlights, skus, sellerAddresses] = await Promise.allSettled([
       api.product.get(`/products/${listing.productId}`),
       api.user.get(`/sellers/${listing.sellerId}`),
       api.product.get(`/listings/${id}/media`),
       api.product.get(`/listings/${id}/highlights`),
       api.product.get(`/listings/${id}/skus`),
+      api.user.get(`/sellers/${listing.sellerId}/addresses`),
     ]);
     return {
       listing,
@@ -302,6 +304,10 @@ export default function ListingWorkspace({
       media: media.status === "fulfilled" ? media.value : [],
       highlights: highlights.status === "fulfilled" ? highlights.value : [],
       skus: skus.status === "fulfilled" ? skus.value : [],
+      sellerAddresses:
+        sellerAddresses.status === "fulfilled" ? sellerAddresses.value : [],
+      sellerAddressesError:
+        sellerAddresses.status === "rejected" ? sellerAddresses.reason : null,
     };
   }, [id]);
 
@@ -378,7 +384,32 @@ export default function ListingWorkspace({
     );
   }
 
-  const { listing, product, seller, media, highlights, skus } = data.data;
+  const {
+    listing,
+    product,
+    seller,
+    media,
+    highlights,
+    skus,
+    sellerAddresses,
+    sellerAddressesError,
+  } = data.data;
+  const warehouseOptions = (sellerAddresses || [])
+    .filter(
+      (address) =>
+        address.addressType === "WAREHOUSE" || address.addressType === "BUSINESS",
+    )
+    .map((address) => ({
+      value: address.id,
+      label: `${address.addressType} · ${[
+        address.addressLine1,
+        address.ward,
+        address.district,
+        address.city,
+      ]
+        .filter(Boolean)
+        .join(", ")}`,
+    }));
   const editable = listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED";
   const currentDelete = deleteTarget ? deleteConfig[deleteTarget.type] : null;
 
@@ -685,7 +716,7 @@ export default function ListingWorkspace({
           <SectionHeading
             icon="layers"
             title="SKU & thông số"
-            description="Giá và trạng thái SKU lưu ở PostgreSQL; specifications lưu ở MongoDB."
+            description="Giá và trạng thái SKU lưu ở PostgreSQL; specifications lưu ở MongoDB. Mỗi SKU gắn một kho xuất hàng của seller."
             actions={
               <Button
                 size="sm"
@@ -697,6 +728,12 @@ export default function ListingWorkspace({
             }
           />
 
+          {sellerAddressesError && (
+            <Alert tone="danger" className="mt-4" title="Không tải được địa chỉ kho">
+              {sellerAddressesError.message || "Kiểm tra user-service và quyền địa chỉ của thành viên."}
+            </Alert>
+          )}
+
           {skus.length ? (
             <div className="mt-4 overflow-x-auto">
               <table className="data-table">
@@ -704,13 +741,18 @@ export default function ListingWorkspace({
                   <tr>
                     <th>Seller SKU</th>
                     <th>Giá</th>
+                    <th>Kho xuất hàng</th>
                     <th>Trạng thái</th>
                     <th>Cập nhật</th>
                     <th className="text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {skus.map((sku) => (
+                  {skus.map((sku) => {
+                    const warehouse = (sellerAddresses || []).find(
+                      (address) => address.id === sku.warehouseAddressId,
+                    );
+                    return (
                     <tr key={sku.id}>
                       <td>
                         <div className="font-semibold text-slate-900">{sku.sellerSku}</div>
@@ -721,6 +763,29 @@ export default function ListingWorkspace({
                       <td className="font-semibold text-slate-800">
                         {formatMoney(sku.price, sku.currency)}
                       </td>
+                      <td className="max-w-xs text-xs">
+                        {warehouse ? (
+                          <>
+                            <div className="font-semibold text-slate-700">
+                              {warehouse.addressType}
+                            </div>
+                            <div className="mt-0.5 text-slate-500">
+                              {[
+                                warehouse.addressLine1,
+                                warehouse.ward,
+                                warehouse.district,
+                                warehouse.city,
+                              ]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="font-semibold text-amber-600">
+                            Chưa gán kho
+                          </span>
+                        )}
+                      </td>
                       <td>
                         <StatusBadge status={sku.skuStatus} />
                       </td>
@@ -729,6 +794,17 @@ export default function ListingWorkspace({
                       </td>
                       <td>
                         <div className="flex justify-end gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm px-2"
+                            onClick={() =>
+                              setWarehouseForm({ open: true, sku })
+                            }
+                            title="Gán kho xuất hàng"
+                            aria-label="Gán kho xuất hàng"
+                          >
+                            <Icon name="mapPin" size={15} />
+                          </button>
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2"
@@ -756,7 +832,8 @@ export default function ListingWorkspace({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -865,13 +942,31 @@ export default function ListingWorkspace({
         open={skuForm.open}
         onClose={() => setSkuForm({ open: false, editing: null })}
         title={skuForm.editing ? "Sửa SKU" : "Thêm SKU"}
-        description="Giá là NUMERIC(19,4), currency gồm 3 chữ in hoa."
-        fields={skuForm.editing ? SKU_FIELDS : SKU_FIELDS.filter((field) => field.name !== "skuStatus")}
+        description="Chọn kho WAREHOUSE/BUSINESS để gắn vào SKU; đơn hàng lấy địa chỉ xuất hàng theo kho này."
+        fields={
+          skuForm.editing
+            ? SKU_FIELDS
+            : [
+                ...SKU_FIELDS.filter((field) => field.name !== "skuStatus"),
+                {
+                  name: "warehouseAddressId",
+                  label: "Kho xuất hàng",
+                  type: "select",
+                  required: true,
+                  fullWidth: true,
+                  options: warehouseOptions,
+                  help: warehouseOptions.length
+                    ? "Chọn địa chỉ WAREHOUSE/BUSINESS của seller. Có thể đổi sau bằng nút ghim trên bảng SKU."
+                    : "Seller chưa có địa chỉ WAREHOUSE/BUSINESS. Thêm tại Cài đặt seller trước khi gán kho.",
+                },
+              ]
+        }
         initialValues={{
           sellerSku: skuForm.editing?.sellerSku || "",
           price: skuForm.editing?.price ?? "",
           currency: skuForm.editing?.currency || "VND",
           skuStatus: skuForm.editing?.skuStatus || "ACTIVE",
+          warehouseAddressId: skuForm.editing?.warehouseAddressId || "",
         }}
         onSubmit={async (values) => {
           const payload = {
@@ -884,9 +979,47 @@ export default function ListingWorkspace({
             await api.product.put(`/skus/${skuForm.editing.id}`, payload);
             setNotice("Đã cập nhật SKU.");
           } else {
-            await api.product.post("/skus", { listingId: id, ...payload });
+            await api.product.post("/skus", {
+              listingId: id,
+              ...payload,
+              ...(values.warehouseAddressId
+                ? { warehouseAddressId: values.warehouseAddressId }
+                : {}),
+            });
             setNotice("Đã thêm SKU.");
           }
+          await reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={warehouseForm.open}
+        onClose={() => setWarehouseForm({ open: false, sku: null })}
+        title={`Gán kho xuất hàng · ${warehouseForm.sku?.sellerSku || ""}`}
+        description="Kho này được dùng làm điểm lấy hàng khi tính phí vận chuyển cho SKU."
+        fields={[
+          {
+            name: "warehouseAddressId",
+            label: "Kho xuất hàng",
+            type: "select",
+            required: true,
+            fullWidth: true,
+            options: warehouseOptions,
+            help: warehouseOptions.length
+              ? "Chỉ địa chỉ WAREHOUSE/BUSINESS của seller mới được chọn."
+              : "Seller chưa có địa chỉ WAREHOUSE/BUSINESS. Thêm tại Cài đặt seller trước.",
+          },
+        ]}
+        initialValues={{
+          warehouseAddressId: warehouseForm.sku?.warehouseAddressId || "",
+        }}
+        submitLabel="Lưu kho"
+        onSubmit={async (values) => {
+          await api.product.patch(
+            `/skus/${warehouseForm.sku.id}/warehouse`,
+            { warehouseAddressId: values.warehouseAddressId },
+          );
+          setNotice("Đã gán kho xuất hàng cho SKU.");
           await reload();
         }}
       />

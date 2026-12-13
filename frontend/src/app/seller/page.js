@@ -30,13 +30,17 @@ export default function SellerDashboardPage() {
 
   const data = useAsync(
     async () => {
-      const [listingsPage, productsPage, addresses, payouts] =
+      const [listingsPage, productsPage, addressResult, payouts] =
         await Promise.all([
           api.product.get("/listings?size=200&sort=createdAt,desc"),
           api.product.get("/products?size=200&sort=createdAt,desc"),
-          api.user.get(`/sellers/${sellerId}/addresses`).catch(() => []),
+          api.user.get(`/sellers/${sellerId}/addresses`).then(
+            (addresses) => ({ addresses, error: null }),
+            (error) => ({ addresses: [], error }),
+          ),
           api.user.get(`/sellers/${sellerId}/payout-accounts`).catch(() => []),
         ]);
+      const { addresses, error: addressError } = addressResult;
       const listings = (listingsPage?.content || []).filter(
         (item) => item.sellerId === sellerId,
       );
@@ -56,6 +60,7 @@ export default function SellerDashboardPage() {
         productMap,
         skus,
         addresses,
+        addressError,
         payouts,
         truncatedSkus: listings.length > 25,
       };
@@ -265,9 +270,13 @@ export default function SellerDashboardPage() {
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-slate-500">Địa chỉ</span>
-                    <span className="font-medium text-slate-800">
-                      {formatNumber(data.data?.addresses?.length || 0)}
-                    </span>
+                    {data.data?.addressError ? (
+                      <span className="text-right text-xs font-medium text-rose-600">Không tải được</span>
+                    ) : (
+                      <span className="font-medium text-slate-800">
+                        {formatNumber(data.data?.addresses?.length || 0)}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-slate-500">Tài khoản nhận tiền</span>
@@ -305,7 +314,9 @@ export default function SellerDashboardPage() {
                           : "mt-0.5 text-amber-500"
                       }
                     />
-                    {data.data?.addresses?.length
+                    {data.data?.addressError
+                      ? `Không tải được địa chỉ: ${data.data.addressError.message || "hãy thử làm mới."}`
+                      : data.data?.addresses?.length
                       ? "Đã có địa chỉ seller."
                       : "Thêm địa chỉ BUSINESS/WAREHOUSE."}
                   </li>
@@ -371,7 +382,8 @@ export default function SellerDashboardPage() {
             specifications. Product Service hiện chặn toàn bộ endpoint{" "}
             <code>/inventories</code> và <code>/inventory-reservations</code> cho
             tới khi ownership được kiểm tra đầy đủ, nên kênh người bán chưa có
-            màn hình tồn kho.
+            màn hình tồn kho. Seller vẫn tạo địa chỉ kho trong Cài đặt và gán
+            kho xuất hàng cho từng SKU ở trang chi tiết listing.
           </Alert>
         </>
       )}

@@ -500,6 +500,9 @@ export function Modal({
 }
 
 function defaultValue(field, values) {
+  if (field.type === "hidden") {
+    return values?.[field.name] ?? field.defaultValue ?? null;
+  }
   if (field.type === "checkbox") return Boolean(values?.[field.name]);
   if (values?.[field.name] === undefined || values?.[field.name] === null) {
     return field.defaultValue ?? "";
@@ -576,6 +579,7 @@ export function EntityFormModal({
         {fields.map((field) => {
           const value = values[field.name] ?? "";
           const inputId = `${formId}-${field.name}`;
+          if (field.type === "hidden") return null;
           if (field.type === "checkbox") {
             return (
               <Checkbox
@@ -657,7 +661,7 @@ export function EntityFormModal({
             </Field>
           );
         })}
-        {children}
+        {typeof children === "function" ? children({ values, update }) : children}
       </form>
     </Modal>
   );

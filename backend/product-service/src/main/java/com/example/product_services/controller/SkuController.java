@@ -44,6 +44,14 @@ public class SkuController {
     return service.update(id, r);
   }
 
+  @PatchMapping("/skus/{id}/warehouse")
+  public SkuDtos.Response assignWarehouse(
+    @PathVariable UUID id,
+    @Valid @RequestBody SkuDtos.WarehouseRequest r
+  ) {
+    return service.assignWarehouse(id, r.warehouseAddressId());
+  }
+
   @DeleteMapping("/skus/{id}")
   public ResponseEntity<Void> delete(@PathVariable UUID id) {
     service.delete(id);

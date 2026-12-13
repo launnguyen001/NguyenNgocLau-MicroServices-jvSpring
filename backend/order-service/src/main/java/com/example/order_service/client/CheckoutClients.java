@@ -32,6 +32,7 @@ public class CheckoutClients {
 
   public Sku sku(UUID id) { return get(product, "/api/v1/skus/{id}", Sku.class, id); }
   public Listing listing(UUID id) { return get(product, "/api/v1/listings/{id}", Listing.class, id); }
+  public Product product(UUID id) { return get(product, "/api/v1/products/{id}", Product.class, id); }
   public boolean isActiveSellerMember(UUID sellerId, UUID userId) {
     Boolean active = callerGet(user, "/api/v1/sellers/{sellerId}/members/{userId}/active", Boolean.class, sellerId, userId);
     return Boolean.TRUE.equals(active);
@@ -51,6 +52,10 @@ public class CheckoutClients {
   }
   public SellerPickupAddress sellerPickupAddress(UUID sellerId) {
     return callerGet(user, "/api/v1/sellers/{sellerId}/addresses/pickup", SellerPickupAddress.class, sellerId);
+  }
+  public SellerPickupAddress sellerPickupAddress(UUID sellerId, UUID addressId) {
+    return callerGet(user, "/api/v1/sellers/{sellerId}/addresses/pickup?addressId={addressId}",
+      SellerPickupAddress.class, sellerId, addressId);
   }
   public Address address(UUID addressId) {
     return callerGet(user, "/api/v1/me/addresses/{id}", Address.class, addressId);
@@ -150,8 +155,9 @@ public class CheckoutClients {
     return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, name + " is unavailable.", ex);
   }
 
-  public record Sku(UUID id, UUID listingId, String sellerSku, BigDecimal price, String currency, String skuStatus) {}
+  public record Sku(UUID id, UUID listingId, String sellerSku, BigDecimal price, String currency, String skuStatus, UUID warehouseAddressId) {}
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
+  public record Product(UUID id, String name, String slug) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
   public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant expiresAt) {}
   public record SellerPickupAddress(UUID id, UUID sellerId, String addressType, String countryCode, String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
