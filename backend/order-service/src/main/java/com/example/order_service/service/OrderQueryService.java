@@ -44,7 +44,7 @@ public class OrderQueryService {
  }
  private OrderOperationsDtos.SellerOrderResponse sellerResponse(OrderEntity o,List<UUID> sellerIds){
   List<OrderItemEntity> items=o.getItems().stream().filter(i->sellerIds.contains(i.getSellerId())).toList();
-  UUID seller=items.isEmpty()?null:items.getFirst().getSellerId();
+  UUID seller=items.isEmpty()?null:items.get(0).getSellerId();
   BigDecimal subtotal=items.stream().map(i->i.getUnitPrice().multiply(BigDecimal.valueOf(i.getQuantity()))).reduce(BigDecimal.ZERO,BigDecimal::add);
   var address=new OrderOperationsDtos.DeliveryAddress(o.getRecipientName(),o.getRecipientPhone(),o.getCountryCode(),o.getPostalCode(),o.getRegion(),o.getCity(),o.getDistrict(),o.getWard(),o.getAddressLine1(),o.getAddressLine2());
   return new OrderOperationsDtos.SellerOrderResponse(o.getId(),o.getCustomerId(),o.getStatus(),subtotal,o.getShippingFee(),o.getShippingProvider(),o.getCurrency(),seller,address,items.stream().map(this::line).toList(),o.getCreatedAt(),o.getUpdatedAt());
