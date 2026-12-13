@@ -93,7 +93,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(entity);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> search.index(response));
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
 
@@ -189,7 +189,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(e);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> search.index(response));
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
 
@@ -219,7 +219,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> search.index(response));
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
 
@@ -230,7 +230,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> search.index(response));
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
 
