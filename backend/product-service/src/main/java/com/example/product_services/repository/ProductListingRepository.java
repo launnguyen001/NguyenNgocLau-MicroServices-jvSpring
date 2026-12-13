@@ -14,9 +14,12 @@ public interface ProductListingRepository
   Page<ProductListingEntity> findBySellerIdIn(Collection<UUID> sellerIds, Pageable pageable);
 
   @Query("""
-    select l from ProductListingEntity l, ProductEntity p
-    where l.productId = p.id and l.listingStatus = 'APPROVED'
+    select l from ProductListingEntity l, ProductEntity p, BrandEntity b, CategoryEntity c
+    where l.productId = p.id and p.brandId = b.id and p.categoryId = c.id
+      and l.listingStatus = 'APPROVED'
       and p.approvalStatus = 'APPROVED' and p.active = true
+      and b.approvalStatus = 'APPROVED' and b.active = true
+      and c.approvalStatus = 'APPROVED' and c.active = true
     """)
   Page<ProductListingEntity> findPublicListings(Pageable pageable);
 }

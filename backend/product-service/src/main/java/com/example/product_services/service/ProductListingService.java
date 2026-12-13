@@ -50,7 +50,7 @@ public class ProductListingService {
     ProductEntity product = products.findById(request.productId()).orElseThrow(() ->
       new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found: " + request.productId())
     );
-    if (!"APPROVED".equals(product.getApprovalStatus()) || !product.isActive()) {
+    if (!products.isPublicProduct(product.getId())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Only approved and active products can be listed by sellers");
     }
 
