@@ -163,7 +163,7 @@ export default function AccountPage() {
         actions={
           <>
             <Link href="/account/orders" className={buttonClass("secondary", "md")}>
-              <Icon name="package" size={16} />
+              <Icon name="box" size={16} />
               Đơn mua
             </Link>
             {isAdmin && (
