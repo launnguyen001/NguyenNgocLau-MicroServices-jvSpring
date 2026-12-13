@@ -43,6 +43,10 @@ public class CheckoutClients {
     catch (RestClientResponseException ex) { throw upstream(ex); }
     catch (RestClientException ex) { throw unavailable("Product inventory reservation", ex); }
   }
+  public SellerAddress[] sellerAddresses(UUID sellerId) {
+    SellerAddress[] values = callerGet(user, "/api/v1/sellers/{sellerId}/addresses", SellerAddress[].class, sellerId);
+    return values == null ? new SellerAddress[0] : values;
+  }
   public Address address(UUID userId, UUID addressId) {
     return callerGet(user, "/api/v1/users/{userId}/addresses/{id}", Address.class, userId, addressId);
   }
@@ -145,6 +149,7 @@ public class CheckoutClients {
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
   public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant expiresAt) {}
+  public record SellerAddress(UUID id, UUID sellerId, String addressType, String region, String city, String district, String ward, String addressLine1, String addressLine2, boolean defaultAddress) {}
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
