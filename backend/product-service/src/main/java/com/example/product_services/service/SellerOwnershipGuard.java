@@ -89,11 +89,16 @@ public class SellerOwnershipGuard {
   }
 
   public List<UUID> activeSellerIds() {
+    return activeSellerIdsWithPermission(null);
+  }
+
+  public List<UUID> activeSellerIdsWithPermission(String permission) {
     Authentication authentication = authentication();
     if (!(authentication instanceof JwtAuthenticationToken jwt) || !isSeller()) return List.of();
     UUID userId = currentUserId(jwt);
     return sellerIdsFromToken(jwt).stream()
       .filter(id -> userServiceClient.isActiveSellerMember(id, userId))
+      .filter(id -> permission == null || userServiceClient.hasSellerPermission(id, userId, permission))
       .toList();
   }
 

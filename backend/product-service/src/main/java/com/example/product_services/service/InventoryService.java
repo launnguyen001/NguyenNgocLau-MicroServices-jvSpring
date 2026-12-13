@@ -62,7 +62,7 @@ public class InventoryService {
   public List<InventoryDtos.Response> listMine() {
     if (ownership.isAdministrator()) return list();
     if (!ownership.isSeller()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
-    List<UUID> sellerIds = ownership.activeSellerIds();
+    List<UUID> sellerIds = ownership.activeSellerIdsWithPermission("inventory:read");
     if (sellerIds.isEmpty()) return List.of();
     return inventories.findAllForSellerIds(sellerIds).stream().map(mapper::toResponse).toList();
   }
