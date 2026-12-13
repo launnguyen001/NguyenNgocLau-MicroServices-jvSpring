@@ -18,19 +18,21 @@ export async function mapLimit(items, limit, mapper) {
 export async function fetchAllPages(
   client,
   path,
-  { size = 100, sort = "createdAt,desc", maxPages = 10 } = {},
+  { size = 100, sort = "createdAt,desc", maxPages = 10, requestOptions } = {},
 ) {
   const separator = path.includes("?") ? "&" : "?";
   const buildUrl = (page) =>
     `${path}${separator}page=${page}&size=${size}${sort ? `&sort=${encodeURIComponent(sort)}` : ""}`;
 
-  const first = await client.get(buildUrl(0));
+  const first = await client.get(buildUrl(0), requestOptions);
   const items = [...(first?.content || [])];
   const totalPages = Math.min(first?.totalPages || 1, maxPages);
 
   if (totalPages > 1) {
     const pages = Array.from({ length: totalPages - 1 }, (_, i) => i + 1);
-    const rest = await mapLimit(pages, 4, (page) => client.get(buildUrl(page)));
+    const rest = await mapLimit(pages, 4, (page) =>
+      client.get(buildUrl(page), requestOptions),
+    );
     rest.forEach((pageData) => {
       if (pageData?.content?.length) {
         items.push(...pageData.content);

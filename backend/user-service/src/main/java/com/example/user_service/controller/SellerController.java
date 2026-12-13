@@ -30,19 +30,19 @@ public class SellerController {
   }
 
   @GetMapping
-  public Page<SellerResponse> list(
+  public Page<SellerPublicResponse> list(
     @PageableDefault(
       size = 20,
       sort = "createdAt",
       direction = Sort.Direction.DESC
     ) Pageable p
   ) {
-    return service.list(p);
+    return service.list(p).map(SellerPublicResponse::from);
   }
 
   @GetMapping("/{id}")
-  public SellerResponse get(@PathVariable UUID id) {
-    return service.get(id);
+  public SellerPublicResponse get(@PathVariable UUID id) {
+    return SellerPublicResponse.from(service.get(id));
   }
 
   @PutMapping("/{id}")

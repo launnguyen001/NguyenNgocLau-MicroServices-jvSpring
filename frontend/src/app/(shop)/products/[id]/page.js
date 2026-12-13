@@ -280,9 +280,9 @@ export default function ProductDetailPage() {
       fetchAllPages(api.user, "/sellers", {
         size: 200,
         sort: "displayName,asc",
+        requestOptions: { auth: false },
       }),
-    [Boolean(session)],
-    Boolean(session),
+    [],
   );
 
   const reviews = useAsync(

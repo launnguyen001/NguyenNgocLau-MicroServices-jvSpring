@@ -17,6 +17,8 @@ Base path: `/api/v1`. All identifiers are UUIDs. Login tokens include the authen
 | Seller | GET `/sellers/{id}` | Read seller |
 | Seller | PUT `/sellers/{id}` | Update profile and basic statuses |
 | Seller | DELETE `/sellers/{id}` | Soft-close: status becomes CLOSED |
+
+Seller collection and detail reads are public for guest storefront browsing. These routes return `SellerPublicResponse` (`id`, `slug`, `displayName`, account/verification status, creation time); legal name and mutable seller operations remain private.
 | Seller address | GET/POST `/sellers/{sellerId}/addresses` | List/create BUSINESS, WAREHOUSE, RETURN |
 | Seller address | GET/PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Read/update/delete |
 | Seller address | PUT/DELETE `/sellers/{sellerId}/addresses/{id}` | Update/delete |

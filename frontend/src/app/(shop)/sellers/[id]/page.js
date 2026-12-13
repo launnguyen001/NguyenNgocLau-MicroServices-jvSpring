@@ -20,7 +20,6 @@ import {
   cn,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 import {
   formatDate,
   formatNumber,
@@ -39,27 +38,9 @@ import { useAsync } from "@/lib/hooks";
 
 const PAGE_SIZE = 12;
 
-function pickStoreLocation(addresses = []) {
-  if (!addresses?.length) return null;
-  const preferred =
-    addresses.find(
-      (item) => item.addressType === "BUSINESS" && item.defaultAddress,
-    ) ||
-    addresses.find((item) => item.addressType === "BUSINESS") ||
-    addresses.find((item) => item.defaultAddress) ||
-    addresses[0];
-  if (!preferred) return null;
-  const parts = [preferred.city, preferred.region, preferred.countryCode].filter(
-    Boolean,
-  );
-  return parts.length ? parts.join(", ") : null;
-}
-
 export default function SellerStorefrontPage() {
   const params = useParams();
   const idParam = params?.id ? decodeURIComponent(String(params.id)) : "";
-  const { session, ready } = useAuth();
-
   const [statusTab, setStatusTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -72,14 +53,15 @@ export default function SellerStorefrontPage() {
 
   const sellerLookup = useAsync(
     async () => {
-      if (!session || !idParam) return { seller: null, addresses: [] };
+      if (!idParam) return { seller: null };
       let seller = null;
       if (paramIsUuid) {
-        seller = await api.user.get(`/sellers/${idParam}`);
+        seller = await api.user.get(`/sellers/${idParam}`, { auth: false });
       } else {
         const allSellers = await fetchAllPages(api.user, "/sellers", {
           size: 200,
           sort: "displayName,asc",
+          requestOptions: { auth: false },
         });
         seller =
           allSellers.find(
@@ -89,13 +71,10 @@ export default function SellerStorefrontPage() {
           throw new Error(`Không tìm thấy nhà bán với slug “${idParam}”.`);
         }
       }
-      const addresses = await api.user
-        .get(`/sellers/${seller.id}/addresses`)
-        .catch(() => []);
-      return { seller, addresses };
+      return { seller };
     },
-    [idParam, paramIsUuid, Boolean(session)],
-    ready && Boolean(session) && Boolean(idParam),
+    [idParam, paramIsUuid],
+    Boolean(idParam),
   );
 
   const resolvedSellerId =
@@ -284,7 +263,6 @@ export default function SellerStorefrontPage() {
   );
 
   const seller = sellerLookup.data?.seller || null;
-  const storeLocation = pickStoreLocation(sellerLookup.data?.addresses);
   const displayName = sellerDisplayName(seller, resolvedSellerId);
 
   const handleCopyUrl = async () => {
@@ -297,40 +275,10 @@ export default function SellerStorefrontPage() {
     }
   };
 
-  if (!ready || (Boolean(session) && sellerLookup.loading && !paramIsUuid)) {
+  if (sellerLookup.loading && !seller) {
     return (
       <div className="shop-container py-10">
         <LoadingPanel label="Đang tải tường nhà bán…" rows={5} />
-      </div>
-    );
-  }
-
-  if (!paramIsUuid && !session) {
-    return (
-      <div className="shop-container py-14">
-        <Card className="mx-auto max-w-xl p-8 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
-            <Icon name="store" size={26} />
-          </span>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">
-            Đăng nhập để tra cứu gian hàng theo slug
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
-            Đường dẫn đang dùng slug <code>{idParam}</code>. User Service yêu cầu
-            đăng nhập để ánh xạ slug sang hồ sơ nhà bán.
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-2">
-            <Link
-              href={`/login?next=${encodeURIComponent(`/sellers/${idParam}`)}`}
-              className={buttonClass("primary", "md")}
-            >
-              Đăng nhập
-            </Link>
-            <Link href="/sellers" className={buttonClass("secondary", "md")}>
-              Danh sách nhà bán
-            </Link>
-          </div>
-        </Card>
       </div>
     );
   }
@@ -426,16 +374,6 @@ export default function SellerStorefrontPage() {
                   ) : (
                     <span>Mã gian hàng #{shortId(resolvedSellerId, 8)}</span>
                   )}
-                  {seller?.legalName &&
-                    seller.legalName !== seller.displayName && (
-                      <span>Đơn vị: {seller.legalName}</span>
-                    )}
-                  {storeLocation && (
-                    <span className="inline-flex items-center gap-1">
-                      <Icon name="mapPin" size={13} className="text-slate-400" />
-                      {storeLocation}
-                    </span>
-                  )}
                   {seller?.createdAt && (
                     <span className="inline-flex items-center gap-1">
                       <Icon
@@ -474,23 +412,6 @@ export default function SellerStorefrontPage() {
               ))}
             </div>
           </div>
-
-          {!session && (
-            <Alert tone="info" className="mt-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  Bạn đang xem ở chế độ khách. Đăng nhập để hiển thị tên gian
-                  hàng, địa chỉ kinh doanh và trạng thái xác minh từ User Service.
-                </span>
-                <Link
-                  href={`/login?next=${encodeURIComponent(`/sellers/${idParam}`)}`}
-                  className={buttonClass("dark", "sm")}
-                >
-                  Đăng nhập
-                </Link>
-              </div>
-            </Alert>
-          )}
 
           {seller && seller.accountStatus !== "ACTIVE" && (
             <Alert tone="warning" className="mt-5">

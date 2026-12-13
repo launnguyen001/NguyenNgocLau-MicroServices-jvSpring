@@ -64,7 +64,7 @@ Inventory intentionally has no generic PUT/DELETE. Stock adjustments lock the in
 | Review | `GET, POST /reviews` | `GET, PUT, DELETE /reviews/{id}` |
 | Review image | `POST /review-images`, `GET /reviews/{reviewId}/images` | `GET, PUT, DELETE /review-images/{id}` |
 
-Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service and moderation/approval endpoints are not implemented yet.
+Review creation always starts in `PENDING`. Public collection listing returns only `APPROVED` reviews. Pending or rejected reviews may be edited/deleted; approved reviews cannot be changed through this CRUD API. Purchase verification against Order Service is not implemented yet, so a successful order is not currently enforced; this remains a required integration before review creation is safe for production.
 
 ## Domain constraints
 

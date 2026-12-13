@@ -65,6 +65,9 @@ public class SecurityConfig {
         auth
           .requestMatchers("/api/v1/auth/login", "/actuator/health")
           .permitAll()
+          // Storefront profile data is public. Mutations and private seller data remain protected.
+          .requestMatchers(HttpMethod.GET, "/api/v1/sellers", "/api/v1/sellers/*")
+          .permitAll()
           .anyRequest()
           .authenticated()
       )
