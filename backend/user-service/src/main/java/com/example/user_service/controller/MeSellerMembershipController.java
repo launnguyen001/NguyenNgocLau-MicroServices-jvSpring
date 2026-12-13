@@ -19,6 +19,11 @@ public class MeSellerMembershipController {
     return memberships.mine(UUID.fromString(jwt.getSubject()));
   }
 
+  @GetMapping("/seller-invitations")
+  public List<SellerMembershipDtos.MyMembershipResponse> invitations(@AuthenticationPrincipal Jwt jwt) {
+    return memberships.invitations(UUID.fromString(jwt.getSubject()));
+  }
+
   @PostMapping("/seller-invitations/{sellerId}/accept")
   public SellerMembershipDtos.MemberResponse accept(@PathVariable UUID sellerId,
       @AuthenticationPrincipal Jwt jwt) {
