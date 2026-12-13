@@ -102,11 +102,11 @@ function MembershipManagement({ sellerId, role, currentUserId, refreshSession })
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Email tài khoản đã đăng ký</span>
           <input type="email" required value={email} onChange={e => setEmail(e.target.value)}
-            placeholder="nhanvien@example.com" className="form-input w-full" />
+            placeholder="nhanvien@example.com" className="input w-full" />
         </label>
         <label className="block">
           <span className="mb-1 block text-xs font-semibold text-slate-600">Vai trò được mời</span>
-          <select value={inviteRole} onChange={e => setInviteRole(e.target.value)} className="form-input w-full">
+          <select value={inviteRole} onChange={e => setInviteRole(e.target.value)} className="input w-full">
             <option value="STAFF">STAFF</option>
             {isOwner && <option value="MANAGER">MANAGER</option>}
           </select>
@@ -127,14 +127,14 @@ function MembershipManagement({ sellerId, role, currentUserId, refreshSession })
                     <td><div className="font-semibold text-slate-900">{member.displayName || member.email}</div>
                       <div className="text-xs text-slate-500">{member.email}</div></td>
                     <td>{isOwner && canManage ? <select disabled={busy} value={member.role}
-                      onChange={e => updateRole(member.userId, e.target.value)} className="form-input text-xs">
+                      onChange={e => updateRole(member.userId, e.target.value)} className="input text-xs">
                       <option value="MANAGER">MANAGER</option><option value="STAFF">STAFF</option>
                     </select> : <Badge tone={member.role === "OWNER" ? "violet" : "slate"}>{member.role}</Badge>}</td>
                     <td><StatusBadge status={member.status} /></td>
                     <td><div className="flex justify-end gap-1">
                       {isOwner && member.status === "ACTIVE" && !self && member.role !== "OWNER" &&
                         <Button size="sm" variant="secondary" disabled={busy} onClick={() => setTransferTarget(member)}>Chuyển OWNER</Button>}
-                      {canManage && member.status !== "INVITED" &&
+                      {canManage && ["ACTIVE", "SUSPENDED"].includes(member.status) &&
                         <Button size="sm" variant="secondary" disabled={busy} onClick={() => updateStatus(member)}>
                           {member.status === "ACTIVE" ? "Tạm ngưng" : "Kích hoạt"}
                         </Button>}
@@ -183,6 +183,7 @@ export default function SellerSettingsPage() {
   );
 
   if (!seller) return null;
+  if (role === "STAFF") return <Alert tone="warning" title="Không đủ quyền">Chỉ OWNER hoặc MANAGER được quản lý hồ sơ cửa hàng, địa chỉ kho và tài khoản nhận tiền.</Alert>;
 
   const addresses = data.data?.addresses || [];
   const payouts = data.data?.payouts || [];
