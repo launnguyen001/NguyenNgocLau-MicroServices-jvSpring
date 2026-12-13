@@ -43,10 +43,10 @@ public class SellerOwnershipGuard {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller does not own this listing");
     }
     UUID userId = UUID.fromString(jwtAuthentication.getToken().getSubject());
-    if (!userServiceClient.isActiveSellerMember(sellerId, userId)) {
+    if (!userServiceClient.hasSellerPermission(sellerId, userId, "listing:manage")) {
       throw new ResponseStatusException(
         HttpStatus.FORBIDDEN,
-        "The authenticated user is not an active member of this seller"
+        "The authenticated seller member does not have listing:manage permission"
       );
     }
   }
@@ -56,7 +56,9 @@ public class SellerOwnershipGuard {
     var authentication = authentication();
     if (isSeller() && authentication instanceof JwtAuthenticationToken jwt) {
       if (sellerIdsFromToken(jwt).contains(listing.getSellerId())) {
-        requireActiveMembership(listing.getSellerId());
+        UUID userId = UUID.fromString(jwt.getToken().getSubject());
+        if (!userServiceClient.hasSellerPermission(listing.getSellerId(), userId, "listing:read"))
+          throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found");
         return;
       }
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found");
