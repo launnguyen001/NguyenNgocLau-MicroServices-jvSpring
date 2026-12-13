@@ -398,7 +398,7 @@ class UserServicePostgresIntegrationTest {
       "closed-owner-" + UUID.randomUUID(), "Closed owner shop", null, owner.id()
     ));
 
-    userService.close(owner.id());
+    users.close(owner.id());
 
     assertThat(sellerMembershipRepository.findById(
       new com.example.user_service.entity.SellerMembershipId(seller.id(), owner.id())
