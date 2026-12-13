@@ -121,6 +121,7 @@ public class CatalogModerationService {
       status, actorId, "REJECTED".equals(status) ? reason.trim() : null, id);
     if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
       "Record does not exist or is not in a moderatable state.");
+    afterCommit(() -> { if ("brands".equals(table)) listingSearch.reindexByBrandId(id); else listingSearch.reindexByCategoryId(id); });
     return jdbc.queryForMap("SELECT id," + statusColumn + " AS status,updated_at AS \"updatedAt\" FROM " + table + " WHERE id=?", id);
   }
 
