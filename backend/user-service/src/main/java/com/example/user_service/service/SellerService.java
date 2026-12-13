@@ -52,6 +52,8 @@ public class SellerService {
     m.setMembershipStatus(MembershipStatus.ACTIVE);
     memberships.save(m);
 
+    // Flush the owner first because the following role assignment uses JDBC and must see the user row.
+    users.flush();
     // SELLER is a capability role; concrete seller access remains scoped by membership.
     jdbc.update("""
       INSERT INTO user_roles (user_id, role_id)
