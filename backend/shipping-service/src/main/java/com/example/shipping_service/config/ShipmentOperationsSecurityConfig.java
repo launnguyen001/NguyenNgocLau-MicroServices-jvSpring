@@ -21,14 +21,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class ShipmentOperationsSecurityConfig {
- @Bean JwtDecoder shipmentOperationsJwtDecoder(@Value("${security.jwt.secret-base64}") String value){
+ @Bean @Order(1)
+ SecurityFilterChain shipmentOperationsSecurity(HttpSecurity http,@Value("${security.jwt.secret-base64}") String value)throws Exception{
   byte[] secret=Base64.getDecoder().decode(value);
   if(secret.length<32)throw new IllegalStateException("JWT key must contain at least 256 bits.");
   SecretKey key=new SecretKeySpec(secret,"HmacSHA256");
-  return NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
- }
- @Bean @Order(1)
- SecurityFilterChain shipmentOperationsSecurity(HttpSecurity http,JwtDecoder shipmentOperationsJwtDecoder)throws Exception{
+  JwtDecoder decoder=NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
   JwtAuthenticationConverter converter=new JwtAuthenticationConverter();
   converter.setJwtGrantedAuthoritiesConverter(jwt->{
    Object claim=jwt.getClaims().get("authorities");
@@ -39,6 +37,6 @@ public class ShipmentOperationsSecurityConfig {
    .csrf(AbstractHttpConfigurer::disable)
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
    .authorizeHttpRequests(a->a.anyRequest().hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER"))
-   .oauth2ResourceServer(o->o.jwt(j->j.decoder(shipmentOperationsJwtDecoder).jwtAuthenticationConverter(converter))).build();
+   .oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter))).build();
  }
 }
