@@ -45,7 +45,7 @@ export default function CheckoutPage(){
    const subtotal=group.items.reduce((sum,i)=>sum+Number(i.price)*i.quantity,0);
    const pickupProvince=warehouse.city||warehouse.region;
    const destinationProvince=address.city||address.region;
-   if(!pickupProvince||!destinationProvince||!address.addressLine1||!address.ward){failures.push({sellerId:group.sellerId,error:"Địa chỉ kho hoặc địa chỉ nhận hàng thiếu tỉnh/thành, phường/xã hoặc địa chỉ dòng 1."});continue;}
+   if(!pickupProvince||!warehouse.district||!warehouse.ward||!destinationProvince||!address.district||!address.addressLine1||!address.ward){failures.push({sellerId:group.sellerId,error:"Địa chỉ kho hoặc địa chỉ nhận hàng thiếu tỉnh/thành, phường/xã hoặc địa chỉ dòng 1."});continue;}
    const body={
     addressId,
     items:group.items.map(i=>({skuId:i.skuId,quantity:i.quantity})),
