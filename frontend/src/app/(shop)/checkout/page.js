@@ -16,6 +16,7 @@ export default function CheckoutPage(){
  const [saving,setSaving]=useState(false);
  const [message,setMessage]=useState("");
  const [created,setCreated]=useState([]);
+ const [failures,setFailures]=useState([]);
  useEffect(()=>{try{setCart(JSON.parse(window.localStorage.getItem(CART_KEY)||"[]"));}catch{setCart([]);}},[]);
  const addresses=useAsync(()=>api.user.get(`/users/${session.userId}/addresses`),[session?.userId],Boolean(session?.userId));
  const sellerKey=useMemo(()=>[...new Set(cart.map(i=>i.sellerId))].sort().join(","),[cart]);
@@ -31,7 +32,7 @@ export default function CheckoutPage(){
  const chosenAddress=(addresses.data||[]).find(a=>a.id===addressId);
  const sellerAddressMap=new Map((sellerAddresses.data||[]).map(x=>[x.sellerId,x.addresses||[]]));
  async function placeOrders(){
-  setSaving(true);setMessage("");setCreated([]);
+  setSaving(true);setMessage("");setCreated([]);setFailures([]);
   const address=chosenAddress;
   if(!address){setMessage("Hãy chọn địa chỉ nhận hàng.");setSaving(false);return;}
   if(groups.some(g=>g.currency!=="VND")){setMessage("Checkout carrier hiện chỉ hỗ trợ VND.");setSaving(false);return;}
@@ -59,7 +60,7 @@ export default function CheckoutPage(){
     successful.push(order);
    }catch(error){failures.push({sellerId:group.sellerId,error:error.message});}
   }
-  setCreated(successful);
+  setCreated(successful);setFailures(failures);
   if(successful.length){
    const done=new Set(successful.flatMap(order=>order.items.map(i=>i.skuId)));
    const remaining=cart.filter(i=>!done.has(i.skuId));
@@ -86,5 +87,6 @@ export default function CheckoutPage(){
    <Card className="h-fit p-5"><h2 className="font-bold">Tổng thanh toán</h2><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Số đơn dự kiến</span><span>{groups.length}</span></div><div className="mt-3 flex justify-between text-sm text-slate-500"><span>Tạm tính hàng hoá</span><span>{formatMoney(cart.reduce((s,i)=>s+Number(i.price)*i.quantity,0),"VND")}</span></div><p className="mt-3 text-xs leading-5 text-slate-500">Phí vận chuyển được lấy trực tiếp từ GHTK cho từng seller. Hệ thống sẽ tạo từng đơn riêng theo nhà bán; nếu một nhóm thất bại, nhóm còn lại vẫn được giữ trong giỏ.</p><Button className="mt-5 w-full" loading={saving} disabled={!cart.length||addresses.loading||sellerAddresses.loading||!addressId} onClick={placeOrders}>Đặt hàng ngay <Icon name="arrowRight" size={16}/></Button>{created.length>0&&<Link href="/account/orders" className="btn btn-secondary mt-2 w-full">Xem đơn hàng đã tạo</Link>}</Card>
   </div>
   {created.length>0&&<Card className="mt-5 p-5"><h2 className="font-bold">Đơn hàng đã tạo</h2>{created.map(o=><div key={o.id} className="mt-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-mono">{o.id}</span><span>{o.status} · Phí ship {formatMoney(o.shippingFee,"VND")}</span></div>)}</Card>}
+  {failures.length>0&&<Card className="mt-5 p-5"><h2 className="font-bold text-rose-700">Nhóm chưa đặt được</h2>{failures.map((item,index)=><div key={`${item.sellerId}-${index}`} className="mt-2 text-sm"><b>Seller {item.sellerId.slice(0,8)}:</b> {item.error}</div>)}</Card>}
  </div>;
 }
