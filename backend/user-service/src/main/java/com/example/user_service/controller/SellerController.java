@@ -24,7 +24,8 @@ public class SellerController {
   public ResponseEntity<SellerResponse> create(@AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody SellerCreateRequest r) {
     UUID actorId = UUID.fromString(jwt.getSubject());
-    var ownedRequest = new SellerCreateRequest(r.slug(), r.displayName(), r.legalName(), actorId);
+    UUID ownerId = access.isAdmin(jwt) && r.ownerUserId() != null ? r.ownerUserId() : actorId;
+    var ownedRequest = new SellerCreateRequest(r.slug(), r.displayName(), r.legalName(), ownerId);
     var v = service.create(ownedRequest);
     return ResponseEntity.created(java.net.URI.create("/api/v1/sellers/" + v.id())).body(v);
   }
