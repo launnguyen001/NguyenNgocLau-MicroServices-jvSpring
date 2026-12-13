@@ -487,6 +487,18 @@ export default function ListingWorkspace({
                 Từ chối
               </Button>
             )}
+            {listing.listingStatus === "APPROVED" && (
+              <Button size="sm" variant="secondary" onClick={async () => {
+                await api.product.patch(`/listings/${id}/status`, { listingStatus: "PAUSED" });
+                setNotice("Đã tạm dừng listing."); await reload();
+              }}>Tạm dừng</Button>
+            )}
+            {["APPROVED", "PAUSED"].includes(listing.listingStatus) && (
+              <Button size="sm" variant="ghost" onClick={async () => {
+                await api.product.patch(`/listings/${id}/status`, { listingStatus: "ARCHIVED" });
+                setNotice("Đã lưu trữ listing."); await reload();
+              }}>Lưu trữ</Button>
+            )}
           </div>
         )}
       </div>
