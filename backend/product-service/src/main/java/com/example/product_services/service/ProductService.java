@@ -38,6 +38,7 @@ public class ProductService {
   private final CategoryRepository categories;
   private final ProductMapper mapper;
   private final ProductSearchService search;
+  private final ListingSearchService listingSearch;
   private final SellerOwnershipGuard sellerOwnershipGuard;
 
   public ProductService(
@@ -46,6 +47,7 @@ public class ProductService {
     CategoryRepository c,
     ProductMapper m,
     ProductSearchService s,
+    ListingSearchService listingSearch,
     SellerOwnershipGuard ownershipGuard
   ) {
     products = p;
@@ -53,6 +55,7 @@ public class ProductService {
     categories = c;
     mapper = m;
     search = s;
+    this.listingSearch = listingSearch;
     sellerOwnershipGuard = ownershipGuard;
   }
 
@@ -67,7 +70,7 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(mapper.toEntity(r));
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    afterCommit(() -> search.index(response));
+    afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
 

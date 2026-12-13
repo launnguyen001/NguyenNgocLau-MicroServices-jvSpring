@@ -365,6 +365,31 @@ public class ListingSearchService {
     reconcile();
   }
 
+  public void reindexByProductId(UUID productId) {
+    List<UUID> ids = jdbc.query(
+      "SELECT id FROM product_listings WHERE product_id = ?",
+      (rs, rowNum) -> rs.getObject(1, UUID.class), productId);
+    ids.forEach(this::index);
+  }
+
+  public void reindexByBrandId(UUID brandId) {
+    List<UUID> ids = jdbc.query("""
+      SELECT l.id FROM product_listings l
+      JOIN products p ON p.id=l.product_id
+      WHERE p.brand_id=?
+      """, (rs, rowNum) -> rs.getObject(1, UUID.class), brandId);
+    ids.forEach(this::index);
+  }
+
+  public void reindexByCategoryId(UUID categoryId) {
+    List<UUID> ids = jdbc.query("""
+      SELECT l.id FROM product_listings l
+      JOIN products p ON p.id=l.product_id
+      WHERE p.category_id=?
+      """, (rs, rowNum) -> rs.getObject(1, UUID.class), categoryId);
+    ids.forEach(this::index);
+  }
+
   private String joinText(Object a, Object b) {
     return StreamSupport.stream(
       Arrays.asList(a, b).spliterator(), false
