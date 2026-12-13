@@ -106,7 +106,6 @@ The response includes `searchMode` (`OPENSEARCH` or `DATABASE_FALLBACK`) and `de
 
 OpenSearch connect/read timeouts are configurable with `OPENSEARCH_CONNECT_TIMEOUT_MS` (default 500 ms) and `OPENSEARCH_READ_TIMEOUT_MS` (default 2000 ms). After an availability failure, a small in-process circuit breaker skips OpenSearch for `OPENSEARCH_CIRCUIT_OPEN_MS` (default 10000 ms); one request probes OpenSearch when the interval expires. PostgreSQL remains authoritative; fallback results are read directly from PostgreSQL.
 
-
 ## Admin moderation queue
 
 Admin-only moderation endpoints (ROLE_ADMIN):
