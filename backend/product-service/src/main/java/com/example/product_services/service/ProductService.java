@@ -155,7 +155,7 @@ public class ProductService {
     return response;
   }
 
-  @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
+  @CacheEvict(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
   public ProductDtos.Response updateApproval(
     UUID id,
     ProductDtos.ApprovalRequest request
