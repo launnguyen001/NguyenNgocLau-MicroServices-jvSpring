@@ -459,7 +459,7 @@ export default function SellerListingsPage() {
             : ""
         }
         confirmLabel="Xoá listing"
-      />}
+      />
     </div>
   );
 }
