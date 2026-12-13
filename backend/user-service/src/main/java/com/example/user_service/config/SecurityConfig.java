@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -22,18 +23,12 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
-
   @Bean
-  SecretKey jwtSecretKey(
-    @Value("${security.jwt.secret-base64}") String secretBase64
-  ) {
+  SecretKey jwtSecretKey(@Value("${security.jwt.secret-base64}") String secretBase64) {
     byte[] secret = Base64.getDecoder().decode(secretBase64);
-    if (secret.length < 32) {
-      throw new IllegalStateException(
-        "JWT secret must contain at least 256 bits."
-      );
-    }
+    if (secret.length < 32) throw new IllegalStateException("JWT secret must contain at least 256 bits.");
     return new SecretKeySpec(secret, "HmacSHA256");
   }
 
@@ -44,33 +39,20 @@ public class SecurityConfig {
 
   @Bean
   JwtDecoder jwtDecoder(SecretKey jwtSecretKey) {
-    return NimbusJwtDecoder.withSecretKey(jwtSecretKey)
-      .macAlgorithm(MacAlgorithm.HS256)
-      .build();
+    return NimbusJwtDecoder.withSecretKey(jwtSecretKey).macAlgorithm(MacAlgorithm.HS256).build();
   }
 
   @Bean
-  PasswordEncoder passwordEncoder() {
-    return new BCryptPasswordEncoder();
-  }
+  PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-    return http
-      .csrf(AbstractHttpConfigurer::disable)
-      .sessionManagement(session ->
-        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-      )
-      .authorizeHttpRequests(auth ->
-        auth
-          .requestMatchers("/api/v1/auth/login", "/actuator/health")
-          .permitAll()
-          // Storefront profile data is public. Mutations and private seller data remain protected.
-          .requestMatchers(HttpMethod.GET, "/api/v1/sellers", "/api/v1/sellers/*")
-          .permitAll()
-          .anyRequest()
-          .authenticated()
-      )
+    return http.csrf(AbstractHttpConfigurer::disable)
+      .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+      .authorizeHttpRequests(auth -> auth
+        .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/actuator/health").permitAll()
+        .requestMatchers(HttpMethod.GET, "/api/v1/sellers", "/api/v1/sellers/*").permitAll()
+        .anyRequest().authenticated())
       .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
       .build();
   }
