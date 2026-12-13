@@ -78,21 +78,22 @@ function addressPayload(values) {
 }
 
 export default function AccountPage() {
-  const { session, ready, logout, isAdmin } = useAuth();
+  const { session, ready, logout, isAdmin, refreshSession } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [addressOpen, setAddressOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [deletingAddress, setDeletingAddress] = useState(null);
 
   const enabled = ready && Boolean(session?.userId);
   const user = useAsync(
-    () => api.user.get(`/users/${session.userId}`),
+    () => api.user.get("/me"),
     [session?.userId],
     enabled,
   );
   const addresses = useAsync(
-    () => api.user.get(`/users/${session.userId}/addresses`),
+    () => api.user.get("/me/addresses"),
     [session?.userId],
     enabled,
   );
@@ -112,6 +113,8 @@ export default function AccountPage() {
     }),
     [user.data],
   );
+
+  const invitations = useAsync(() => api.user.get("/me/seller-invitations"), [session?.userId], enabled);
 
   const addressInitial = useMemo(() => {
     if (!editingAddress) return {};
@@ -241,6 +244,9 @@ export default function AccountPage() {
                 <Icon name="settings" size={15} />
                 Sửa tài khoản
               </Button>
+              <Button variant="secondary" size="sm" onClick={() => setPasswordOpen(true)}>
+                <Icon name="shield" size={15} /> Đổi mật khẩu
+              </Button>
             </div>
           </div>
         </Card>
@@ -339,6 +345,25 @@ export default function AccountPage() {
         </Card>
       </div>
 
+      {invitations.data?.length > 0 && (
+        <Card className="mt-6 p-5">
+          <h2 className="text-lg font-bold text-slate-900">Lời mời tham gia cửa hàng</h2>
+          <p className="mt-1 text-sm text-slate-500">Chấp nhận lời mời để trở thành thành viên của cửa hàng tương ứng.</p>
+          <div className="mt-4 space-y-3">
+            {invitations.data.map(invitation => (
+              <div key={invitation.sellerId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
+                <div><div className="font-semibold text-slate-900">{invitation.displayName}</div>
+                  <div className="mt-1 text-xs text-slate-500">{invitation.slug} · Vai trò {invitation.role}</div></div>
+                <Button size="sm" onClick={async () => {
+                  await api.user.post("/me/seller-invitations/" + invitation.sellerId + "/accept", {});
+                  await refreshSession(); await invitations.reload();
+                }}>Chấp nhận lời mời</Button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <EntityFormModal
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
@@ -350,7 +375,7 @@ export default function AccountPage() {
         ]}
         initialValues={profileInitial}
         onSubmit={async (values) => {
-          await api.user.put(`/users/${session.userId}/profile`, {
+          await api.user.put("/me/profile", {
             displayName: values.displayName.trim(),
             avatarUrl: values.avatarUrl.trim() || null,
           });
@@ -365,7 +390,7 @@ export default function AccountPage() {
         title="Cập nhật tài khoản"
         description="Email/điện thoại dùng để đăng nhập và liên hệ."
         fields={[
-          { name: "email", label: "Email", type: "email", required: true },
+          { name: "email", label: "Email", type: "email" },
           {
             name: "phoneE164",
             label: "Điện thoại (E.164)",
@@ -374,11 +399,7 @@ export default function AccountPage() {
         ]}
         initialValues={accountInitial}
         onSubmit={async (values) => {
-          await api.user.put(`/users/${session.userId}`, {
-            email: values.email.trim(),
-            phoneE164: values.phoneE164.trim() || null,
-            accountStatus: user.data?.accountStatus || null,
-          });
+          await api.user.put("/me/contact", { email: values.email.trim() || null, phoneE164: values.phoneE164.trim() || null });
           await user.reload();
         }}
         submitLabel="Lưu tài khoản"
@@ -397,12 +418,9 @@ export default function AccountPage() {
         onSubmit={async (values) => {
           const payload = addressPayload(values);
           if (editingAddress) {
-            await api.user.put(
-              `/users/${session.userId}/addresses/${editingAddress.id}`,
-              payload,
-            );
+            await api.user.put("/me/addresses/" + editingAddress.id, payload);
           } else {
-            await api.user.post(`/users/${session.userId}/addresses`, payload);
+            await api.user.post("/me/addresses", payload);
           }
           await addresses.reload();
         }}
@@ -410,13 +428,29 @@ export default function AccountPage() {
         submitLabel={editingAddress ? "Lưu thay đổi" : "Thêm địa chỉ"}
       />
 
+      <EntityFormModal
+        open={passwordOpen}
+        onClose={() => setPasswordOpen(false)}
+        title="Đổi mật khẩu"
+        description="Xác minh mật khẩu hiện tại trước khi đặt mật khẩu mới."
+        fields={[
+          { name: "currentPassword", label: "Mật khẩu hiện tại", type: "password", required: true },
+          { name: "newPassword", label: "Mật khẩu mới", type: "password", required: true, help: "Từ 10 đến 72 ký tự." },
+          { name: "confirmPassword", label: "Xác nhận mật khẩu mới", type: "password", required: true },
+        ]}
+        onSubmit={async values => {
+          if (values.newPassword !== values.confirmPassword) throw new Error("Mật khẩu xác nhận không khớp.");
+          await api.user.post("/auth/change-password", { currentPassword: values.currentPassword, newPassword: values.newPassword });
+          setPasswordOpen(false);
+        }}
+        submitLabel="Đổi mật khẩu"
+      />
+
       <ConfirmModal
         open={Boolean(deletingAddress)}
         onClose={() => setDeletingAddress(null)}
         onConfirm={async () => {
-          await api.user.delete(
-            `/users/${session.userId}/addresses/${deletingAddress.id}`,
-          );
+          await api.user.delete("/me/addresses/" + deletingAddress.id);
           await addresses.reload();
         }}
         title="Xoá địa chỉ"
