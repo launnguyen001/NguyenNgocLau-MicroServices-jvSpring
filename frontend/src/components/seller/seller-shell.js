@@ -272,6 +272,7 @@ export default function SellerShell({ children }) {
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-500">{error}</p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <Link href="/become-seller" className={buttonClass("primary", "lg")}>Mở cửa hàng mới</Link>
           <Button onClick={() => refresh()}>
             <Icon name="refresh" size={16} />
             Thử lại
