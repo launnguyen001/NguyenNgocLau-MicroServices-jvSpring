@@ -33,7 +33,7 @@ public class UserCredentialEntity {
   @Column(name = "created_at", nullable = false)
   private Instant createdAt;
 
-  protected UserCredentialEntity() {}
+  public UserCredentialEntity() {}
 
   public UUID getUserId() {
     return userId;
