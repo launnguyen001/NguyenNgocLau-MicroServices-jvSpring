@@ -406,6 +406,7 @@ export default function AccountPage() {
         initialValues={accountInitial}
         onSubmit={async (values) => {
           await api.user.put("/me/contact", { email: values.email.trim() || null, phoneE164: values.phoneE164.trim() || null });
+          await refreshSession();
           await user.reload();
         }}
         submitLabel="Lưu tài khoản"
