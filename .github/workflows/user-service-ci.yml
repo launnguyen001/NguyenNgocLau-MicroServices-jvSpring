@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: user-service-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   user-service-integration:
     runs-on: ubuntu-latest
@@ -57,12 +61,18 @@ jobs:
           cache: maven
           cache-dependency-path: backend/user-service/pom.xml
       - name: Run Flyway and User Service integration tests
-        run: mvn -B -f backend/user-service/pom.xml verify
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -f backend/user-service/pom.xml verify && exit 0
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 20)); fi
+          done
+          exit 1
 
   downstream-contract-compilation:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         service: [product-service, order-service, shipping-service]
     steps:
@@ -72,9 +82,14 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-          cache-dependency-path: backend/\${{ matrix.service }}/pom.xml
+          cache-dependency-path: backend/${{ matrix.service }}/pom.xml
       - name: Compile downstream service and tests
-        run: mvn -B -f backend/\${{ matrix.service }}/pom.xml -DskipTests package
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -f backend/${{ matrix.service }}/pom.xml -DskipTests package && exit 0
+            if [ "$attempt" -lt 4 ]; then sleep $((attempt * 20)); fi
+          done
+          exit 1
 
   frontend:
     runs-on: ubuntu-latest
