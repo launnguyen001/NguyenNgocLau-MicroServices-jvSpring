@@ -19,6 +19,7 @@ const NAV_GROUPS = [
       { href: "/admin/brands", label: "Thương hiệu", icon: "tag" },
       { href: "/admin/categories", label: "Danh mục", icon: "grid" },
       { href: "/admin/listings", label: "Listing", icon: "store" },
+      { href: "/admin/moderation", label: "Kiểm duyệt", icon: "shieldCheck" },
     ],
   },
   {
@@ -27,6 +28,7 @@ const NAV_GROUPS = [
       { href: "/admin/inventory", label: "Tồn kho", icon: "layers" },
       { href: "/admin/reservations", label: "Reservation", icon: "calendar" },
       { href: "/admin/reviews", label: "Đánh giá", icon: "star" },
+      { href: "/admin/orders", label: "Đơn hàng & vận chuyển", icon: "truck" },
     ],
   },
   {
