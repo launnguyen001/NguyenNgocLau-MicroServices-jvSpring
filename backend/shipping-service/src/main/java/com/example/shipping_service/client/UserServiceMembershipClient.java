@@ -14,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class UserServiceMembershipClient {
   private final RestClient user;
   public UserServiceMembershipClient(RestClient.Builder builder,
-      @Value("\${services.user-service.base-url}") String baseUrl) {
+      @Value("${services.user-service.base-url}") String baseUrl) {
     this.user = builder.clone().baseUrl(baseUrl).build();
   }
 
