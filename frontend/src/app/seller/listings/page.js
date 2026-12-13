@@ -34,6 +34,7 @@ export default function SellerListingsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
+  const [archiving, setArchiving] = useState(null);
   const [notice, setNotice] = useState("");
 
   const data = useAsync(
@@ -61,6 +62,17 @@ export default function SellerListingsPage() {
       await data.reload();
     } catch (error) {
       setNotice(error.message || "Không thể gửi listing để duyệt.");
+    }
+  }
+  async function changeListingStatus(listing, listingStatus) {
+    try {
+      await api.product.patch(`/listings/${listing.id}/status`, { listingStatus });
+      const labels = { PAUSED: "tạm dừng", APPROVED: "mở bán lại", ARCHIVED: "lưu trữ" };
+      setNotice(`Đã ${labels[listingStatus]} listing "${listing.title || shortId(listing.id)}".`);
+      setArchiving(null);
+      await data.reload();
+    } catch (error) {
+      setNotice(error.message || "Không thể cập nhật trạng thái listing.");
     }
   }
 
@@ -278,6 +290,15 @@ export default function SellerListingsPage() {
                                 Gửi duyệt
                               </Button>
                             )}
+                            {canManage && listing.listingStatus === "APPROVED" && (
+                              <Button size="sm" variant="secondary" onClick={() => changeListingStatus(listing, "PAUSED")}>Tạm dừng</Button>
+                            )}
+                            {canManage && listing.listingStatus === "PAUSED" && (
+                              <Button size="sm" variant="secondary" onClick={() => changeListingStatus(listing, "APPROVED")}>Mở lại</Button>
+                            )}
+                            {canManage && ["APPROVED", "PAUSED"].includes(listing.listingStatus) && (
+                              <Button size="sm" variant="ghost" onClick={() => setArchiving(listing)}>Lưu trữ</Button>
+                            )}
                             {canManage && <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
@@ -413,6 +434,14 @@ export default function SellerListingsPage() {
         }}
       />}
 
+      <ConfirmModal
+        open={Boolean(archiving)}
+        onClose={() => setArchiving(null)}
+        onConfirm={async () => { await changeListingStatus(archiving, "ARCHIVED"); }}
+        title="Lưu trữ listing"
+        description={archiving ? `Listing "${archiving.title || shortId(archiving.id)}" sẽ không còn hiển thị trên storefront.` : ""}
+        confirmLabel="Lưu trữ"
+      />
       <ConfirmModal
         open={canManage && Boolean(deleting)}
         onClose={() => setDeleting(null)}
