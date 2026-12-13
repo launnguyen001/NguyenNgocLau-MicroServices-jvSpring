@@ -25,6 +25,11 @@ public class AuthController {
     return ResponseEntity.ok(authService.login(request));
   }
 
+  @PostMapping("/refresh")
+  public ResponseEntity<AuthDtos.TokenResponse> refresh(@AuthenticationPrincipal Jwt jwt) {
+    return ResponseEntity.ok(authService.refresh(UUID.fromString(jwt.getSubject())));
+  }
+
   @PostMapping("/change-password")
   public ResponseEntity<Void> changePassword(@AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody AuthDtos.ChangePasswordRequest request) {
