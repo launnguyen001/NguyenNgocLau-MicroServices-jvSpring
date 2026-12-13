@@ -26,7 +26,6 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
   @Query("""
     select case when count(p) > 0 then true else false end
-    from ProductEntity p
     from ProductEntity p, BrandEntity b, CategoryEntity c
     where p.id = :id and p.brandId = b.id and p.categoryId = c.id
       and p.approvalStatus = 'APPROVED' and p.active = true
