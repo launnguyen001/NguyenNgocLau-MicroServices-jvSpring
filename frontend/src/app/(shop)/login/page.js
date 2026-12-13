@@ -48,7 +48,7 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "";
   const { login, session, ready, isAdmin } = useAuth();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -76,7 +76,7 @@ function LoginContent() {
     setSubmitting(true);
     setError("");
     try {
-      const result = await login(email, password);
+      const result = await login(identifier, password);
       const target = nextPath || defaultDestination(result);
       router.replace(target);
     } catch (err) {
@@ -87,7 +87,7 @@ function LoginContent() {
   };
 
   const applyDemo = (account) => {
-    setEmail(account.email);
+    setIdentifier(account.email);
     setPassword(account.password);
     setError("");
   };
@@ -155,13 +155,13 @@ function LoginContent() {
 
             <form onSubmit={submit} className="mt-6 space-y-4">
               {error && <Alert tone="danger">{error}</Alert>}
-              <Field label="Email" required>
+              <Field label="Email hoặc số điện thoại" required>
                 <Input
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
+                  type="text"
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  placeholder="you@example.com hoặc +84901234567"
+                  autoComplete="username"
                   required
                 />
               </Field>
@@ -183,9 +183,9 @@ function LoginContent() {
             <div className="mt-5 flex items-center justify-between text-xs text-slate-500">
               <span>Chưa có tài khoản?</span>
               <span>
-                Tài khoản được tạo bởi quản trị viên tại{" "}
-                <Link href="/admin/users" className="font-semibold text-brand-700">
-                  /admin/users
+                Bạn có thể tự đăng ký tài khoản mới tại{" "}
+                <Link href="/register" className="font-semibold text-brand-700">
+                  /register
                 </Link>
               </span>
             </div>
