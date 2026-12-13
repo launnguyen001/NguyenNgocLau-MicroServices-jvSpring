@@ -89,20 +89,36 @@ export function AuthProvider({ children }) {
     return () => window.clearTimeout(timer);
   }, [session]);
 
-  const login = useCallback(async (email, password) => {
-    const tokenResponse = await api.user.post(
-      "/auth/login",
-      { email: email.trim().toLowerCase(), password },
-      { auth: false },
-    );
+  const persistToken = useCallback((tokenResponse) => {
     const nextSession = buildSession(tokenResponse);
-    window.localStorage.setItem(
-      AUTH_STORAGE_KEY,
-      JSON.stringify(nextSession),
-    );
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextSession));
     setSession(nextSession);
     return nextSession;
   }, []);
+
+  const login = useCallback(async (identifier, password) => {
+    const value = identifier.trim();
+    const payload = value.includes("@")
+      ? { email: value.toLowerCase(), password }
+      : { phoneE164: value, password };
+    const tokenResponse = await api.user.post("/auth/login", payload, { auth: false });
+    return persistToken(tokenResponse);
+  }, [persistToken]);
+
+  const register = useCallback(async ({ email, phoneE164, displayName, password }) => {
+    const tokenResponse = await api.user.post("/auth/register", {
+      email: email?.trim().toLowerCase() || null,
+      phoneE164: phoneE164?.trim() || null,
+      displayName: displayName.trim(),
+      password,
+    }, { auth: false });
+    return persistToken(tokenResponse);
+  }, [persistToken]);
+
+  const refreshSession = useCallback(async () => {
+    const tokenResponse = await api.user.post("/auth/refresh", {});
+    return persistToken(tokenResponse);
+  }, [persistToken]);
 
   const logout = useCallback(() => {
     try {
@@ -120,13 +136,15 @@ export function AuthProvider({ children }) {
       session,
       ready,
       login,
+      register,
+      refreshSession,
       logout,
       isAuthenticated: Boolean(session),
       isAdmin: roles.includes("ADMIN"),
       hasRole: (role) => roles.includes(role),
       hasAuthority: (authority) => authorities.includes(authority),
     };
-  }, [session, ready, login, logout]);
+  }, [session, ready, login, register, refreshSession, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
