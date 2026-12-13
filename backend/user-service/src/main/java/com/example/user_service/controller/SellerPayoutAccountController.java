@@ -19,21 +19,21 @@ public class SellerPayoutAccountController {
 
   @GetMapping
   public List<PayoutAccountResponse> list(@PathVariable UUID sellerId, @AuthenticationPrincipal Jwt jwt) {
-    access.requireOwnerOrManager(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:payouts:read");
     return service.list(sellerId);
   }
 
   @GetMapping("/{id}")
   public PayoutAccountResponse get(@PathVariable UUID sellerId, @PathVariable UUID id,
       @AuthenticationPrincipal Jwt jwt) {
-    access.requireOwnerOrManager(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:payouts:read");
     return service.get(sellerId, id);
   }
 
   @PostMapping
   public ResponseEntity<PayoutAccountResponse> create(@PathVariable UUID sellerId,
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PayoutAccountRequest r) {
-    access.requireOwnerOrManager(sellerId, jwt);
+    access.requirePermission(sellerId, jwt, "seller:payouts:manage");
     var v = service.create(sellerId, r);
     return ResponseEntity.created(java.net.URI.create("/api/v1/sellers/" + sellerId + "/payout-accounts/" + v.id())).body(v);
   }
