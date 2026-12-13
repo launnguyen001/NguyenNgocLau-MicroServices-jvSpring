@@ -199,7 +199,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 
 ### Order Service
 
-- `POST /orders` (Idempotency-Key, quote GHN/GHTK, inventory reservation)
+- `POST /orders` (Idempotency-Key, GHTK quote derived from seller warehouse/customer address, inventory reservation)
 - `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`
 - `GET /orders/operations?sellerId=` (Seller/Admin)
 - `PATCH /orders/operations/{id}/status` (Seller confirm/reject)
@@ -217,6 +217,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `GET/POST /categories`, `GET/PUT/DELETE /categories/{id}`
 - `GET/POST /products`, `GET/PUT/DELETE /products/{id}`, `GET /products/search?q=`
 - `PATCH /products/{id}/approval` (admin duyệt/từ chối sản phẩm)
+- `GET /admin/moderation/brands|categories|reviews?status=` và `PATCH /admin/moderation/{resource}/{id}` (admin duyệt/từ chối, rejection reason bắt buộc)
 - `GET/POST /listings`, `GET/PUT/DELETE /listings/{id}`
 - `PATCH /listings/{id}/status` (admin duyệt/từ chối hoặc đổi trạng thái listing)
 - `POST /listing-media`, `GET /listings/{listingId}/media`, `GET/PUT/DELETE /listing-media/{id}`
