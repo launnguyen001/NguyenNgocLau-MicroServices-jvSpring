@@ -14,7 +14,7 @@ export default function CartPage(){
  const total=items.reduce((sum,i)=>sum+Number(i.price)*i.quantity,0);
  return <div className="shop-container py-10">
   <PageHeader eyebrow="Mua sắm" title="Giỏ hàng" description="Các SKU được nhóm theo nhà bán khi thanh toán." actions={<Link href="/products" className="btn btn-secondary btn-sm">Tiếp tục mua sắm</Link>}/>
-  {!items.length?<Card className="mt-6 p-6"><EmptyState icon="shoppingCart" title="Giỏ hàng đang trống" description="Chọn một SKU đang hoạt động từ trang chi tiết sản phẩm để bắt đầu." action={<Link href="/products" className="btn btn-primary btn-sm">Khám phá sản phẩm</Link>}/></Card>:
+  {!items.length?<Card className="mt-6 p-6"><EmptyState icon="cart" title="Giỏ hàng đang trống" description="Chọn một SKU đang hoạt động từ trang chi tiết sản phẩm để bắt đầu." action={<Link href="/products" className="btn btn-primary btn-sm">Khám phá sản phẩm</Link>}/></Card>:
    <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div className="space-y-3">{items.map(item=><Card key={item.skuId} className="flex flex-wrap items-center gap-4 p-4">
       <div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{item.productName}</div><div className="mt-1 text-xs text-slate-500">{item.listingTitle||"Listing"} · {item.skuLabel}</div><div className="mt-2 text-sm font-bold text-brand-700">{formatMoney(item.price,item.currency)}</div></div>
