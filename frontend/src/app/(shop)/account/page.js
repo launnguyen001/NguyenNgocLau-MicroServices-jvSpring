@@ -162,6 +162,10 @@ export default function AccountPage() {
         description="Thông tin tài khoản, vai trò JWT và danh sách địa chỉ được lưu tại User Service."
         actions={
           <>
+            <Link href="/account/orders" className={buttonClass("secondary", "md")}>
+              <Icon name="box" size={16} />
+              Đơn mua
+            </Link>
             {isAdmin && (
               <Link href="/admin" className={buttonClass("secondary", "md")}>
                 <Icon name="shield" size={16} />
