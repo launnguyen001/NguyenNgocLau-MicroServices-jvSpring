@@ -166,7 +166,8 @@ public class SellerMembershipService {
   @Transactional(readOnly = true)
   public boolean hasPermission(UUID sellerId, UUID userId, String permission) {
     SellerMembershipEntity m = memberships.findById(new SellerMembershipId(sellerId, userId)).orElse(null);
-    if (m == null || m.getMembershipStatus() != MembershipStatus.ACTIVE) return false;
+    if (m == null || m.getMembershipStatus() != MembershipStatus.ACTIVE
+        || m.getUser().getAccountStatus() != AccountStatus.ACTIVE) return false;
     SellerAccountStatus sellerStatus = m.getSellerProfile().getAccountStatus();
     if (sellerStatus == SellerAccountStatus.SUSPENDED || sellerStatus == SellerAccountStatus.CLOSED) return false;
     return permissions(m.getMemberRole()).contains(permission);
@@ -202,8 +203,8 @@ public class SellerMembershipService {
 
   private SellerMembershipEntity activeMembership(UUID sellerId, UUID userId) {
     SellerMembershipEntity m = findMembership(sellerId, userId);
-    if (m.getMembershipStatus() != MembershipStatus.ACTIVE)
-      throw new org.springframework.security.access.AccessDeniedException("Active membership is required.");
+    if (m.getMembershipStatus() != MembershipStatus.ACTIVE || m.getUser().getAccountStatus() != AccountStatus.ACTIVE)
+      throw new org.springframework.security.access.AccessDeniedException("Active membership and user account are required.");
     requireOperationalSeller(sellerId);
     return m;
   }
