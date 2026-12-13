@@ -48,6 +48,13 @@ const QUICK_ACTIONS = [
     tone: "bg-amber-50 text-amber-700",
   },
   {
+    href: "/admin/moderation",
+    label: "Hàng chờ kiểm duyệt",
+    description: "Duyệt Brand, Category và Review",
+    icon: "shield",
+    tone: "bg-amber-50 text-amber-700",
+  },
+  {
     href: "/admin/orders",
     label: "Đơn hàng & vận chuyển",
     description: "Theo dõi đơn và shipment toàn marketplace",
@@ -187,8 +194,9 @@ export default function AdminDashboardPage() {
             <Link href="/admin/listings" className="font-semibold underline">
               Listing
             </Link>
-            . Thương hiệu và danh mục hiện chỉ hiển thị trạng thái duyệt vì
-            Product Service chưa có endpoint đổi <code>approvalStatus</code>.
+            . Thương hiệu, danh mục và đánh giá được duyệt tại
+            <Link href="/admin/moderation" className="font-semibold underline">hàng chờ kiểm duyệt</Link>;
+            từ chối yêu cầu nhập lý do và được ghi nhận admin thực hiện.
           </Alert>
 
           <div className="mt-6 grid gap-5 xl:grid-cols-[1.3fr_0.7fr]">
