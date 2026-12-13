@@ -390,6 +390,26 @@ class UserServicePostgresIntegrationTest {
       """, Integer.class, staff.id())).isZero();
   }
 
+
+  @Test
+  void closingUserAccountSuspendsEverySellerMembershipAndRevokesSellerCapability() {
+    var owner = createUser();
+    var seller = sellers.create(new SellerCreateRequest(
+      "closed-owner-" + UUID.randomUUID(), "Closed owner shop", null, owner.id()
+    ));
+
+    userService.close(owner.id());
+
+    assertThat(sellerMembershipRepository.findById(
+      new com.example.user_service.entity.SellerMembershipId(seller.id(), owner.id())
+    ).orElseThrow().getMembershipStatus()).isEqualTo(MembershipStatus.SUSPENDED);
+    assertThat(sellerMemberships.hasPermission(seller.id(), owner.id(), "listing:manage")).isFalse();
+    assertThat(jdbcTemplate.queryForObject("""
+      SELECT count(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = ? AND r.role_code = 'SELLER'
+      """, Integer.class, owner.id())).isZero();
+  }
+
   private com.example.user_service.dto.UserResponse createUser() {
     return users.create(
       new UserCreateRequest(
