@@ -12,9 +12,9 @@ public class OpenSearchConfig {
   @Bean
   RestClient openSearchRestClient(
     RestClient.Builder builder,
-    @Value("\${opensearch.uri}") String uri,
-    @Value("\${opensearch.connect-timeout-ms:500}") long connectTimeoutMs,
-    @Value("\${opensearch.read-timeout-ms:2000}") long readTimeoutMs
+    @Value("${opensearch.uri}") String uri,
+    @Value("${opensearch.connect-timeout-ms:500}") long connectTimeoutMs,
+    @Value("${opensearch.read-timeout-ms:2000}") long readTimeoutMs
   ) {
     SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
     requestFactory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
