@@ -3,6 +3,8 @@ package com.example.product_services.service;
 import com.example.product_services.config.RedisCacheConfig;
 import com.example.product_services.dto.ProductDtos;
 import com.example.product_services.entity.ProductEntity;
+import com.example.product_services.entity.BrandEntity;
+import com.example.product_services.entity.CategoryEntity;
 import com.example.product_services.mapper.ProductMapper;
 import com.example.product_services.repository.*;
 import jakarta.persistence.EntityManager;
@@ -10,8 +12,6 @@ import jakarta.persistence.PersistenceContext;
 import java.util.UUID;
 import java.time.Instant;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -106,10 +106,6 @@ public class ProductService {
   }
 
   @Transactional(readOnly = true)
-  @Cacheable(
-    cacheNames = RedisCacheConfig.PRODUCT_BY_ID,
-    key = "#id.toString()"
-  )
   public ProductDtos.Response get(UUID id) {
     if (isAdministrator()) return mapper.toResponse(find(id));
     if (!products.isPublicProduct(id)) throw new ResponseStatusException(
@@ -139,7 +135,7 @@ public class ProductService {
     search.reconcile(products.findAll().stream().map(mapper::toResponse).toList());
   }
 
-  @CachePut(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
+  @CacheEvict(cacheNames = RedisCacheConfig.PRODUCT_BY_ID, key = "#id.toString()")
   public ProductDtos.Response update(UUID id, ProductDtos.UpdateRequest r) {
     ProductEntity e = find(id);
     validateReferences(r.brandId(), r.categoryId());
@@ -223,14 +219,16 @@ public class ProductService {
   }
 
   private void validateReferences(UUID brandId, UUID categoryId) {
-    if (!brands.existsById(brandId)) throw new ResponseStatusException(
-      HttpStatus.NOT_FOUND,
-      "Brand not found: " + brandId
-    );
-    if (!categories.existsById(categoryId)) throw new ResponseStatusException(
-      HttpStatus.NOT_FOUND,
-      "Category not found: " + categoryId
-    );
+    BrandEntity brand = brands.findById(brandId).orElseThrow(() ->
+      new ResponseStatusException(HttpStatus.NOT_FOUND, "Brand not found: " + brandId));
+    CategoryEntity category = categories.findById(categoryId).orElseThrow(() ->
+      new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found: " + categoryId));
+    if (!"APPROVED".equals(brand.getApprovalStatus()) || !brand.isActive()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand must be approved and active");
+    }
+    if (!"APPROVED".equals(category.getApprovalStatus()) || !category.isActive()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Category must be approved and active");
+    }
   }
 
   private ProductEntity find(UUID id) {
