@@ -120,6 +120,8 @@ public class SellerMembershipService {
       throw new ConflictException("OWNER membership cannot be suspended or removed.");
     if (actorRole == MembershipRole.MANAGER && target.getMemberRole() != MembershipRole.STAFF)
       throw new org.springframework.security.access.AccessDeniedException("MANAGER may manage STAFF only.");
+    if (!Set.of(MembershipStatus.ACTIVE, MembershipStatus.SUSPENDED).contains(target.getMembershipStatus()))
+      throw new ConflictException("Invitations must be accepted by the invited user before activation.");
     if (!Set.of(MembershipStatus.ACTIVE, MembershipStatus.SUSPENDED).contains(request.status()))
       throw new ConflictException("Status must be ACTIVE or SUSPENDED. Use DELETE to remove a member.");
     target.setMembershipStatus(request.status());
