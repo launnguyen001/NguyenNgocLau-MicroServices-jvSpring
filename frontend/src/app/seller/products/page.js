@@ -31,6 +31,7 @@ export default function SellerProductsPage() {
   const [page, setPage] = useState(0);
   const [categoryId, setCategoryId] = useState("");
   const [creatingProduct, setCreatingProduct] = useState(null);
+  const [editingSubmission, setEditingSubmission] = useState(null);
   const [submissionOpen, setSubmissionOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -216,7 +217,17 @@ export default function SellerProductsPage() {
                         {shortId(product.id, 8)}
                       </span>
                     </div>
-                    <div className="mt-4 flex items-center gap-2">
+                    {product.rejectionReason && (
+                      <div className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">
+                        Lý do từ chối: {product.rejectionReason}
+                      </div>
+                    )}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      {product.submittedBySellerId === sellerId && product.approvalStatus === "REJECTED" && (
+                        <Button size="sm" variant="secondary" onClick={() => { setEditingSubmission(product); setSubmissionOpen(true); }}>
+                          <Icon name="edit" size={14} /> Sửa & gửi lại
+                        </Button>
+                      )}
                       {listing ? (
                         <>
                           <Link
@@ -275,9 +286,9 @@ export default function SellerProductsPage() {
 
       <EntityFormModal
         open={submissionOpen}
-        onClose={() => setSubmissionOpen(false)}
-        title="Đề xuất product vào catalog"
-        description="Admin sẽ kiểm tra thông tin trước khi duyệt. Product đã duyệt trở thành template catalog dùng chung; listing và SKU của cửa hàng được tạo riêng sau đó."
+        onClose={() => { setSubmissionOpen(false); setEditingSubmission(null); }}
+        title={editingSubmission ? "Sửa product bị từ chối" : "Đề xuất product vào catalog"}
+        description={editingSubmission ? "Cập nhật nội dung và gửi lại để admin duyệt." : "Admin sẽ kiểm tra thông tin trước khi duyệt. Product đã duyệt trở thành template catalog dùng chung; listing và SKU của cửa hàng được tạo riêng sau đó."}
         fields={[
           { name: "brandId", label: "Thương hiệu", type: "select", required: true, options: approvedBrands.map((brand) => ({ value: brand.id, label: brand.name })) },
           { name: "categoryId", label: "Danh mục", type: "select", required: true, options: approvedCategories.map((category) => ({ value: category.id, label: category.name })) },
@@ -285,19 +296,26 @@ export default function SellerProductsPage() {
           { name: "slug", label: "Slug", required: true, fullWidth: true, help: "Dùng chữ thường, số và dấu gạch ngang; slug phải duy nhất." },
           { name: "description", label: "Mô tả tham khảo", type: "textarea", rows: 4, fullWidth: true },
         ]}
-        initialValues={{ brandId: "", categoryId: "", name: "", slug: "", description: "" }}
+        initialValues={{ brandId: editingSubmission?.brandId || "", categoryId: editingSubmission?.categoryId || "", name: editingSubmission?.name || "", slug: editingSubmission?.slug || "", description: editingSubmission?.description || "" }}
         size="lg"
         submitLabel="Gửi admin duyệt"
         onSubmit={async (values) => {
-          await api.product.post("/products/submissions", {
+          const payload = {
             sellerId,
             brandId: values.brandId,
             categoryId: values.categoryId,
             name: values.name.trim(),
             slug: values.slug.trim(),
             description: values.description.trim() || null,
-          });
-          setNotice("Đã gửi product ở trạng thái chờ duyệt. Bạn có thể theo dõi trạng thái trong catalog.");
+          };
+          if (editingSubmission) {
+            await api.product.put(`/products/${editingSubmission.id}/submission`, payload);
+            setNotice("Đã cập nhật và gửi lại product để admin duyệt.");
+            setEditingSubmission(null);
+          } else {
+            await api.product.post("/products/submissions", payload);
+            setNotice("Đã gửi product ở trạng thái chờ duyệt. Bạn có thể theo dõi trạng thái trong catalog.");
+          }
           await data.reload();
         }}
       />

@@ -53,6 +53,16 @@ export default function SellerListingsPage() {
   );
 
   const listings = useMemo(() => data.data?.listings || [], [data.data]);
+  async function submitForReview(listing) {
+    try {
+      await api.product.patch(`/listings/${listing.id}/status`, { listingStatus: "PENDING_REVIEW" });
+      setNotice(`Đã gửi listing "${listing.title || shortId(listing.id)}" cho admin duyệt.`);
+      await data.reload();
+    } catch (error) {
+      setNotice(error.message || "Không thể gửi listing để duyệt.");
+    }
+  }
+
   const products = useMemo(() => data.data?.products || [], [data.data]);
   const productMap = useMemo(() => {
     const map = new Map();
@@ -261,6 +271,12 @@ export default function SellerListingsPage() {
                             >
                               <Icon name="edit" size={15} />
                             </button>
+                            {editable && (
+                              <Button size="sm" variant="secondary" onClick={() => submitForReview(listing)}>
+                                <Icon name="send" size={14} />
+                                Gửi duyệt
+                              </Button>
+                            )}
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
