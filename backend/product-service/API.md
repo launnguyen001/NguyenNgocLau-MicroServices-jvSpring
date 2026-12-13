@@ -105,3 +105,14 @@ The fallback preserves public visibility rules, Brand/Category/Seller filters, c
 The response includes `searchMode` (`OPENSEARCH` or `DATABASE_FALLBACK`) and `degraded`. If PostgreSQL also fails, the endpoint returns HTTP 503.
 
 OpenSearch connect/read timeouts are configurable with `OPENSEARCH_CONNECT_TIMEOUT_MS` (default 500 ms) and `OPENSEARCH_READ_TIMEOUT_MS` (default 2000 ms). After an availability failure, a small in-process circuit breaker skips OpenSearch for `OPENSEARCH_CIRCUIT_OPEN_MS` (default 10000 ms); one request probes OpenSearch when the interval expires. PostgreSQL remains authoritative; fallback results are read directly from PostgreSQL.
+
+## Admin moderation queue
+
+Admin-only moderation endpoints (ROLE_ADMIN):
+
+- GET /api/v1/admin/moderation/brands?status=PENDING_REVIEW&page=0&size=20
+- GET /api/v1/admin/moderation/categories?status=PENDING_REVIEW&page=0&size=20
+- GET /api/v1/admin/moderation/reviews?status=PENDING&page=0&size=20
+- PATCH /api/v1/admin/moderation/{brands|categories|reviews}/{id} with { "status": "APPROVED" } or { "status": "REJECTED", "reason": "..." }.
+
+Moderation records the authenticated admin subject and timestamp. Rejection requires a reason. SKU and inventory remain separate operational aggregates.
