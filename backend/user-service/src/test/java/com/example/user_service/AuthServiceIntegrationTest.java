@@ -9,6 +9,7 @@ import com.example.user_service.repository.UserCredentialRepository;
 import com.example.user_service.repository.UserRepository;
 import com.example.user_service.service.AuthService;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,7 +34,7 @@ class AuthServiceIntegrationTest {
   @Test
   void registerLoginByEmailAndPhoneAndChangePassword() {
     String email = "auth-" + UUID.randomUUID() + "@example.test";
-    String phone = "+849" + String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
+    String phone = "+849" + String.format("%08d", ThreadLocalRandom.current().nextInt(100000000));
     String initialPassword = "InitialPass#123";
     var registration = auth.register(new AuthDtos.RegisterRequest(
       email, phone, "Auth Integration User", initialPassword
