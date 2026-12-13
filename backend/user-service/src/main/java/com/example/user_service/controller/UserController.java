@@ -7,57 +7,38 @@ import java.util.UUID;
 import org.springframework.data.domain.*;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/users")
+@PreAuthorize("hasRole('ADMIN')")
 public class UserController {
-
   private final UserService service;
-
-  public UserController(UserService s) {
-    service = s;
-  }
+  public UserController(UserService s) { service = s; }
 
   @PostMapping
-  public ResponseEntity<UserResponse> create(
-    @Valid @RequestBody UserCreateRequest r
-  ) {
+  public ResponseEntity<UserResponse> create(@Valid @RequestBody UserCreateRequest r) {
     var v = service.create(r);
-    return ResponseEntity.created(
-      java.net.URI.create("/api/v1/users/" + v.id())
-    ).body(v);
+    return ResponseEntity.created(java.net.URI.create("/api/v1/users/" + v.id())).body(v);
   }
 
   @GetMapping
-  public Page<UserResponse> list(
-    @PageableDefault(
-      size = 20,
-      sort = "createdAt",
-      direction = Sort.Direction.DESC
-    ) Pageable p
-  ) {
+  public Page<UserResponse> list(@PageableDefault(size = 20, sort = "createdAt",
+      direction = Sort.Direction.DESC) Pageable p) {
     return service.list(p);
   }
 
   @GetMapping("/{id}")
-  public UserResponse get(@PathVariable UUID id) {
-    return service.get(id);
-  }
+  public UserResponse get(@PathVariable UUID id) { return service.get(id); }
 
   @PutMapping("/{id}")
-  public UserResponse update(
-    @PathVariable UUID id,
-    @Valid @RequestBody UserUpdateRequest r
-  ) {
+  public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UserUpdateRequest r) {
     return service.update(id, r);
   }
 
   @PutMapping("/{id}/profile")
-  public UserResponse profile(
-    @PathVariable UUID id,
-    @Valid @RequestBody UserProfileRequest r
-  ) {
+  public UserResponse profile(@PathVariable UUID id, @Valid @RequestBody UserProfileRequest r) {
     return service.updateProfile(id, r);
   }
 
