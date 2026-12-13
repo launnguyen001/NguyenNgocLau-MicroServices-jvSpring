@@ -2,6 +2,10 @@ const USER_SERVICE_URL =
   process.env.USER_SERVICE_URL || "http://127.0.0.1:8082";
 const PRODUCT_SERVICE_URL =
   process.env.PRODUCT_SERVICE_URL || "http://127.0.0.1:8081";
+const ORDER_SERVICE_URL =
+  process.env.ORDER_SERVICE_URL || "http://127.0.0.1:8085";
+const SHIPPING_SERVICE_URL =
+  process.env.SHIPPING_SERVICE_URL || "http://127.0.0.1:8083";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -22,6 +26,14 @@ const nextConfig = {
       {
         source: "/api/product/:path*",
         destination: `${PRODUCT_SERVICE_URL}/api/v1/:path*`,
+      },
+      {
+        source: "/api/order/:path*",
+        destination: `${ORDER_SERVICE_URL}/api/v1/:path*`,
+      },
+      {
+        source: "/api/shipping/:path*",
+        destination: `${SHIPPING_SERVICE_URL}/api/v1/:path*`,
       },
       {
         source: "/health/user",
