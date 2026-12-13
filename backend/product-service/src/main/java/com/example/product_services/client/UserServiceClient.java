@@ -49,6 +49,15 @@ public class UserServiceClient {
     return Boolean.TRUE.equals(result);
   }
 
+  public boolean hasSellerPermission(UUID sellerId, UUID userId, String permissionCode) {
+    Boolean allowed = withCallerToken(() -> restClient.get()
+      .uri("/api/v1/sellers/{sellerId}/members/{userId}/permissions/{permissionCode}",
+        sellerId, userId, permissionCode)
+      .headers(headers -> headers.setBearerAuth(currentToken()))
+      .retrieve().body(Boolean.class));
+    return Boolean.TRUE.equals(allowed);
+  }
+
   private String currentToken() {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
