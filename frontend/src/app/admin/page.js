@@ -48,6 +48,13 @@ const QUICK_ACTIONS = [
     tone: "bg-amber-50 text-amber-700",
   },
   {
+    href: "/admin/orders",
+    label: "Đơn hàng & vận chuyển",
+    description: "Theo dõi đơn và shipment toàn marketplace",
+    icon: "truck",
+    tone: "bg-rose-50 text-rose-700",
+  },
+  {
     href: "/admin/users",
     label: "Người dùng",
     description: "Tài khoản và địa chỉ",
@@ -234,29 +241,20 @@ export default function AdminDashboardPage() {
                 {[
                   ["Product Service", "8081", "/api/product/*"],
                   ["User Service", "8082", "/api/user/*"],
+                  ["Order Service", "8085", "/api/order/*"],
+                  ["Shipping Service", "8083", "/api/shipping/*"],
                 ].map(([name, port, path]) => (
                   <div key={name} className="rounded-xl border border-slate-200 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800">{name}</span>
-                      <Badge tone="green" dot>
-                        :{port}
-                      </Badge>
+                      <Badge tone="green" dot>:{port}</Badge>
                     </div>
                     <code className="mt-1 block text-xs text-slate-500">{path}</code>
                   </div>
                 ))}
-                {[
-                  "Order Service :8085",
-                  "Shipping Service :8083",
-                  "Admin Service :8084",
-                  "Chat Service :8086",
-                ].map((name) => (
-                  <div
-                    key={name}
-                    className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400"
-                  >
-                    {name}
-                    <span>Chưa có endpoint</span>
+                {["Admin Service :8084", "Chat Service :8086"].map((name) => (
+                  <div key={name} className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400">
+                    {name}<span>Chưa tích hợp</span>
                   </div>
                 ))}
               </div>
