@@ -19,6 +19,7 @@ const NAV_GROUPS = [
       { href: "/admin/brands", label: "Thương hiệu", icon: "tag" },
       { href: "/admin/categories", label: "Danh mục", icon: "grid" },
       { href: "/admin/listings", label: "Listing", icon: "store" },
+      { href: "/admin/moderation", label: "Kiểm duyệt", icon: "shieldCheck" },
     ],
   },
   {
