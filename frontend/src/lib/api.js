@@ -12,6 +12,8 @@ export class ApiError extends Error {
 function resolveService(service) {
   if (service === "user") return "/api/user";
   if (service === "product") return "/api/product";
+  if (service === "order") return "/api/order";
+  if (service === "shipping") return "/api/shipping";
   throw new Error(`Unknown API service: ${service}`);
 }
 
@@ -83,7 +85,7 @@ export async function request(
     if (error?.name === "AbortError") throw error;
     throw new ApiError(
       0,
-      "Không kết nối được tới backend. Hãy kiểm tra service đang chạy ở cổng 8081/8082.",
+      "Không kết nối được tới backend. Hãy kiểm tra Product, User, Order và Shipping Service đang chạy.",
       null,
     );
   }
@@ -145,6 +147,8 @@ function createClient(service) {
 export const api = {
   user: createClient("user"),
   product: createClient("product"),
+  order: createClient("order"),
+  shipping: createClient("shipping"),
 };
 
 export async function checkHealth(service) {
