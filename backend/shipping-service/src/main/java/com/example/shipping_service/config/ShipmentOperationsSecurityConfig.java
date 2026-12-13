@@ -33,10 +33,11 @@ public class ShipmentOperationsSecurityConfig {
    if(!(claim instanceof Collection<?> values))return List.of();
    return values.stream().filter(String.class::isInstance).map(String.class::cast).map(SimpleGrantedAuthority::new).map(GrantedAuthority.class::cast).toList();
   });
-  return http.securityMatcher("/api/v1/shipments/operations/**")
+  return http.securityMatcher("/api/v1/shipments/operations/**", "/api/v1/shipments/orders/*/picked-up")
    .csrf(AbstractHttpConfigurer::disable)
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.anyRequest().hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER"))
+   .authorizeHttpRequests(a->a.requestMatchers("/api/v1/shipments/operations/**").hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER")
+    .requestMatchers("/api/v1/shipments/orders/*/picked-up").hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER","ROLE_CUSTOMER"))
    .oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter))).build();
  }
 }
