@@ -10,6 +10,7 @@ import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderPersistence;
 import com.example.order_service.repository.OrderRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
@@ -45,9 +46,7 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Delivery address does not belong to the authenticated customer.");
     if (address.city() == null || address.addressLine1() == null || address.recipientName() == null || address.recipientPhoneE164() == null)
       throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Delivery address is missing required snapshot fields.");
-    ShippingQuote shippingQuote = clients.quoteShipping(request.shipping());
-    if (shippingQuote == null || !shippingQuote.deliveryAvailable() || shippingQuote.expiresAt() == null || !shippingQuote.expiresAt().isAfter(Instant.now()))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Carrier quote is unavailable or expired; request a new quote.");
+    ShippingQuote shippingQuote;
 
     Map<UUID, Long> quantities = new TreeMap<>();
     for (var line : request.items()) quantities.merge(line.skuId(), line.quantity(), Math::addExact);
@@ -66,6 +65,7 @@ public class OrderApplicationService {
         if (orderSellerIds.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can contain items from only one seller. Checkout creates one order per seller.");
         if (!"APPROVED".equals(listing.listingStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
         if (currency != null && !currency.equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order cannot mix currencies.");
+        if (!"VND".equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Carrier checkout currently supports VND orders only.");
         currency = sku.currency();
         Inventory inventory = clients.inventoryForSku(sku.id());
         UUID itemId = UUID.nameUUIDFromBytes((orderId + ":" + sku.id()).getBytes(StandardCharsets.UTF_8));
@@ -77,6 +77,34 @@ public class OrderApplicationService {
         prepared.add(new PreparedItem(itemId, sku, listing, inventory, reservation, line.getValue()));
         subtotal = subtotal.add(sku.price().multiply(BigDecimal.valueOf(line.getValue())));
       }
+      long totalQuantity = prepared.stream().mapToLong(PreparedItem::quantity).sum();
+      if (totalQuantity > 60) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order may contain at most 60 units for carrier quoting.");
+      if (!"GHTK".equals(request.shipping().provider()))
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Checkout currently supports GHTK; GHN requires district and ward codes in seller addresses.");
+      UUID sellerId = orderSellerIds.iterator().next();
+      SellerAddress warehouse = Arrays.stream(clients.sellerAddresses(sellerId))
+        .filter(a -> "WAREHOUSE".equals(a.addressType()) || "BUSINESS".equals(a.addressType()))
+        .sorted(Comparator.comparing(SellerAddress::defaultAddress).reversed())
+        .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller has no warehouse/business address."));
+      String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
+      String destinationProvince = address.city() == null ? address.region() : address.city();
+      if (pickupProvince == null || warehouse.district() == null || warehouse.ward() == null || warehouse.addressLine1() == null
+          || destinationProvince == null || address.district() == null || address.ward() == null || address.addressLine1() == null)
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller pickup or customer delivery address is incomplete.");
+      int minimumWeight = Math.toIntExact(totalQuantity * 500L);
+      int weightGrams = Math.max(request.shipping().weightGrams(), minimumWeight);
+      OrderDtos.ShippingRequest serverShipping = new OrderDtos.ShippingRequest(
+        "GHTK", pickupProvince, warehouse.district(), warehouse.ward(), addressLine(warehouse.addressLine1(), warehouse.addressLine2()),
+        destinationProvince, address.district(), address.ward(), addressLine(address.addressLine1(), address.addressLine2()),
+        weightGrams, subtotal.setScale(0, RoundingMode.CEILING).longValueExact(),
+        Math.max(20, request.shipping().lengthCm() == null ? 0 : request.shipping().lengthCm()),
+        Math.max(15, request.shipping().widthCm() == null ? 0 : request.shipping().widthCm()),
+        Math.max(10, request.shipping().heightCm() == null ? 0 : request.shipping().heightCm()),
+        null, null, null, null
+      );
+      shippingQuote = clients.quoteShipping(serverShipping);
+      if (shippingQuote == null || !shippingQuote.deliveryAvailable() || shippingQuote.expiresAt() == null || !shippingQuote.expiresAt().isAfter(Instant.now()))
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Carrier quote is unavailable or expired; request a new quote.");
     } catch (RuntimeException ex) {
       for (Reservation reservation : reservations) {
         try { clients.release(reservation.id()); } catch (RuntimeException ignored) { /* expiry is the final compensation */ }
@@ -133,6 +161,8 @@ public class OrderApplicationService {
     }
     return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
   }
+
+  private String addressLine(String line1, String line2) { return line2 == null || line2.isBlank() ? line1 : line1 + ", " + line2; }
 
   private OrderEntity owned(UUID id) {
     return orders.findByIdAndCustomerId(id, callerId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
