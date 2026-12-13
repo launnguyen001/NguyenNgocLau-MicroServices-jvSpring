@@ -56,7 +56,7 @@ Membership is scoped to the composite key \`(seller_id, user_id)\`. The authenti
 | GET | \`/me/seller-invitations\` | Authenticated | Invitations addressed to the current user |
 | POST | \`/me/seller-invitations/{sellerId}/accept\` | Invited user | Accept own invitation; SELLER capability is synchronized |
 | GET | \`/sellers/{sellerId}/members\` | OWNER/MANAGER | List members and invitation states |
-| POST | \`/sellers/{sellerId}/members\` | OWNER/MANAGER | Invite an existing active account by email |
+| POST | \`/sellers/{sellerId}/members\` | OWNER/MANAGER | Invite an existing active account by email or E.164 phone |
 | PATCH | \`/sellers/{sellerId}/members/{userId}/role\` | OWNER | Change MANAGER/STAFF; OWNER assignment requires transfer |
 | PATCH | \`/sellers/{sellerId}/members/{userId}/status\` | OWNER; MANAGER for STAFF | Suspend/reactivate an accepted member |
 | DELETE | \`/sellers/{sellerId}/members/{userId}\` | OWNER; MANAGER for STAFF | Revoke membership (soft state REMOVED) |
