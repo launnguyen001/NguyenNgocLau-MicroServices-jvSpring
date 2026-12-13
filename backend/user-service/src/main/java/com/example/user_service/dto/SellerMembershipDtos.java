@@ -3,8 +3,8 @@ package com.example.user_service.dto;
 import com.example.user_service.enums.MembershipRole;
 import com.example.user_service.enums.MembershipStatus;
 import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,7 +13,8 @@ public final class SellerMembershipDtos {
   private SellerMembershipDtos() {}
 
   public record InviteRequest(
-    @NotBlank @Email @Size(max = 320) String email,
+    @Email @Size(max = 320) String email,
+    @Pattern(regexp = "^\\+[1-9][0-9]{7,14}$", message = "Phone must use E.164 format") String phoneE164,
     @NotNull MembershipRole role
   ) {}
 
