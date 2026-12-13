@@ -114,7 +114,7 @@ export default function SellerProductsPage() {
             {canManage && <Button onClick={() => setSubmissionOpen(true)}>
               <Icon name="plus" size={16} />
               Đề xuất product
-            </Button>
+            </Button>}
           </>
         }
       />
