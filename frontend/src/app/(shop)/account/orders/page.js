@@ -30,6 +30,6 @@ export default function CustomerOrdersPage(){
      {["PENDING","CONFIRMED"].includes(order.status)&&<Button className="mt-3 w-full" variant="danger" size="sm" loading={busy===order.id} onClick={()=>cancel(order)}>Hủy đơn hàng</Button>}
      {["IN_TRANSIT","DELIVERED","RETURNED"].includes(order.status)&&<p className="mt-3 text-xs text-slate-500">Trạng thái được đồng bộ từ Shipping Service và webhook hãng vận chuyển.</p>}
     </div></div>
-  </Card>)}</div>:<Card className="mt-5 p-6"><EmptyState icon="package" title="Chưa có đơn hàng" description="Đơn hàng bạn đặt sẽ xuất hiện tại đây." action={<Link href="/products" className="btn btn-primary btn-sm">Khám phá sản phẩm</Link>}/></Card>}
+  </Card>)}</div>:<Card className="mt-5 p-6"><EmptyState icon="box" title="Chưa có đơn hàng" description="Đơn hàng bạn đặt sẽ xuất hiện tại đây." action={<Link href="/products" className="btn btn-primary btn-sm">Khám phá sản phẩm</Link>}/></Card>}
  </div>;
 }
