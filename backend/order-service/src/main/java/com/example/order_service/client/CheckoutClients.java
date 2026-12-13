@@ -36,6 +36,12 @@ public class CheckoutClients {
     Boolean active = callerGet(user, "/api/v1/sellers/{sellerId}/members/{userId}/active", Boolean.class, sellerId, userId);
     return Boolean.TRUE.equals(active);
   }
+  public boolean hasSellerPermission(UUID sellerId, UUID userId, String permissionCode) {
+    Boolean allowed = callerGet(user,
+      "/api/v1/sellers/{sellerId}/members/{userId}/permissions/{permissionCode}",
+      Boolean.class, sellerId, userId, permissionCode);
+    return Boolean.TRUE.equals(allowed);
+  }
   public Reservation reservation(UUID reservationId) {
     requireInventoryToken();
     try { return product.get().uri("/api/v1/inventory-reservations/{id}", reservationId)
