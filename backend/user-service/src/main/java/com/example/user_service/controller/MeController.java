@@ -24,8 +24,12 @@ public class MeController {
   }
 
   @GetMapping
-  public UserResponse me(@AuthenticationPrincipal Jwt jwt) {
-    return users.get(actorId(jwt));
+  public UserResponse me(@AuthenticationPrincipal Jwt jwt) { return users.get(actorId(jwt)); }
+
+  @PutMapping("/contact")
+  public UserResponse updateContact(@AuthenticationPrincipal Jwt jwt,
+      @Valid @RequestBody ContactUpdateRequest request) {
+    return users.updateContact(actorId(jwt), request);
   }
 
   @PutMapping("/profile")
