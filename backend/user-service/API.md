@@ -44,3 +44,41 @@ Seller address operations require active membership. Payout account operations r
 ## Existing CRUD routes
 User admin: \`POST/GET /users\`, \`GET/PUT/DELETE /users/{id}\`, \`PUT /users/{id}/profile\`.
 Seller: \`POST/GET /sellers\`, \`GET/PUT/DELETE /sellers/{id}\`.
+
+
+## Seller membership management
+
+Membership is scoped to the composite key \`(seller_id, user_id)\`. The authenticated actor always comes from JWT \`sub\`; the path \`sellerId\` selects the target shop. The client cannot submit an acting \`userId\`.
+
+| Method | Route | Access | Purpose |
+|---|---|---|---|
+| GET | \`/me/seller-memberships\` | Authenticated | Current user's active seller memberships and roles |
+| GET | \`/me/seller-invitations\` | Authenticated | Invitations addressed to the current user |
+| POST | \`/me/seller-invitations/{sellerId}/accept\` | Invited user | Accept own invitation; SELLER capability is synchronized |
+| GET | \`/sellers/{sellerId}/members\` | OWNER/MANAGER | List members and invitation states |
+| POST | \`/sellers/{sellerId}/members\` | OWNER/MANAGER | Invite an existing active account by email |
+| PATCH | \`/sellers/{sellerId}/members/{userId}/role\` | OWNER | Change MANAGER/STAFF; OWNER assignment requires transfer |
+| PATCH | \`/sellers/{sellerId}/members/{userId}/status\` | OWNER; MANAGER for STAFF | Suspend/reactivate an accepted member |
+| DELETE | \`/sellers/{sellerId}/members/{userId}\` | OWNER; MANAGER for STAFF | Revoke membership (soft state REMOVED) |
+| POST | \`/sellers/{sellerId}/members/{userId}/transfer-ownership\` | OWNER | Atomically demote current OWNER to MANAGER and promote an active member |
+| GET | \`/sellers/{sellerId}/members/{userId}/active\` | Self or ADMIN | Compatibility membership check for Product Service |
+| GET | \`/sellers/{sellerId}/members/{userId}/permissions/{permissionCode}\` | Self or ADMIN | Authoritative role-scoped permission check for downstream services |
+
+Role policy:
+- OWNER: all seller operations, member administration, ownership transfer and payout mutation.
+- MANAGER: seller profile and warehouse management, listing/SKU management, order/shipping operations, member invitations and staff administration; payout read only.
+- STAFF: listing and inventory read, order fulfillment, shipping operations and review read; no seller profile, warehouse, payout or membership administration.
+- MANAGER may invite, suspend and remove STAFF only. Only OWNER may invite MANAGER, change roles or transfer ownership.
+- Invitations are created for an existing active user account and remain INVITED until that user accepts. An operator cannot activate an invitation on the invitee's behalf.
+- The current OWNER cannot be suspended, removed or demoted through role/status endpoints. Ownership transfer is the only handover path; the database partial unique index preserves at most one ACTIVE OWNER.
+- Removing or suspending the last active seller membership removes the global SELLER capability role only when the user has no other active seller membership.
+
+## Checkout and address contracts
+
+- \`GET /me/addresses/{addressId}\` returns only an address owned by the authenticated customer. Order Service must not use ADMIN-only \`/users/{userId}/addresses/{addressId}\` for customer checkout.
+- \`GET /sellers/{sellerId}/addresses/pickup\` returns only the selected warehouse/business origin fields needed for carrier quoting. It deliberately omits seller contact name and phone. Full seller address CRUD remains OWNER/MANAGER-only.
+- Order Service snapshots customer delivery and seller pickup values when creating an order/shipment. Subsequent address edits do not rewrite existing orders.
+- Product Service checks \`listing:manage\` for seller listing mutations and \`listing:read\` for seller-side listing visibility.
+- Order Service checks \`order:read\` for seller order queries and \`order:manage\` for confirm/reject actions.
+- Shipping Service checks \`shipping:read\` against User Service before returning seller shipment operations. The JWT \`seller_ids\` claim is only a candidate list; current membership permission remains authoritative.
+
