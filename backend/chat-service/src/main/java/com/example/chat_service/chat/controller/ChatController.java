@@ -14,13 +14,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/chat")
 public class ChatController {
   private final ChatService chat;
-  public ChatController(ChatService chat){this.chat=chat;}
+  private final com.example.chat_service.chat.service.ChatPresenceTracker presence;
+  public ChatController(ChatService chat,com.example.chat_service.chat.service.ChatPresenceTracker presence){this.chat=chat;this.presence=presence;}
   @PostMapping("/conversations/direct") @ResponseStatus(HttpStatus.CREATED)
   public ChatDtos.ConversationResponse direct(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ChatDtos.DirectConversationRequest r){return chat.createDirect(actor(jwt),r.participantId());}
   @PostMapping("/conversations/group") @ResponseStatus(HttpStatus.CREATED)
   public ChatDtos.ConversationResponse group(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ChatDtos.GroupConversationRequest r){return chat.createGroup(actor(jwt),r);}
   @GetMapping("/users")
   public List<com.example.chat_service.client.UserDirectoryClient.UserSnapshot> searchUsers(@RequestParam String q,@RequestParam(defaultValue="20") int limit){return chat.searchUsers(q,limit);}
+  @GetMapping("/presence/{userId}")
+  public java.util.Map<String,Boolean> presence(@PathVariable UUID userId){return java.util.Map.of("online",presence.isOnline(userId));}
   @GetMapping("/conversations")
   public List<ChatDtos.ConversationResponse> conversations(@AuthenticationPrincipal Jwt jwt){return chat.listConversations(actor(jwt));}
   @GetMapping("/conversations/{roomId}/messages")
