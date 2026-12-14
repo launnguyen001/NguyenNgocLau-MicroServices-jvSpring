@@ -150,6 +150,10 @@ Order events carry a stable eventId and customerId. Shipment records now retain 
 
 Order/Shipping payloads are not yet migrated to the same envelope as User/Product. They are consumed by a separate Kafka group until those contracts are standardized.
 
+## Delivery channels
+
+In-app notifications are persisted in Chat Service and pushed over STOMP. The existing Order Service Email Consumer continues to handle its current order/shipment email events. Email delivery for User/Product/Seller domain events is not enabled in this phase; it should be added as an independent Kafka consumer group rather than coupled to Notification persistence. Notification preferences currently control in-app delivery only.
+
 ## Reliability
 
 - User/Product outbox rows are written in the same database transaction as the business state change.
