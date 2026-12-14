@@ -33,8 +33,7 @@ public class NotificationService {
     return response(n);
   }
   public long markAllRead(UUID userId){
-    List<NotificationDocument> unread=notifications.findByRecipientIdOrderByCreatedAtDesc(userId.toString(),
-      PageRequest.of(0,1000)).stream().filter(n->!n.isRead()).toList();
+    List<NotificationDocument> unread=notifications.findByRecipientIdAndIsReadFalse(userId.toString());
     Instant now=Instant.now();unread.forEach(n->{n.setRead(true);n.setReadAt(now);});notifications.saveAll(unread);
     return unread.size();
   }

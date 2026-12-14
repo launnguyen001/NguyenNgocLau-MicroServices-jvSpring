@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
@@ -17,6 +18,7 @@ public class UserDirectoryClient {
   }
   public UserSnapshot getUser(UUID id){
     try{return client.get().uri("/api/v1/internal/users/{id}/directory",id).header("X-Internal-Service-Token",token).retrieve().body(UserSnapshot.class);}
+    catch(RestClientResponseException ex){if(ex.getStatusCode().value()==404)return null;throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"User Service could not verify chat participant.",ex);}
     catch(RestClientException ex){throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"User Service could not verify chat participant.",ex);}
   }
   public List<UserSnapshot> search(String q,int limit){

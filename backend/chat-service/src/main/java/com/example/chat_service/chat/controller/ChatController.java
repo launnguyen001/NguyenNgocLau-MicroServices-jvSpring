@@ -19,6 +19,8 @@ public class ChatController {
   public ChatDtos.ConversationResponse direct(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ChatDtos.DirectConversationRequest r){return chat.createDirect(actor(jwt),r.participantId());}
   @PostMapping("/conversations/group") @ResponseStatus(HttpStatus.CREATED)
   public ChatDtos.ConversationResponse group(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody ChatDtos.GroupConversationRequest r){return chat.createGroup(actor(jwt),r);}
+  @GetMapping("/users")
+  public List<com.example.chat_service.client.UserDirectoryClient.UserSnapshot> searchUsers(@RequestParam String q,@RequestParam(defaultValue="20") int limit){return chat.searchUsers(q,limit);}
   @GetMapping("/conversations")
   public List<ChatDtos.ConversationResponse> conversations(@AuthenticationPrincipal Jwt jwt){return chat.listConversations(actor(jwt));}
   @GetMapping("/conversations/{roomId}/messages")

@@ -41,10 +41,12 @@ public class ChatService {
     Set<String> ids=new LinkedHashSet<>();ids.add(actor.toString());request.participantIds().forEach(x->ids.add(x.toString()));
     if(ids.size()<3)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Group chat requires at least three participants.");
     ids.stream().filter(x->!x.equals(actor.toString())).map(UUID::fromString).forEach(directory::getUser);
-    ChatRoomDocument r=new ChatRoomDocument();r.setId(UUID.randomUUID().toString());r.setRoomType("GROUP");
+    ChatRoomDocument r=new ChatRoomDocument();r.setId(UUID.randomUUID().toString());r.setConversationKey("GROUP:"+r.getId());r.setRoomType("GROUP");
     r.setName(request.name().trim());r.setParticipantIds(new ArrayList<>(ids));r.setCreatedBy(actor.toString());
     r.setCreatedAt(Instant.now());r.setUpdatedAt(Instant.now());return response(rooms.save(r),actor.toString());
   }
+
+  public List<UserDirectoryClient.UserSnapshot> searchUsers(String query,int limit){return directory.search(query,limit);}
 
   public List<ChatDtos.ConversationResponse> listConversations(UUID actor){
     return rooms.findByParticipantIdsContainingOrderByUpdatedAtDesc(actor.toString()).stream().map(r->response(r,actor.toString())).toList();

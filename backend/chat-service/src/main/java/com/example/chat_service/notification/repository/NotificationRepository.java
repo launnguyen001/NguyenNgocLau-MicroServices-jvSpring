@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 public interface NotificationRepository extends MongoRepository<NotificationDocument,String>{
   List<NotificationDocument> findByRecipientIdOrderByCreatedAtDesc(String recipientId,Pageable pageable);
+  List<NotificationDocument> findByRecipientIdAndIsReadFalse(String recipientId);
   long countByRecipientIdAndIsReadFalse(String recipientId);
   boolean existsByEventIdAndRecipientId(String eventId,String recipientId);
   java.util.Optional<NotificationDocument> findByIdAndRecipientId(String id,String recipientId);
