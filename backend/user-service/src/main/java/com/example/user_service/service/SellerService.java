@@ -111,6 +111,7 @@ public class SellerService {
 
   public void close(UUID id) {
     var e = find(id);
+    if (e.getAccountStatus() == SellerAccountStatus.CLOSED) return;
     e.setAccountStatus(SellerAccountStatus.CLOSED);
     SellerProfileEntity saved = sellers.save(e);
     syncSellerCapabilities(id);

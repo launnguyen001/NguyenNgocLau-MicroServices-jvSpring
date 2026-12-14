@@ -123,9 +123,10 @@ public class SellerMembershipService {
       throw new ConflictException("The current OWNER can only be changed by ownership transfer.");
     if (target.getMembershipStatus() == MembershipStatus.REMOVED)
       throw new ConflictException("Re-invite this user before changing their role.");
+    MembershipRole previousRole = target.getMemberRole();
     target.setMemberRole(request.role());
     SellerMembershipEntity saved = memberships.save(target);
-    eventOutbox.enqueue("seller.membership.role-changed.v1", "SELLER", sellerId,
+    if (previousRole != request.role()) eventOutbox.enqueue("seller.membership.role-changed.v1", "SELLER", sellerId,
       Map.of("sellerId", sellerId, "userId", targetId, "role", request.role().name()),
       Map.of("type", "USER", "userId", targetId));
     return response(saved);
@@ -143,14 +144,17 @@ public class SellerMembershipService {
       throw new ConflictException("Invitations must be accepted by the invited user before activation.");
     if (!Set.of(MembershipStatus.ACTIVE, MembershipStatus.SUSPENDED).contains(request.status()))
       throw new ConflictException("Status must be ACTIVE or SUSPENDED. Use DELETE to remove a member.");
+    MembershipStatus previousStatus = target.getMembershipStatus();
     target.setMembershipStatus(request.status());
     SellerMembershipEntity saved = memberships.save(target);
     syncSellerRole(targetId);
-    String eventType = request.status() == MembershipStatus.SUSPENDED
-      ? "seller.membership.suspended.v1" : "seller.membership.reactivated.v1";
-    eventOutbox.enqueue(eventType, "SELLER", sellerId,
-      Map.of("sellerId", sellerId, "userId", targetId, "status", request.status().name()),
-      Map.of("type", "USER", "userId", targetId));
+    if (previousStatus != request.status()) {
+      String eventType = request.status() == MembershipStatus.SUSPENDED
+        ? "seller.membership.suspended.v1" : "seller.membership.reactivated.v1";
+      eventOutbox.enqueue(eventType, "SELLER", sellerId,
+        Map.of("sellerId", sellerId, "userId", targetId, "status", request.status().name()),
+        Map.of("type", "USER", "userId", targetId));
+    }
     return response(saved);
   }
 
@@ -161,6 +165,7 @@ public class SellerMembershipService {
       throw new ConflictException("Transfer ownership before removing the OWNER.");
     if (actorRole == MembershipRole.MANAGER && target.getMemberRole() != MembershipRole.STAFF)
       throw new org.springframework.security.access.AccessDeniedException("MANAGER may remove STAFF only.");
+    if (target.getMembershipStatus() == MembershipStatus.REMOVED) return;
     target.setMembershipStatus(MembershipStatus.REMOVED);
     memberships.save(target);
     syncSellerRole(targetId);
