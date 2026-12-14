@@ -72,6 +72,29 @@ class NotificationEventConsumerTest {
     assertEquals("Đơn hàng đã được tiếp nhận",captor.getValue().getTitle());
   }
 
+  @Test void shipmentStatusNotifiesCustomerAndSellerMembers(){
+    UUID sellerId=UUID.randomUUID();
+    UUID sellerUserId=UUID.randomUUID();
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(directory.sellerRecipients(sellerId)).thenReturn(java.util.List.of(
+      new UserDirectoryClient.UserSnapshot(sellerUserId,"Seller owner",null)));
+    when(notifications.existsByEventIdAndRecipientId(anyString(),anyString())).thenReturn(false);
+    when(preferences.findByUserId(anyString())).thenReturn(Optional.empty());
+    when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
+    String orderId=UUID.randomUUID().toString();
+    String payload="""
+      {"eventId":"%s","orderId":"%s","customerId":"%s","sellerId":"%s","status":"DELIVERED"}
+      """.formatted(eventId,orderId,recipient,sellerId);
+
+    consumer.consumeOrderShipping(new ConsumerRecord<>("shipment.status.v1",0,8L,orderId,payload));
+
+    ArgumentCaptor<NotificationDocument> captor=ArgumentCaptor.forClass(NotificationDocument.class);
+    verify(notifications,times(2)).save(captor.capture());
+    assertEquals(java.util.Set.of(recipient.toString(),sellerUserId.toString()),
+      captor.getAllValues().stream().map(NotificationDocument::getRecipientId).collect(java.util.stream.Collectors.toSet()));
+    verify(messaging,times(2)).convertAndSendToUser(anyString(),eq("/queue/notifications"),any());
+  }
+
   @Test void ignoresDuplicateEventRecipientPair(){
     when(notifications.existsByEventIdAndRecipientId(eventId,recipient.toString())).thenReturn(true);
     when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
