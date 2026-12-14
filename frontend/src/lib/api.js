@@ -14,6 +14,7 @@ function resolveService(service) {
   if (service === "product") return "/api/product";
   if (service === "order") return "/api/order";
   if (service === "shipping") return "/api/shipping";
+  if (service === "chat") return "/api/chat";
   throw new Error(`Unknown API service: ${service}`);
 }
 
@@ -85,7 +86,7 @@ export async function request(
     if (error?.name === "AbortError") throw error;
     throw new ApiError(
       0,
-      "Không kết nối được tới backend. Hãy kiểm tra Product, User, Order và Shipping Service đang chạy.",
+      "Không kết nối được tới backend. Hãy kiểm tra Product, User, Order, Shipping và Chat Service đang chạy.",
       null,
     );
   }
@@ -149,6 +150,7 @@ export const api = {
   product: createClient("product"),
   order: createClient("order"),
   shipping: createClient("shipping"),
+  chat: createClient("chat"),
 };
 
 export async function checkHealth(service) {

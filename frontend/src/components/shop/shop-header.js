@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import Icon from "@/components/icons";
+import NotificationBell from "@/components/notifications/notification-bell";
 import { Avatar, Badge, cn } from "@/components/ui";
 
 const NAV_ITEMS = [
@@ -140,6 +141,8 @@ export default function ShopHeader() {
               </Link>
             )}
 
+            {isAuthenticated && <Link href="/chat" aria-label="Tin nhắn" className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><Icon name="message-circle" size={18}/></Link>}
+            {isAuthenticated && <NotificationBell />}
             {!ready ? (
               <div className="skeleton h-9 w-9 rounded-full" />
             ) : isAuthenticated ? (

@@ -12,7 +12,8 @@
     "leaflet": "^1.9.4",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@stomp/stompjs": "^7.1.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

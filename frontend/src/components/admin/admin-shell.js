@@ -32,6 +32,13 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: "Giao tiếp",
+    items: [
+      { href: "/chat", label: "Tin nhắn", icon: "message-circle" },
+      { href: "/notifications", label: "Thông báo", icon: "bell" },
+    ],
+  },
+  {
     label: "Tổ chức",
     items: [
       { href: "/admin/users", label: "Người dùng", icon: "users" },
