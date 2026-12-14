@@ -106,13 +106,13 @@ export default function SellerOrdersPage() {
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm"><span className="text-slate-500">Tổng phần hàng của shop: </span><b>{formatMoney(order.sellerSubtotal, order.currency)}</b></div>
-                {role !== "STAFF" && <div className="flex gap-2">
+                <div className="flex gap-2">
                   {order.status === "PENDING" && <>
                     <button className="btn btn-secondary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Từ chối</button>
                     <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CONFIRMED")}>{busy === order.id ? "Đang xử lý..." : "Xác nhận đơn"}</button>
                   </>}
                   {order.status === "CONFIRMED" && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn trước bàn giao</button>}
-                </div>}
+                </div>
               </div>
             </article>)}
           </div> : <div className="p-5"><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
