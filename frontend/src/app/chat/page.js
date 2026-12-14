@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Client } from "@stomp/stompjs";
+import { connectStomp } from "@/lib/stomp-client";
 import Icon from "@/components/icons";
 import { Alert, Avatar, Badge, Button, Card, EmptyState, LoadingPanel } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
@@ -56,12 +56,12 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!session?.accessToken) return;
-    const client = new Client({
-      brokerURL: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
-      connectHeaders: { Authorization: `Bearer ${session.accessToken}` },
-      reconnectDelay: 5000,
-      onConnect: () => client.subscribe("/user/queue/chat", (frame) => {
-        const event = JSON.parse(frame.body || "{}");
+    return connectStomp({
+      url: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
+      token: session.accessToken,
+      destinations: ["/user/queue/chat"],
+      onMessage: (_destination, body) => {
+        const event = JSON.parse(body || "{}");
         if (event.type === "MESSAGE_CREATED" && event.message) {
           if (event.roomId === selectedIdRef.current) {
             setMessages((items) => items.some((m) => m.id === event.message.id) ? items : [...items, event.message]);
@@ -75,10 +75,8 @@ export default function ChatPage() {
               ? 0 : (item.unreadCount || 0) + 1,
           } : item).sort((a, b) => new Date(b.lastMessageAt || b.updatedAt) - new Date(a.lastMessageAt || a.updatedAt)));
         }
-      }),
+      },
     });
-    client.activate();
-    return () => { client.deactivate(); };
   }, [session?.accessToken, session?.userId]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);

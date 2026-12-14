@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Client } from "@stomp/stompjs";
+import { connectStomp } from "@/lib/stomp-client";
 import Icon from "@/components/icons";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
@@ -27,16 +27,12 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (!session?.accessToken) return;
-    const client = new Client({
-      brokerURL: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
-      connectHeaders: { Authorization: `Bearer ${session.accessToken}` },
-      reconnectDelay: 5000,
-      onConnect: () => client.subscribe("/user/queue/notifications", () => {
-        setCount((value) => value + 1);
-      }),
+    return connectStomp({
+      url: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
+      token: session.accessToken,
+      destinations: ["/user/queue/notifications"],
+      onMessage: () => setCount((value) => value + 1),
     });
-    client.activate();
-    return () => { client.deactivate(); };
   }, [session?.accessToken]);
 
   if (!isAuthenticated) return null;
