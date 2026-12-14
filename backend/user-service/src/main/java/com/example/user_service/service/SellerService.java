@@ -7,6 +7,7 @@ import com.example.user_service.exception.*;
 import com.example.user_service.mapper.SellerMapper;
 import com.example.user_service.repository.*;
 import java.util.UUID;
+import java.util.Map;
 import org.springframework.data.domain.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,14 +21,16 @@ public class SellerService {
   private final SellerMembershipRepository memberships;
   private final SellerMapper mapper;
   private final JdbcTemplate jdbc;
+  private final UserDomainEventOutbox eventOutbox;
 
   public SellerService(SellerProfileRepository s, UserRepository u,
-      SellerMembershipRepository m, SellerMapper x, JdbcTemplate jdbc) {
+      SellerMembershipRepository m, SellerMapper x, JdbcTemplate jdbc, UserDomainEventOutbox eventOutbox) {
     sellers = s;
     users = u;
     memberships = m;
     mapper = x;
     this.jdbc = jdbc;
+    this.eventOutbox = eventOutbox;
   }
 
   public SellerResponse create(SellerCreateRequest r) {
@@ -60,6 +63,9 @@ public class SellerService {
       SELECT ?, id FROM roles WHERE role_code = 'SELLER'
       ON CONFLICT (user_id, role_id) DO NOTHING
       """, owner.getId());
+    eventOutbox.enqueue("seller.created.v1", "SELLER", e.getId(),
+      Map.of("sellerId", e.getId(), "displayName", e.getDisplayName(), "ownerUserId", owner.getId()),
+      Map.of("type", "USER", "userId", owner.getId()));
     return mapper.toResponse(e);
   }
 

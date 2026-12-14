@@ -17,13 +17,15 @@ public class SellerMembershipService {
   private final SellerProfileRepository sellers;
   private final UserRepository users;
   private final JdbcTemplate jdbc;
+  private final UserDomainEventOutbox eventOutbox;
 
   public SellerMembershipService(SellerMembershipRepository memberships, SellerProfileRepository sellers,
-      UserRepository users, JdbcTemplate jdbc) {
+      UserRepository users, JdbcTemplate jdbc, UserDomainEventOutbox eventOutbox) {
     this.memberships = memberships;
     this.sellers = sellers;
     this.users = users;
     this.jdbc = jdbc;
+    this.eventOutbox = eventOutbox;
   }
 
   @Transactional(readOnly = true)
@@ -86,7 +88,11 @@ public class SellerMembershipService {
     membership.setMemberRole(request.role());
     membership.setMembershipStatus(MembershipStatus.INVITED);
     membership.setInvitedBy(users.findById(actorId).orElseThrow());
-    return response(memberships.save(membership));
+    SellerMembershipEntity saved = memberships.save(membership);
+    eventOutbox.enqueue("seller.membership.invited.v1", "SELLER", sellerId,
+      Map.of("sellerId", sellerId, "userId", target.getId(), "role", request.role().name()),
+      Map.of("type", "USER", "userId", target.getId()));
+    return response(saved);
   }
 
   public SellerMembershipDtos.MemberResponse accept(UUID sellerId, UUID userId) {
@@ -98,8 +104,12 @@ public class SellerMembershipService {
       throw new ConflictException("User account is not active.");
     requireOperationalSeller(sellerId);
     membership.setMembershipStatus(MembershipStatus.ACTIVE);
+    UUID inviterId = membership.getInvitedByUserId();
     SellerMembershipEntity saved = memberships.save(membership);
     syncSellerRole(userId);
+    if (inviterId != null) eventOutbox.enqueue("seller.membership.accepted.v1", "SELLER", sellerId,
+      Map.of("sellerId", sellerId, "userId", userId),
+      Map.of("type", "USER", "userId", inviterId));
     return response(saved);
   }
 
@@ -114,7 +124,11 @@ public class SellerMembershipService {
     if (target.getMembershipStatus() == MembershipStatus.REMOVED)
       throw new ConflictException("Re-invite this user before changing their role.");
     target.setMemberRole(request.role());
-    return response(memberships.save(target));
+    SellerMembershipEntity saved = memberships.save(target);
+    eventOutbox.enqueue("seller.membership.role-changed.v1", "SELLER", sellerId,
+      Map.of("sellerId", sellerId, "userId", targetId, "role", request.role().name()),
+      Map.of("type", "USER", "userId", targetId));
+    return response(saved);
   }
 
   public SellerMembershipDtos.MemberResponse changeStatus(UUID sellerId, UUID actorId, UUID targetId,
@@ -132,6 +146,11 @@ public class SellerMembershipService {
     target.setMembershipStatus(request.status());
     SellerMembershipEntity saved = memberships.save(target);
     syncSellerRole(targetId);
+    String eventType = request.status() == MembershipStatus.SUSPENDED
+      ? "seller.membership.suspended.v1" : "seller.membership.reactivated.v1";
+    eventOutbox.enqueue(eventType, "SELLER", sellerId,
+      Map.of("sellerId", sellerId, "userId", targetId, "status", request.status().name()),
+      Map.of("type", "USER", "userId", targetId));
     return response(saved);
   }
 
@@ -145,6 +164,9 @@ public class SellerMembershipService {
     target.setMembershipStatus(MembershipStatus.REMOVED);
     memberships.save(target);
     syncSellerRole(targetId);
+    eventOutbox.enqueue("seller.membership.removed.v1", "SELLER", sellerId,
+      Map.of("sellerId", sellerId, "userId", targetId),
+      Map.of("type", "USER", "userId", targetId));
   }
 
   public SellerMembershipDtos.MemberResponse transferOwnership(UUID sellerId, UUID actorId, UUID targetId) {
@@ -160,6 +182,11 @@ public class SellerMembershipService {
     SellerMembershipEntity saved = memberships.save(target);
     syncSellerRole(actorId);
     syncSellerRole(targetId);
+    Map<String,Object> transfer = Map.of("sellerId", sellerId, "previousOwnerId", actorId, "newOwnerId", targetId);
+    eventOutbox.enqueue("seller.ownership.transferred.v1", "SELLER", sellerId, transfer,
+      Map.of("type", "USER", "userId", actorId));
+    eventOutbox.enqueue("seller.ownership.transferred.v1", "SELLER", sellerId, transfer,
+      Map.of("type", "USER", "userId", targetId));
     return response(saved);
   }
 

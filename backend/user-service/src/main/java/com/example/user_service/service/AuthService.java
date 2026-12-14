@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,10 +38,12 @@ public class AuthService {
   private final PasswordEncoder passwordEncoder;
   private final JwtEncoder jwtEncoder;
   private final long tokenTtlSeconds;
+  private final UserDomainEventOutbox eventOutbox;
 
   public AuthService(UserRepository users, SellerMembershipRepository sellerMemberships,
       UserCredentialRepository credentials, JdbcTemplate jdbc, PasswordEncoder passwordEncoder,
-      JwtEncoder jwtEncoder, @Value("${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds) {
+      JwtEncoder jwtEncoder, @Value("${security.jwt.access-token-ttl-seconds:900}") long tokenTtlSeconds,
+      UserDomainEventOutbox eventOutbox) {
     this.users = users;
     this.sellerMemberships = sellerMemberships;
     this.credentials = credentials;
@@ -48,6 +51,7 @@ public class AuthService {
     this.passwordEncoder = passwordEncoder;
     this.jwtEncoder = jwtEncoder;
     this.tokenTtlSeconds = tokenTtlSeconds;
+    this.eventOutbox = eventOutbox;
   }
 
   @Transactional
@@ -74,6 +78,9 @@ public class AuthService {
 
     UUID customerRoleId = jdbc.queryForObject("SELECT id FROM roles WHERE role_code = 'CUSTOMER'", UUID.class);
     jdbc.update("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", user.getId(), customerRoleId);
+    eventOutbox.enqueue("user.registered.v1", "USER", user.getId(),
+      Map.of("userId", user.getId(), "displayName", request.displayName().trim()),
+      Map.of("type", "USER", "userId", user.getId()));
     return issueToken(user);
   }
 
@@ -119,6 +126,8 @@ public class AuthService {
     credential.setPasswordChangedAt(Instant.now());
     credential.setPasswordResetRequired(false);
     credentials.save(credential);
+    eventOutbox.enqueue("user.password.changed.v1", "USER", userId,
+      Map.of("userId", userId), Map.of("type", "USER", "userId", userId));
   }
 
   private AuthDtos.TokenResponse issueToken(UserEntity user) {
