@@ -16,12 +16,14 @@ public class CatalogModerationService {
   private final ProductService products;
   private final ProductListingService listings;
   private final ListingSearchService listingSearch;
+  private final ProductDomainEventOutbox eventOutbox;
 
-  public CatalogModerationService(JdbcTemplate jdbc, ProductService products, ProductListingService listings, ListingSearchService listingSearch) {
+  public CatalogModerationService(JdbcTemplate jdbc, ProductService products, ProductListingService listings, ListingSearchService listingSearch, ProductDomainEventOutbox eventOutbox) {
     this.jdbc = jdbc;
     this.products = products;
     this.listings = listings;
     this.listingSearch = listingSearch;
+    this.eventOutbox = eventOutbox;
   }
 
   @Transactional(readOnly = true)
@@ -34,7 +36,8 @@ public class CatalogModerationService {
         require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED"));
         yield jdbc.queryForList("""
           SELECT id,name,slug,approval_status AS "status",is_active AS active,
-            rejection_reason AS "reason",created_at AS "createdAt",submitted_at AS "submittedAt"
+            submitted_by_seller_id AS "submittedBySellerId", rejection_reason AS "reason",
+            created_at AS "createdAt",submitted_at AS "submittedAt"
           FROM brands WHERE approval_status=? ORDER BY created_at DESC LIMIT ? OFFSET ?
           """, state, limit, offset);
       }
@@ -42,7 +45,8 @@ public class CatalogModerationService {
         require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED"));
         yield jdbc.queryForList("""
           SELECT id,parent_category_id AS "parentCategoryId",name,slug,approval_status AS "status",
-            is_active AS active,rejection_reason AS "reason",created_at AS "createdAt",submitted_at AS "submittedAt"
+            is_active AS active,submitted_by_seller_id AS "submittedBySellerId",
+            rejection_reason AS "reason",created_at AS "createdAt",submitted_at AS "submittedAt"
           FROM categories WHERE approval_status=? ORDER BY created_at DESC LIMIT ? OFFSET ?
           """, state, limit, offset);
       }
@@ -121,8 +125,18 @@ public class CatalogModerationService {
       status, actorId, "REJECTED".equals(status) ? reason.trim() : null, id);
     if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
       "Record does not exist or is not in a moderatable state.");
+    Map<String,Object> result = jdbc.queryForMap("SELECT id,name,submitted_by_seller_id AS seller_id," + statusColumn + " AS status,updated_at AS \"updatedAt\" FROM " + table + " WHERE id=?", id);
+    Object sellerValue = result.get("seller_id");
+    if (sellerValue instanceof UUID sellerId) {
+      String eventType = ("brands".equals(table) ? "brand." : "category.") + status.toLowerCase(Locale.ROOT) + ".v1";
+      eventOutbox.enqueue(eventType, "brands".equals(table) ? "BRAND" : "CATEGORY", id,
+        Map.of("resourceId", id, "name", String.valueOf(result.get("name")), "sellerId", sellerId, "status", status,
+          "reason", "REJECTED".equals(status) ? reason.trim() : ""),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", sellerId));
+    }
     afterCommit(() -> { if ("brands".equals(table)) listingSearch.reindexByBrandId(id); else listingSearch.reindexByCategoryId(id); });
-    return jdbc.queryForMap("SELECT id," + statusColumn + " AS status,updated_at AS \"updatedAt\" FROM " + table + " WHERE id=?", id);
+    result.remove("seller_id");
+    return result;
   }
 
   private Map<String,Object> moderateReview(UUID id, String status, String reason, UUID actorId) {

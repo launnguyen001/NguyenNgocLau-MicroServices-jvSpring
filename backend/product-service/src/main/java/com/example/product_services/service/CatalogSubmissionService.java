@@ -1,0 +1,118 @@
+package com.example.product_services.service;
+
+import com.example.product_services.dto.CatalogSubmissionDtos;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+@Transactional
+public class CatalogSubmissionService {
+  private final JdbcTemplate jdbc;
+  private final SellerOwnershipGuard ownership;
+  private final ProductDomainEventOutbox outbox;
+
+  public CatalogSubmissionService(JdbcTemplate jdbc, SellerOwnershipGuard ownership,
+      ProductDomainEventOutbox outbox) {
+    this.jdbc = jdbc;
+    this.ownership = ownership;
+    this.outbox = outbox;
+  }
+
+  public Map<String, Object> submitBrand(CatalogSubmissionDtos.BrandRequest request) {
+    ownership.requireSellerPermission(request.sellerId(), "product:submit");
+    String name = request.name().trim();
+    String slug = request.slug().trim();
+    if (existsSlug("brands", slug)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists.");
+    }
+    UUID id = UUID.randomUUID();
+    jdbc.update("""
+      INSERT INTO brands(id,name,slug,description,approval_status,is_active,submitted_at,
+        submitted_by_seller_id,created_at,updated_at)
+      VALUES (?,?,?,?, 'PENDING_REVIEW',TRUE,now(),?,now(),now())
+      """, id, name, slug, request.description(), request.sellerId());
+    outbox.enqueue("brand.submitted.v1", "BRAND", id,
+      Map.of("brandId", id, "name", name, "slug", slug, "sellerId", request.sellerId()),
+      Map.of("type", "ROLE", "role", "ADMIN"));
+    return jdbc.queryForMap("""
+      SELECT id,name,slug,description,approval_status AS "approvalStatus",
+        submitted_by_seller_id AS "submittedBySellerId",submitted_at AS "submittedAt"
+      FROM brands WHERE id=?
+      """, id);
+  }
+
+  public Map<String, Object> submitCategory(CatalogSubmissionDtos.CategoryRequest request) {
+    ownership.requireSellerPermission(request.sellerId(), "product:submit");
+    String name = request.name().trim();
+    String slug = request.slug().trim();
+    if (existsSlug("categories", slug)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Category slug already exists.");
+    }
+    UUID parentId = request.parentCategoryId();
+    if (parentId != null) {
+      Integer valid = jdbc.queryForObject("""
+        SELECT CASE WHEN approval_status='APPROVED' AND is_active=TRUE THEN 1 ELSE 0 END
+        FROM categories WHERE id=?
+        """, Integer.class, parentId);
+      if (valid == null || valid != 1) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Parent category must be approved and active.");
+      }
+    }
+    int order = request.displayOrder() == null ? 0 : request.displayOrder();
+    if (order < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayOrder cannot be negative.");
+    UUID id = UUID.randomUUID();
+    jdbc.update("""
+      INSERT INTO categories(id,parent_category_id,name,slug,description,approval_status,is_active,
+        display_order,submitted_at,submitted_by_seller_id,created_at,updated_at)
+      VALUES (?,?,?,?,?,'PENDING_REVIEW',TRUE,?,now(),?,now(),now())
+      """, id, parentId, name, slug, request.description(), order, request.sellerId());
+    outbox.enqueue("category.submitted.v1", "CATEGORY", id,
+      Map.of("categoryId", id, "name", name, "slug", slug, "sellerId", request.sellerId()),
+      Map.of("type", "ROLE", "role", "ADMIN"));
+    return jdbc.queryForMap("""
+      SELECT id,parent_category_id AS "parentCategoryId",name,slug,description,
+        approval_status AS "approvalStatus",is_active AS active,
+        submitted_by_seller_id AS "submittedBySellerId",submitted_at AS "submittedAt"
+      FROM categories WHERE id=?
+      """, id);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Map<String, Object>> mine() {
+    List<UUID> sellerIds = ownership.activeSellerIdsWithPermission("product:submit");
+    if (sellerIds.isEmpty()) return List.of();
+    return jdbc.queryForList("""
+      SELECT id,'BRAND' AS "resourceType",name,slug,approval_status AS status,
+        submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
+        submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
+      FROM brands WHERE submitted_by_seller_id = ANY(?)
+      UNION ALL
+      SELECT id,'CATEGORY' AS "resourceType",name,slug,approval_status AS status,
+        submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
+        submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
+      FROM categories WHERE submitted_by_seller_id = ANY(?)
+      ORDER BY "submittedAt" DESC
+      """, uuidArray(sellerIds), uuidArray(sellerIds));
+  }
+
+  private java.sql.Array uuidArray(List<UUID> ids) {
+    try {
+      return jdbc.getDataSource().getConnection().createArrayOf("uuid", ids.toArray());
+    } catch (java.sql.SQLException ex) {
+      throw new IllegalStateException("Could not create seller ID array.", ex);
+    }
+  }
+
+  private boolean existsSlug(String table, String slug) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+      "SELECT EXISTS(SELECT 1 FROM " + table + " WHERE lower(slug)=lower(?))",
+      Boolean.class, slug));
+  }
+}
