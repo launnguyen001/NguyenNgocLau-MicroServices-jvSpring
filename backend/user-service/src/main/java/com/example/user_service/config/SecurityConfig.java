@@ -62,7 +62,7 @@ public class SecurityConfig {
     return http.csrf(AbstractHttpConfigurer::disable)
       .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       .authorizeHttpRequests(auth -> auth
-        .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/actuator/health").permitAll()
+        .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/internal/**", "/actuator/health").permitAll()
         .requestMatchers(HttpMethod.GET, "/api/v1/sellers", "/api/v1/sellers/*").permitAll()
         .anyRequest().authenticated())
       .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
