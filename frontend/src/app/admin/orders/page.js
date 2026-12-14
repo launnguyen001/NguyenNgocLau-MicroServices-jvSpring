@@ -1,14 +1,107 @@
 "use client";
+
+import { useMemo, useState } from "react";
+import { Alert, Card, EmptyState, LoadingPanel, PageHeader, StatusBadge } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
-import { api,qs } from "@/lib/api";
-import { Alert,Card,EmptyState,LoadingPanel,PageHeader,StatusBadge } from "@/components/ui";
-import { formatDateTime,formatMoney } from "@/lib/format";
-export default function AdminOrdersPage(){
- const orders=useAsync(()=>api.order.get(qs("/orders/operations",{page:0,size:100})),[]);
- const shipping=useAsync(()=>api.shipping.get("/shipments/operations"),[]);
- return <div><PageHeader eyebrow="Vận hành" title="Đơn hàng & vận chuyển" description="Theo dõi đơn hàng toàn marketplace và shipment từ GHN/GHTK. Trạng thái carrier được đồng bộ qua webhook và Kafka."/>
-  {(orders.error||shipping.error)&&<Alert tone="danger" className="mt-5">{orders.error?.message||shipping.error?.message}</Alert>}
-  <div className="mt-5 grid gap-5 xl:grid-cols-2"><Card className="overflow-hidden"><div className="border-b border-slate-100 p-4 font-bold">Đơn hàng</div>{orders.loading?<div className="p-4"><LoadingPanel label="Đang tải đơn..." rows={3}/></div>:orders.data?.content?.length?<div className="divide-y divide-slate-100">{orders.data.content.map(order=><div key={order.id} className="p-4"><div className="flex justify-between gap-3"><b>#{order.id.slice(0,8)}</b><StatusBadge status={order.status}/></div><div className="mt-1 text-xs text-slate-500">Customer {order.customerId} · {formatDateTime(order.createdAt)}</div><div className="mt-2 flex justify-between text-sm"><span>{order.items?.length||0} dòng hàng</span><b>{formatMoney(order.subtotal,order.currency)} + {formatMoney(order.shippingFee,"VND")} ship</b></div><div className="mt-2 text-xs text-slate-500">{order.recipientName} · {order.recipientPhone} · {[order.addressLine1,order.ward,order.district,order.city].filter(Boolean).join(", ")}</div></div>)}</div>:<div className="p-5"><EmptyState title="Chưa có đơn hàng"/></div>}</Card>
-  <Card className="overflow-hidden"><div className="border-b border-slate-100 p-4 font-bold">Shipment</div>{shipping.loading?<div className="p-4"><LoadingPanel label="Đang tải shipment..." rows={3}/></div>:shipping.data?.length?<div className="divide-y divide-slate-100">{shipping.data.map(item=><div key={item.id} className="p-4"><div className="flex justify-between gap-3"><b>{item.provider} · #{item.id.slice(0,8)}</b><StatusBadge status={item.status}/></div><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Seller {item.sellerId} · {formatDateTime(item.updatedAt)}</div><div className="mt-2 text-sm">{formatMoney(item.shippingFee,"VND")}</div></div>)}</div>:<div className="p-5"><EmptyState title="Chưa có shipment"/></div>}</Card></div>
- </div>;
+import { api, qs } from "@/lib/api";
+import { formatDateTime, formatMoney } from "@/lib/format";
+
+const FILTERS = [
+  { value: "", label: "Tất cả trạng thái" },
+  { value: "PENDING", label: "Chờ xác nhận" },
+  { value: "CONFIRMED", label: "Đã xác nhận" },
+  { value: "CANCELLED", label: "Đã hủy" },
+  { value: "IN_TRANSIT", label: "Đang vận chuyển" },
+  { value: "DELIVERED", label: "Đã giao" },
+  { value: "RETURNED", label: "Hoàn hàng" },
+];
+
+export default function AdminOrdersPage() {
+  const [page, setPage] = useState(0);
+  const [status, setStatus] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState(null);
+  const orders = useAsync(() => api.order.get(qs("/orders/operations", { page, size: 50 })), [page]);
+  const shipping = useAsync(() => api.shipping.get("/shipments/operations"), []);
+  const visibleOrders = useMemo(() => (orders.data?.content || []).filter(order => {
+    if (status && order.status !== status) return false;
+    const q = keyword.trim().toLowerCase();
+    return !q || [order.id, order.customerId, order.recipientName, order.recipientPhone,
+      ...(order.items || []).flatMap(item => [item.skuLabel, item.sellerId])]
+      .filter(Boolean).join(" ").toLowerCase().includes(q);
+  }), [orders.data, status, keyword]);
+
+  async function updateOrder(order, nextStatus) {
+    const action = nextStatus === "CONFIRMED" ? "xác nhận" : "hủy";
+    if (!window.confirm(`Admin xác nhận ${action} đơn #${order.id.slice(0, 8)}? Hệ thống sẽ commit/release/restock tồn kho tương ứng.`)) return;
+    setBusy(order.id);
+    setNotice(null);
+    try {
+      await api.order.patch(`/orders/operations/admin/${order.id}/status`, { status: nextStatus });
+      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn hàng." : "Đã hủy đơn và đồng bộ xử lý tồn kho." });
+      await Promise.all([orders.reload(), shipping.reload()]);
+    } catch (error) {
+      setNotice({ tone: "danger", message: error.message });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader eyebrow="Quản trị marketplace" title="Đơn hàng & vận chuyển"
+        description="Theo dõi toàn bộ đơn hàng, hỗ trợ xác nhận/hủy ở cấp quản trị. Trạng thái vận chuyển vẫn do GHN/GHTK webhook và Shipping Service quyết định." />
+      {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
+      {(orders.error || shipping.error) && <Alert tone="danger" className="mt-5">{orders.error?.message || shipping.error?.message}</Alert>}
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        <Card className="p-4"><div className="text-xs text-slate-500">Tổng đơn</div><div className="mt-1 text-2xl font-bold">{orders.data?.totalElements ?? "—"}</div></Card>
+        <Card className="p-4"><div className="text-xs text-slate-500">Chờ xử lý (trang hiện tại)</div><div className="mt-1 text-2xl font-bold">{(orders.data?.content || []).filter(x => x.status === "PENDING").length}</div></Card>
+        <Card className="p-4"><div className="text-xs text-slate-500">Shipment đang xem</div><div className="mt-1 text-2xl font-bold">{shipping.data?.length ?? "—"}</div></Card>
+      </div>
+
+      <Card className="mt-5 overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
+          <input className="input flex-1" value={keyword} onChange={e => setKeyword(e.target.value)} placeholder="Tìm mã đơn, khách hàng, SKU, seller..." />
+          <select className="select sm:w-56" value={status} onChange={e => setStatus(e.target.value)}>{FILTERS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
+          <button className="btn btn-secondary" onClick={() => orders.reload()} disabled={orders.loading}>Làm mới</button>
+        </div>
+        {orders.loading ? <div className="p-5"><LoadingPanel label="Đang tải đơn hàng..." rows={4} /></div>
+          : visibleOrders.length ? <div className="divide-y divide-slate-100">{visibleOrders.map(order => <article key={order.id} className="p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><div className="font-bold text-slate-900">Đơn #{order.id.slice(0, 8)}</div><div className="mt-1 text-xs text-slate-500">Customer {order.customerId} · {formatDateTime(order.createdAt)}</div></div>
+              <StatusBadge status={order.status} />
+            </div>
+            <div className="mt-3 divide-y divide-slate-100 rounded-xl bg-slate-50 px-3">
+              {(order.items || []).map(item => <div key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span>{item.skuLabel} × {item.quantity}<span className="ml-2 text-xs text-slate-400">Seller {item.sellerId?.slice(0, 8)}</span></span><b>{formatMoney(Number(item.unitPrice) * item.quantity, item.currency)}</b></div>)}
+            </div>
+            <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2">
+              <div><b className="text-slate-800">Người nhận:</b> {order.recipientName} · {order.recipientPhone}</div>
+              <div><b className="text-slate-800">Địa chỉ:</b> {[order.addressLine1, order.ward, order.district, order.city].filter(Boolean).join(", ")}</div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-sm"><span className="text-slate-500">Giá trị đơn: </span><b>{formatMoney(order.subtotal, order.currency)}</b><span className="text-slate-500"> + ship {formatMoney(order.shippingFee, "VND")}</span></div>
+              <div className="flex gap-2">
+                {order.status === "PENDING" && <>
+                  <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>
+                  <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CONFIRMED")}>{busy === order.id ? "Đang xử lý..." : "Xác nhận đơn"}</button>
+                </>}
+                {order.status === "CONFIRMED" && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy trước bàn giao</button>}
+              </div>
+            </div>
+          </article>)}</div> : <div className="p-5"><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
+        <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm">
+          <span className="text-slate-500">Trang {page + 1} / {Math.max(orders.data?.totalPages || 1, 1)}</span>
+          <div className="flex gap-2"><button className="btn btn-secondary btn-sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Trước</button><button className="btn btn-secondary btn-sm" disabled={!orders.data || page + 1 >= orders.data.totalPages} onClick={() => setPage(p => p + 1)}>Sau</button></div>
+        </div>
+      </Card>
+
+      <Card className="mt-5 overflow-hidden">
+        <div className="border-b border-slate-100 p-4"><h2 className="font-bold">Shipment toàn marketplace</h2><p className="mt-1 text-xs text-slate-500">Dữ liệu tracking chỉ đọc; không chỉnh sửa carrier status từ màn hình quản trị đơn.</p></div>
+        {shipping.loading ? <div className="p-4"><LoadingPanel label="Đang tải shipment..." rows={3} /></div>
+          : shipping.data?.length ? <div className="divide-y divide-slate-100">{shipping.data.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Seller {item.sellerId} · {formatDateTime(item.updatedAt)}</div></div><div className="flex items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} /></div></div>)}</div>
+          : <div className="p-5"><EmptyState title="Chưa có shipment" /></div>}
+      </Card>
+    </div>
+  );
 }
