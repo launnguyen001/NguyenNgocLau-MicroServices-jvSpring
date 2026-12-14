@@ -9,6 +9,7 @@ import com.example.chat_service.notification.repository.NotificationRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -55,6 +56,49 @@ public class NotificationEventConsumer {
     }
   }
 
+  @KafkaListener(topicPattern="(order|shipment)\\..*\\.v1",
+      groupId="${spring.kafka.consumer.group-id:chat-notification-consumers}")
+  public void consumeOrderShipping(ConsumerRecord<String,String> record) {
+    try {
+      JsonNode event=mapper.readTree(record.value());
+      String topic=record.topic();
+      String eventId=text(event,"eventId");
+      if(eventId==null)eventId=topic+":"+record.partition()+":"+record.offset();
+      String orderId=text(event,"orderId");
+      if(orderId==null)throw new IllegalArgumentException("Order/shipment event has no orderId.");
+
+      String customerId=text(event,"customerId");
+      if(customerId!=null){
+        UserSnapshot customer=directory.getUser(UUID.fromString(customerId));
+        if(customer!=null)persistAndPush(eventId,topic,"ORDER",orderId,event,customer);
+      }
+
+      if(topic.startsWith("order.")){
+        String sellerEventType=topic.replace("order.","seller.order.");
+        JsonNode items=event.path("items");
+        if(items.isArray()){
+          java.util.Set<String> sellerIds=new java.util.LinkedHashSet<>();
+          for(JsonNode item:items){String sellerId=text(item,"sellerId");if(sellerId!=null)sellerIds.add(sellerId);}
+          for(String sellerId:sellerIds){
+            for(UserSnapshot sellerUser:directory.sellerRecipients(UUID.fromString(sellerId))){
+              persistAndPush(eventId,sellerEventType,"ORDER",orderId,event,sellerUser);
+            }
+          }
+        }
+      } else {
+        String sellerId=text(event,"sellerId");
+        if(sellerId!=null){
+          for(UserSnapshot sellerUser:directory.sellerRecipients(UUID.fromString(sellerId))){
+            persistAndPush(eventId,"seller.shipment.status.v1","ORDER",orderId,event,sellerUser);
+          }
+        }
+      }
+    } catch(Exception ex) {
+      log.error("Could not process order/shipment notification event; Kafka will retry it.",ex);
+      throw new IllegalStateException("Order/shipment notification processing failed.",ex);
+    }
+  }
+
   private List<UserSnapshot> resolveRecipients(JsonNode recipient){
     String type=text(recipient,"type");
     if("USER".equals(type)){
@@ -93,6 +137,12 @@ public class NotificationEventConsumer {
     String name=text(p,"name");if(name==null)name=text(p,"title");if(name==null)name="Marketplace";
     String reason=text(p,"reason");
     return switch(type){
+      case "order.created.v1" -> new MessageParts("Đơn hàng đã được tiếp nhận","Đơn hàng "+text(p,"orderId")+" đã được tạo thành công.");
+      case "order.confirmed.v1" -> new MessageParts("Đơn hàng đã được xác nhận","Đơn hàng "+text(p,"orderId")+" đã được xác nhận.");
+      case "order.cancelled.v1" -> new MessageParts("Đơn hàng đã hủy","Đơn hàng "+text(p,"orderId")+" đã được hủy.");
+      case "seller.order.created.v1" -> new MessageParts("Bạn có đơn hàng mới","Cửa hàng của bạn vừa nhận được đơn hàng "+text(p,"orderId")+".");
+      case "seller.order.cancelled.v1" -> new MessageParts("Đơn hàng đã hủy","Đơn hàng "+text(p,"orderId")+" của cửa hàng đã bị hủy.");
+      case "shipment.status.v1", "seller.shipment.status.v1" -> shipmentMessage(p);
       case "user.registered.v1" -> new MessageParts("Chào mừng bạn đến marketplace","Tài khoản của bạn đã được tạo thành công.");
       case "user.password.changed.v1" -> new MessageParts("Mật khẩu đã thay đổi","Mật khẩu tài khoản vừa được thay đổi.");
       case "seller.created.v1" -> new MessageParts("Cửa hàng đã được tạo",name+" đã được tạo và đang chờ hoàn tất thiết lập.");
@@ -125,6 +175,20 @@ public class NotificationEventConsumer {
       case "listing.archived.v1" -> new MessageParts("Listing đã lưu trữ","Listing "+name+" đã được lưu trữ.");
       default -> new MessageParts("Cập nhật marketplace","Có một thay đổi mới liên quan đến tài khoản hoặc cửa hàng của bạn.");
     };
+  }
+
+  private MessageParts shipmentMessage(JsonNode payload){
+    String status=text(payload,"status");
+    String description=switch(status==null?"":status){
+      case "PICKED_UP" -> "đã được đơn vị vận chuyển nhận";
+      case "IN_TRANSIT" -> "đang trên đường giao đến người nhận";
+      case "DELIVERED" -> "đã giao thành công";
+      case "RETURNED" -> "đã được hoàn về";
+      case "CANCELLED" -> "đã bị đơn vị vận chuyển hủy";
+      default -> "được cập nhật trạng thái: "+status;
+    };
+    return new MessageParts("Cập nhật vận chuyển đơn hàng "+text(payload,"orderId"),
+      "Trạng thái vận chuyển "+description+".");
   }
 
   private String text(JsonNode node,String field){
