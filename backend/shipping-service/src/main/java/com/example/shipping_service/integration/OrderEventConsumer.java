@@ -27,7 +27,8 @@ public class OrderEventConsumer {
     for(JsonNode item:items){UUID seller=UUID.fromString(item.path("sellerId").asText());bySeller.computeIfAbsent(seller,k->new ArrayList<>()).add(item);}
     for(var entry:bySeller.entrySet()){
       if(shipments.existsByOrderIdAndSellerId(orderId,entry.getKey()))continue;
-      ShipmentEntity shipment=new ShipmentEntity();shipment.setId(UUID.randomUUID());shipment.setOrderId(orderId);shipment.setSellerId(entry.getKey());
+      ShipmentEntity shipment=new ShipmentEntity();shipment.setId(UUID.randomUUID());shipment.setOrderId(orderId);
+      shipment.setCustomerId(UUID.fromString(event.path("customerId").asText()));shipment.setSellerId(entry.getKey());
       shipment.setProvider(event.path("shippingProvider").asText("GHN"));
       shipment.setShippingQuoteId(event.hasNonNull("shippingQuoteId")?UUID.fromString(event.path("shippingQuoteId").asText()):null);
       shipment.setShippingFee(event.path("shippingFee").asLong(0));

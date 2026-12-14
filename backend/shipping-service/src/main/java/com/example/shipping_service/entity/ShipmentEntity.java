@@ -8,6 +8,7 @@ import java.util.UUID;
 public class ShipmentEntity {
   @Id private UUID id;
   @Column(name="order_id",nullable=false) private UUID orderId;
+  @Column(name="customer_id") private UUID customerId;
   @Column(name="seller_id",nullable=false) private UUID sellerId;
   @Column(name="carrier_provider",nullable=false,length=12) private String provider;
   @Column(name="shipping_quote_id") private UUID shippingQuoteId;
@@ -20,6 +21,7 @@ public class ShipmentEntity {
   public ShipmentEntity(){}
   public UUID getId(){return id;} public void setId(UUID v){id=v;}
   public UUID getOrderId(){return orderId;} public void setOrderId(UUID v){orderId=v;}
+  public UUID getCustomerId(){return customerId;} public void setCustomerId(UUID v){customerId=v;}
   public UUID getSellerId(){return sellerId;} public void setSellerId(UUID v){sellerId=v;}
   public String getProvider(){return provider;} public void setProvider(String v){provider=v;}
   public UUID getShippingQuoteId(){return shippingQuoteId;} public void setShippingQuoteId(UUID v){shippingQuoteId=v;}

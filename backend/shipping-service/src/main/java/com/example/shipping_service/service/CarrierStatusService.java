@@ -53,7 +53,16 @@ public class CarrierStatusService {
     try {
       jdbc.update("INSERT INTO shipment_tracking_events(id,shipment_id,provider,provider_status,shipment_status,occurred_at,payload) VALUES (?,?,?,?,?,?,?)",
         UUID.randomUUID(),shipmentId,provider,providerStatus,next,now,payload==null?"{}":json.writeValueAsString(payload));
-      String event=json.writeValueAsString(Map.of("eventType","ShipmentStatusChanged","orderId",shipment.getOrderId(),"shipmentId",shipmentId,"sellerId",shipment.getSellerId(),"status",next,"occurredAt",now));
+      Map<String,Object> eventPayload = new LinkedHashMap<>();
+      eventPayload.put("eventId", UUID.randomUUID());
+      eventPayload.put("eventType", "ShipmentStatusChanged");
+      eventPayload.put("orderId", shipment.getOrderId());
+      eventPayload.put("shipmentId", shipmentId);
+      eventPayload.put("sellerId", shipment.getSellerId());
+      if (shipment.getCustomerId() != null) eventPayload.put("customerId", shipment.getCustomerId());
+      eventPayload.put("status", next);
+      eventPayload.put("occurredAt", now);
+      String event=json.writeValueAsString(eventPayload);
       jdbc.update("INSERT INTO shipping_outbox(aggregate_id,event_key,payload,created_at) VALUES (?,?,?,?)",shipment.getId(),statusTopic,event,now);
     } catch(Exception ex){throw new IllegalStateException("Could not persist shipment tracking event.",ex);}
   }

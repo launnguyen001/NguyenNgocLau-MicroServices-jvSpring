@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
-public record OrderEvent(UUID orderId, UUID customerId, String customerEmail, String status, String eventType,
+public record OrderEvent(UUID eventId, UUID orderId, UUID customerId, String customerEmail, String status, String eventType,
   Instant occurredAt, BigDecimal subtotal, long shippingFee, String shippingProvider,
   UUID shippingQuoteId, String currency, AddressSnapshot address,
   List<Line> items) {
@@ -17,7 +17,7 @@ public record OrderEvent(UUID orderId, UUID customerId, String customerEmail, St
   public record Line(UUID itemId, UUID skuId, UUID listingId, UUID sellerId,
     UUID inventoryId, UUID reservationId, long quantity, BigDecimal unitPrice, String currency, String skuLabel) {}
   public static OrderEvent from(OrderEntity order, String eventType) {
-    return new OrderEvent(order.getId(), order.getCustomerId(), order.getCustomerEmail(), order.getStatus(), eventType,
+    return new OrderEvent(UUID.randomUUID(), order.getId(), order.getCustomerId(), order.getCustomerEmail(), order.getStatus(), eventType,
       Instant.now(), order.getSubtotal(), order.getShippingFee(), order.getShippingProvider(), order.getShippingQuoteId(),
       order.getCurrency(), new AddressSnapshot(order.getRecipientName(),
       order.getRecipientPhone(), order.getCountryCode(), order.getPostalCode(), order.getRegion(), order.getCity(),
