@@ -18,7 +18,7 @@ const FILTERS = [
 ];
 
 export default function SellerOrdersPage() {
-  const { seller, role } = useSeller();
+  const { seller } = useSeller();
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
   const [status, setStatus] = useState("");
