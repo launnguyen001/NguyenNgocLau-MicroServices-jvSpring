@@ -201,14 +201,6 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(e);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
-    if (saved.getSubmittedBySellerId() != null) {
-      eventOutbox.enqueue("product." + status.toLowerCase(java.util.Locale.ROOT) + ".v1",
-        "PRODUCT", saved.getId(),
-        Map.of("productId", saved.getId(), "name", saved.getName(), "status", status,
-          "sellerId", saved.getSubmittedBySellerId(),
-          "reason", "REJECTED".equals(status) ? request.rejectionReason().trim() : ""),
-        Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSubmittedBySellerId()));
-    }
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
@@ -239,6 +231,14 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
+    if (saved.getSubmittedBySellerId() != null) {
+      eventOutbox.enqueue("product." + status.toLowerCase(java.util.Locale.ROOT) + ".v1",
+        "PRODUCT", saved.getId(),
+        Map.of("productId", saved.getId(), "name", saved.getName(), "status", status,
+          "sellerId", saved.getSubmittedBySellerId(),
+          "reason", "REJECTED".equals(status) ? request.rejectionReason().trim() : ""),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSubmittedBySellerId()));
+    }
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
