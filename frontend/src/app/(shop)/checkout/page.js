@@ -24,6 +24,16 @@ export default function CheckoutPage() {
   const [message, setMessage] = useState("");
   const [created, setCreated] = useState([]);
   const [failures, setFailures] = useState([]);
+  const [quoteState, setQuoteState] = useState(null);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const [clock, setClock] = useState(0);
+
+  useEffect(() => {
+    const update = () => setClock(Date.now());
+    update();
+    const timer = window.setInterval(update, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const cartQuery = useAsync(
     () => api.order.get("/cart"),
@@ -63,21 +73,143 @@ export default function CheckoutPage() {
     return [...map.values()];
   }, [cart]);
 
+  const groupSignature = JSON.stringify(groups.map((group) => ({
+    key: group.key,
+    items: group.items.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
+  })));
+  const quoteKey = JSON.stringify({ addressId, weight, groupSignature });
+  const pickupAddressQuery = useAsync(
+    async () => Promise.all(groups.map(async (group) => {
+      if (!group.warehouseAddressId) return { groupKey: group.key, address: null, error: "SKU chưa được gán địa chỉ kho." };
+      try {
+        const address = await api.user.get(
+          `/sellers/${group.sellerId}/addresses/pickup?addressId=${encodeURIComponent(group.warehouseAddressId)}`,
+        );
+        return { groupKey: group.key, address, error: null };
+      } catch (error) {
+        return { groupKey: group.key, address: null, error: error.message };
+      }
+    })),
+    [groupSignature],
+    Boolean(groups.length),
+  );
+  const pickupByGroup = useMemo(
+    () => new Map((pickupAddressQuery.data || []).map((entry) => [entry.groupKey, entry])),
+    [pickupAddressQuery.data],
+  );
+
   const chosenAddress = (addresses.data || []).find((a) => a.id === addressId);
+  const currentQuoteState = quoteState?.key === quoteKey ? quoteState : null;
+  const quoteReady = Boolean(
+    currentQuoteState &&
+    currentQuoteState.failures.length === 0 &&
+    currentQuoteState.results.length === groups.length &&
+    currentQuoteState.results.every((entry) => new Date(entry.quote.expiresAt).getTime() > clock),
+  );
+  const shippingTotal = quoteReady
+    ? currentQuoteState.results.reduce((total, entry) => total + entry.quote.amount, 0)
+    : null;
+
+  function quoteRequestFor(group, pickup) {
+    const quantity = group.items.reduce((total, item) => total + item.quantity, 0);
+    const subtotal = group.items.reduce((total, item) => total + Number(item.price) * item.quantity, 0);
+    const pickupProvince = pickup.city || pickup.region;
+    const destinationProvince = chosenAddress?.city || chosenAddress?.region;
+    const pickupAddress = [pickup.addressLine1, pickup.addressLine2].filter(Boolean).join(", ");
+    const destinationAddress = [chosenAddress?.addressLine1, chosenAddress?.addressLine2].filter(Boolean).join(", ");
+    const required = [
+      [pickupProvince, "Tỉnh/thành lấy hàng của kho"],
+      [pickup.ward, "Phường/xã của kho"],
+      [pickupAddress, "Địa chỉ chi tiết của kho"],
+      [destinationProvince, "Tỉnh/thành nhận hàng"],
+      [chosenAddress?.ward, "Phường/xã nhận hàng"],
+      [destinationAddress, "Địa chỉ chi tiết nhận hàng"],
+    ];
+    const missing = required.find(([value]) => !String(value || "").trim());
+    if (missing) throw new Error(`Thiếu ${missing[1]}. Hãy cập nhật địa chỉ trước khi báo giá.`);
+    return {
+      provider: "GHN",
+      pickupProvince,
+      pickupDistrict: pickup.district,
+      pickupWard: pickup.ward,
+      pickupAddress,
+      destinationProvince,
+      destinationDistrict: chosenAddress.district,
+      destinationWard: chosenAddress.ward,
+      destinationAddress,
+      weightGrams: Math.max(500, Number(weight) || 500) * quantity,
+      declaredValueVnd: Math.ceil(subtotal),
+      lengthCm: 20,
+      widthCm: 15,
+      heightCm: 10,
+      fromDistrictId: null,
+      fromWardCode: null,
+      toDistrictId: null,
+      toWardCode: null,
+    };
+  }
+
+  async function requestShippingQuotes() {
+    setQuoteBusy(true);
+    setQuoteState(null);
+    setFailures([]);
+    if (!chosenAddress) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{ error: "Hãy chọn địa chỉ nhận hàng." }] });
+      setQuoteBusy(false);
+      return;
+    }
+    if (groups.some((group) => group.currency !== "VND")) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{ error: "Checkout vận chuyển hiện chỉ hỗ trợ VND." }] });
+      setQuoteBusy(false);
+      return;
+    }
+    const oversized = groups.find((group) => group.items.length > 50 ||
+      group.items.reduce((total, item) => total + item.quantity, 0) > 60);
+    if (oversized) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{ groupKey: oversized.key, sellerId: oversized.sellerId,
+        error: "Mỗi đơn tối đa 50 SKU và 60 sản phẩm. Hãy giảm số lượng rồi báo giá lại." }] });
+      setQuoteBusy(false);
+      return;
+    }
+    const results = await Promise.all(groups.map(async (group) => {
+      try {
+        const pickupEntry = pickupByGroup.get(group.key);
+        if (!pickupEntry?.address) throw new Error(pickupEntry?.error || "Không tải được địa chỉ kho của SKU.");
+        const request = quoteRequestFor(group, pickupEntry.address);
+        const quote = await api.shipping.post("/shipping/quotes", request);
+        return { groupKey: group.key, sellerId: group.sellerId, warehouseAddressId: group.warehouseAddressId, request, quote, error: null };
+      } catch (error) {
+        return { groupKey: group.key, sellerId: group.sellerId, warehouseAddressId: group.warehouseAddressId, error: error.message || "Không lấy được báo giá vận chuyển." };
+      }
+    }));
+    const successful = results.filter((entry) => entry.quote);
+    const failed = results.filter((entry) => !entry.quote);
+    setQuoteState({ key: quoteKey, results: successful, failures: failed });
+    setQuoteBusy(false);
+  }
 
   async function placeOrders() {
     setSaving(true);
     setMessage("");
     setCreated([]);
     setFailures([]);
-    const address = chosenAddress;
-    if (!address) {
-      setMessage("Hãy chọn địa chỉ nhận hàng.");
+    const currentQuotes = quoteState?.key === quoteKey ? quoteState.results : [];
+    const quoteFailures = quoteState?.key === quoteKey ? quoteState.failures : [];
+    if (quoteFailures.length || currentQuotes.length !== groups.length) {
+      setMessage("Hãy lấy báo giá vận chuyển thành công cho tất cả nhóm hàng trước khi đặt đơn.");
       setSaving(false);
       return;
     }
-    if (groups.some((group) => group.currency !== "VND")) {
-      setMessage("Checkout carrier hiện chỉ hỗ trợ VND.");
+    const expired = currentQuotes.some((entry) => !entry.quote.expiresAt || new Date(entry.quote.expiresAt).getTime() <= Date.now());
+    if (expired) {
+      setQuoteState(null);
+      setMessage("Báo giá đã hết hạn. Hãy lấy báo giá mới trước khi đặt đơn.");
+      setSaving(false);
+      return;
+    }
+    const address = chosenAddress;
+    if (!address) {
+      setMessage("Hãy chọn địa chỉ nhận hàng.");
       setSaving(false);
       return;
     }
@@ -91,16 +223,18 @@ export default function CheckoutPage() {
     const successful = [];
     const failed = [];
     for (const group of groups) {
+      const quoted = currentQuotes.find((entry) => entry.groupKey === group.key);
       const body = {
         addressId,
+        shippingQuoteId: quoted.quote.id,
         items: group.items.map((item) => ({
           skuId: item.skuId,
           quantity: item.quantity,
         })),
         shipping: {
-          provider: "GHTK",
+          provider: "GHN",
           weightGrams:
-            Math.max(100, Number(weight) || 500) *
+            Math.max(500, Number(weight) || 500) *
             group.items.reduce((total, item) => total + item.quantity, 0),
           lengthCm: 20,
           widthCm: 15,
@@ -201,6 +335,9 @@ export default function CheckoutPage() {
           {cartQuery.error.message}
         </Alert>
       )}
+      {pickupAddressQuery.loading && (
+        <Alert className="mt-5" tone="info">Đang tải địa chỉ kho đã gán cho SKU để báo giá.</Alert>
+      )}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_360px]">
         <Card className="space-y-5 p-5">
@@ -285,6 +422,16 @@ export default function CheckoutPage() {
                       ? "Nguồn hàng: kho đã gán cho SKU"
                       : "Nguồn hàng: SKU chưa gán kho — dùng địa chỉ WAREHOUSE/BUSINESS mặc định của seller nếu có"}
                   </div>
+                  {currentQuoteState?.results.find((entry) => entry.groupKey === group.key) && (
+                    <div className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                      Phí vận chuyển GHN (dev): <b>{formatMoney(currentQuoteState.results.find((entry) => entry.groupKey === group.key).quote.amount, "VND")}</b>
+                    </div>
+                  )}
+                  {currentQuoteState?.failures.find((entry) => entry.groupKey === group.key)?.error && (
+                    <div className="mt-2 text-sm text-rose-700">
+                      Chưa báo giá được: {currentQuoteState.failures.find((entry) => entry.groupKey === group.key).error}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -298,6 +445,10 @@ export default function CheckoutPage() {
             <span>{groups.length}</span>
           </div>
           <div className="mt-3 flex justify-between text-sm text-slate-500">
+            <span>Phí vận chuyển</span>
+            <span>{shippingTotal == null ? "Chưa báo giá" : formatMoney(shippingTotal, "VND")}</span>
+          </div>
+          <div className="mt-3 flex justify-between text-sm text-slate-500">
             <span>Tạm tính hàng hoá</span>
             <span>
               {cartQuery.data?.currency
@@ -308,22 +459,33 @@ export default function CheckoutPage() {
             </span>
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            Phí vận chuyển được lấy trực tiếp từ GHTK cho từng seller/kho. Hệ
-            thống sẽ tạo từng đơn riêng; nếu một nhóm thất bại, nhóm còn lại
-            vẫn được giữ trong giỏ.
+            Lấy báo giá trực tiếp từ GHN dev qua Shipping Service trước. Mỗi seller/kho có
+            một báo giá riêng; khi báo giá hết hạn hoặc thay đổi địa chỉ, hãy
+            báo giá lại trước khi đặt đơn.
           </p>
           <Button
             className="mt-5 w-full"
-            loading={saving}
+            loading={quoteBusy}
             disabled={
               !cart.length ||
               addresses.loading ||
               cartQuery.loading ||
-              !addressId
+              pickupAddressQuery.loading ||
+              !addressId ||
+              saving
             }
+            onClick={requestShippingQuotes}
+          >
+            Báo giá vận chuyển <Icon name="arrowRight" size={16} />
+          </Button>
+          <Button
+            className="mt-2 w-full"
+            variant="primary"
+            loading={saving}
+            disabled={!quoteReady || quoteBusy || saving || !cart.length}
             onClick={placeOrders}
           >
-            Đặt hàng ngay <Icon name="arrowRight" size={16} />
+            Xác nhận đặt hàng <Icon name="arrowRight" size={16} />
           </Button>
           {created.length > 0 && (
             <Link
@@ -367,6 +529,16 @@ export default function CheckoutPage() {
                 :
               </b>{" "}
               {item.error}
+            </div>
+          ))}
+        </Card>
+      )}
+      {currentQuoteState?.failures.length > 0 && (
+        <Card className="mt-5 p-5">
+          <h2 className="font-bold text-rose-700">Không lấy được báo giá</h2>
+          {currentQuoteState.failures.map((item, index) => (
+            <div key={`${item.groupKey || "checkout"}-${index}`} className="mt-2 text-sm text-rose-700">
+              {item.sellerId ? `Seller ${item.sellerId.slice(0, 8)} · ` : ""}{item.error}
             </div>
           ))}
         </Card>

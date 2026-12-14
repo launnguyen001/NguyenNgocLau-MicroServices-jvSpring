@@ -68,22 +68,16 @@ public class CheckoutClients {
     catch(RestClientException ex){throw unavailable("Shipping Service",ex);}
   }
 
-  public ShippingQuote quoteShipping(OrderDtos.ShippingRequest request) {
-    String token = currentToken();
-    try {
-      return shipping.post().uri("/api/v1/shipping/quotes")
-        .headers(h -> h.setBearerAuth(token)).body(request).retrieve().body(ShippingQuote.class);
-    } catch (RestClientResponseException ex) { throw upstream(ex); }
-      catch (RestClientException ex) { throw unavailable("Shipping Service", ex); }
+  public ShippingQuoteDetails shippingQuote(UUID quoteId) {
+    return callerGet(shipping, "/api/v1/shipping/quotes/{id}", ShippingQuoteDetails.class, quoteId);
   }
 
   public Inventory inventoryForSku(UUID skuId) {
     requireInventoryToken();
     try {
-      Inventory[] values = product.get().uri("/api/v1/inventories")
-        .headers(h -> h.setBearerAuth(inventoryToken)).retrieve().body(Inventory[].class);
-      if (values != null) return Arrays.stream(values).filter(i -> skuId.equals(i.skuId())).findFirst()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "No inventory exists for SKU " + skuId));
+      Inventory inventory = product.get().uri("/api/v1/inventories/by-sku/{skuId}", skuId)
+        .headers(h -> h.setBearerAuth(inventoryToken)).retrieve().body(Inventory.class);
+      if (inventory != null) return inventory;
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Inventory service returned an empty response");
     } catch (RestClientResponseException ex) { throw upstream(ex); }
       catch (RestClientException ex) { throw unavailable("Product inventory", ex); }
@@ -147,8 +141,15 @@ public class CheckoutClients {
     throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user token is required.");
   }
   private ResponseStatusException upstream(RestClientResponseException ex) {
-    HttpStatus status = ex.getStatusCode().value() == 404 ? HttpStatus.NOT_FOUND :
-      ex.getStatusCode().value() == 409 ? HttpStatus.CONFLICT : HttpStatus.BAD_GATEWAY;
+    HttpStatus status = switch (ex.getStatusCode().value()) {
+      case 400 -> HttpStatus.BAD_REQUEST;
+      case 401 -> HttpStatus.UNAUTHORIZED;
+      case 403 -> HttpStatus.FORBIDDEN;
+      case 404 -> HttpStatus.NOT_FOUND;
+      case 409, 410 -> HttpStatus.CONFLICT;
+      case 422 -> HttpStatus.UNPROCESSABLE_ENTITY;
+      default -> HttpStatus.BAD_GATEWAY;
+    };
     return new ResponseStatusException(status, "Upstream service rejected checkout (HTTP " + ex.getStatusCode().value() + ").", ex);
   }
   private ResponseStatusException unavailable(String name, Exception ex) {
@@ -164,6 +165,6 @@ public class CheckoutClients {
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
-  public record ShippingQuote(UUID id, String provider, long amount, String currency,
-    boolean deliveryAvailable, String providerQuoteName, Instant expiresAt, Instant createdAt) {}
+  public record ShippingQuoteDetails(UUID id, String provider, long amount, String currency,
+    boolean deliveryAvailable, Instant expiresAt, OrderDtos.ShippingRequest request) {}
 }

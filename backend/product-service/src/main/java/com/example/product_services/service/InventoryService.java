@@ -51,6 +51,13 @@ public class InventoryService {
   }
 
   @Transactional(readOnly = true)
+  public InventoryDtos.Response getBySkuId(UUID skuId) {
+    InventoryEntity inventory = inventories.findBySkuId(skuId).orElseThrow(() -> notFound("Inventory not found for SKU: " + skuId));
+    if (!ownership.isInventoryService()) ownership.requireCanManageSku(skuId, "inventory:read");
+    return mapper.toResponse(inventory);
+  }
+
+  @Transactional(readOnly = true)
   public List<InventoryDtos.Response> list() {
     if (!ownership.isAdministrator()) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin access is required; sellers must use /mine");
@@ -78,7 +85,7 @@ public class InventoryService {
   public InventoryDtos.Response adjust(UUID id, InventoryDtos.AdjustmentRequest request) {
     InventoryEntity inventory = inventories.findByIdForUpdate(id)
       .orElseThrow(() -> notFound("Inventory not found: " + id));
-    ownership.requireCanManageSku(inventory.getSkuId(), "inventory:adjust");
+    if (!ownership.isInventoryService()) ownership.requireCanManageSku(inventory.getSkuId(), "inventory:adjust");
     if (request.onHandDelta() == 0) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "onHandDelta must not be zero");
     }

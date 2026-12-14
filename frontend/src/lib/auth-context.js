@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { api, AUTH_STORAGE_KEY, getStoredSession } from "@/lib/api";
 
 const AuthContext = createContext(null);
@@ -49,6 +50,7 @@ function buildSession(tokenResponse) {
 }
 
 export function AuthProvider({ children }) {
+  const router = useRouter();
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
 
@@ -127,7 +129,8 @@ export function AuthProvider({ children }) {
       // Ignore storage errors.
     }
     setSession(null);
-  }, []);
+    router.replace("/login");
+  }, [router]);
 
   const value = useMemo(() => {
     const roles = session?.roles || [];

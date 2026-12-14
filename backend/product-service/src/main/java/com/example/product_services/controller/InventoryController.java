@@ -28,6 +28,9 @@ public class InventoryController {
   @GetMapping
   public List<InventoryDtos.Response> list() { return service.list(); }
 
+  @GetMapping("/by-sku/{skuId}")
+  public InventoryDtos.Response bySkuId(@PathVariable UUID skuId) { return service.getBySkuId(skuId); }
+
   @GetMapping("/{id}")
   public InventoryDtos.Response get(@PathVariable UUID id) { return service.get(id); }
 

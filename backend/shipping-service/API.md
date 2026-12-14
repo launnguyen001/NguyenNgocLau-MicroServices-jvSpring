@@ -4,7 +4,8 @@ Base path: /api/v1. The service stores shipping quotes, creates seller-specific 
 
 ## Customer checkout
 
-- POST /shipping/quotes creates a live GHN or GHTK quote and persists a short-lived quote snapshot.
+- POST /shipping/quotes creates a live GHN or GHTK quote for the authenticated customer and persists a short-lived quote snapshot. For GHN, Shipping Service uses the configured GHN environment and resolves current province/ward IDs from the new two-level address catalogue.
+- GET /shipping/quotes/{quoteId} returns the unexpired quote and its request snapshot to the customer who created it. Order Service uses this to verify the checkout against the exact quote before saving an order.
 - GET /shipments/orders/{orderId}/picked-up returns whether a shipment has been picked up. This check is used by Order Service to prevent cancellation after carrier handoff.
 
 ## Seller and Admin operations

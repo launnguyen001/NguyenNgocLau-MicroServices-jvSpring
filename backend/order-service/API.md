@@ -1,10 +1,11 @@
 # Order checkout API
 
-`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. The request includes the selected carrier and the route/package details required for a live development quote. Order Service requests the GHN or GHTK quote, verifies product/listing state, then creates Product Service inventory reservations. Product Service runs the inventory Lua script atomically before Order Service persists the order.
+`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout first requests a live quote from Shipping Service, then includes its `shippingQuoteId` when placing the order. Order Service verifies that the quote belongs to the authenticated customer, is unexpired, and exactly matches the server-derived pickup, destination, package, and declared value before persisting the order. It verifies product/listing state and creates Product Service inventory reservations as part of checkout.
 
 ```json
 {
   "addressId": "<customer-address-uuid>",
+  "shippingQuoteId": "<shipping-quote-uuid>",
   "items": [{ "skuId": "<sku-uuid>", "quantity": 2 }],
   "shipping": {
     "provider": "GHN",
@@ -21,15 +22,15 @@
     "lengthCm": 20,
     "widthCm": 15,
     "heightCm": 10,
-    "fromDistrictId": 1450,
-    "fromWardCode": "<GHN ward code>",
-    "toDistrictId": 1442,
-    "toWardCode": "<GHN ward code>"
+    "fromDistrictId": null,
+    "fromWardCode": null,
+    "toDistrictId": null,
+    "toWardCode": null
   }
 }
 ```
 
-The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippingQuoteId`. Configure the GHN/GHTK staging URLs and credentials in the local environment (`GHN_API_TOKEN`, `GHN_SHOP_ID`, `GHTK_API_TOKEN`); the example properties default to the carriers' development endpoints.
+The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippingQuoteId`. Checkout currently uses GHN staging. Configure `GHN_BASE_URL=https://dev-online-gateway.ghn.vn`, `GHN_API_TOKEN`, and `GHN_SHOP_ID` in the Shipping Service environment. Shipping Service resolves province and ward names through GHN's new two-level master-data API and requests a quote using the matching GHN ward IDs. GHN staging requires a staging account and its own token/shop ID. Order Service also needs `PRODUCT_INVENTORY_SERVICE_TOKEN`, an internal JWT signed with the shared JWT secret and carrying only `ROLE_ORDER_SERVICE` for Product Service inventory operations.
 
 Customers can cancel only while an order is `PENDING` or `CONFIRMED`. Cancellation also checks Shipping Service for carrier pickup and releases pending inventory reservations. GHN/GHTK webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
 
@@ -51,7 +52,7 @@ Seller operations are currently read-only. Per-seller fulfillment state transiti
 An order is restricted to one seller. The checkout UI splits a multi-seller cart into one order per seller because a single carrier quote and pickup origin cannot safely represent multiple seller warehouses. Seller actions also re-check the seller membership against User Service; seller IDs from request bodies are never trusted. Customer cancellation inspects each reservation's actual state, so a partially completed confirmation can be compensated safely.
 
 
-Checkout security note: Order Service derives the pickup address from the seller's WAREHOUSE/BUSINESS address in User Service, the destination from the authenticated customer's saved address, and declared value from current SKU prices. Client-supplied pickup/destination fields and declaredValueVnd are ignored. The current checkout provider is GHTK; GHN is rejected until seller address records persist carrier district/ward codes. Server-enforced package minimum is 500g per unit and 20×15×10cm; a higher requested weight/dimension may be used for conservative quoting.
+Checkout security note: Order Service derives the pickup address from the seller's WAREHOUSE/BUSINESS address in User Service, the destination from the authenticated customer's saved address, and declared value from current SKU prices. Client-supplied pickup/destination fields and declaredValueVnd are ignored. GHN staging uses the current two-level address model; historical district text remains part of the stored address for display but is not sent as a GHN district code. Server-enforced package minimum is 500g per unit and 20×15×10cm; a higher requested weight/dimension may be used for conservative quoting.
 
 ## Email notifications
 

@@ -14,4 +14,6 @@ public final class ShippingQuoteDtos {
     Integer fromDistrictId, String fromWardCode, Integer toDistrictId, String toWardCode) {}
   public record Response(UUID id, String provider, long amount, String currency, boolean deliveryAvailable,
     String providerQuoteName, Instant expiresAt, Instant createdAt) {}
+  public record Details(UUID id, String provider, long amount, String currency, boolean deliveryAvailable,
+    Instant expiresAt, Request request) {}
 }

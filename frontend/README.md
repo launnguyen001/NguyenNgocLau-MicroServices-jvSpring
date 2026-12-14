@@ -143,7 +143,7 @@ Các tài khoản này được seed bởi User Service
 | `/login` | Đăng nhập JWT, chọn nhanh tài khoản demo |
 | `/account` | Hồ sơ, cập nhật tài khoản, CRUD địa chỉ |
 | `/cart` | Giỏ hàng lưu DB theo tài khoản, cập nhật số lượng, xóa SKU |
-| `/checkout` | Tạo đơn theo từng seller + kho xuất hàng, báo giá GHTK, chọn địa chỉ nhận |
+| `/checkout` | Tạo đơn theo từng seller + kho xuất hàng, báo giá GHN dev, chọn địa chỉ nhận |
 | `/account/orders` | Lịch sử đơn, trạng thái vận chuyển, hủy đơn khi còn hợp lệ |
 
 Tìm kiếm dùng `/products/search?q=...` (OpenSearch). Nếu OpenSearch chưa sẵn
@@ -201,7 +201,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 ### Order Service
 
 - `GET /cart`, `POST /cart/items`, `PUT/DELETE /cart/items/{skuId}`, `DELETE /cart` (giỏ hàng lưu DB theo `customer_id`)
-- `POST /orders` (Idempotency-Key, GHTK quote derived from SKU warehouse/customer address, inventory reservation, tự xoá SKU đã đặt khỏi cart)
+- `POST /orders` (Idempotency-Key, GHN staging quote derived from SKU warehouse/customer address, inventory reservation, tự xoá SKU đã đặt khỏi cart)
 - `GET /orders`, `GET /orders/{id}`, `POST /orders/{id}/cancel`
 - `GET /orders/operations?sellerId=` (Seller/Admin)
 - `PATCH /orders/operations/{id}/status` (Seller confirm/reject)
@@ -244,7 +244,7 @@ Các giới hạn dưới đây đến từ backend, không phải từ frontend
 - **Duyệt thương hiệu/danh mục/đánh giá**: dùng `/admin/moderation` và yêu cầu `ROLE_ADMIN`; từ chối bắt buộc có lý do.
 - **Order split theo seller + kho**: checkout tạo một Order riêng cho mỗi cặp seller/kho xuất hàng để mỗi đơn chỉ có một pickup origin và một carrier quote. Nhiều seller hoặc nhiều kho có thể sinh nhiều order; đây chưa phải parent-order/checkout transaction atomic.
 - **SKU warehouse**: mỗi SKU gắn tối đa một `warehouseAddressId` (WAREHOUSE/BUSINESS của seller) vì Product Service đang có một inventory aggregate cho mỗi SKU. Nếu seller cần tách tồn kho theo nhiều kho, cần đổi schema inventory thành nhiều bản ghi/SKU.
-- **Cart**: giỏ hàng yêu cầu đăng nhập `ROLE_CUSTOMER`; chưa hỗ trợ giỏ khách vãng lai hoặc merge giỏ localStorage cũ. Checkout vẫn giới hạn VND và GHTK.
+- **Cart**: giỏ hàng yêu cầu đăng nhập `ROLE_CUSTOMER`; chưa hỗ trợ giỏ khách vãng lai hoặc merge giỏ localStorage cũ. Checkout vẫn giới hạn VND và GHN staging.
 - **Inventory**: không có PUT/DELETE; mọi thay đổi phải qua adjustment với
   `idempotencyKey`.
 - **Reservation**: Order Service tạo reservation khi checkout; seller confirm sẽ commit reservation, client cancel hoặc seller reject sẽ release/restock theo trạng thái thực tế.

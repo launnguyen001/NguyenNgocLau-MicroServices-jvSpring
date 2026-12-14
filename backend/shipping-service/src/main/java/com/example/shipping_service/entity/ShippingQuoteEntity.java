@@ -9,6 +9,7 @@ import org.hibernate.type.SqlTypes;
 @Entity @Table(name="shipping_quotes")
 public class ShippingQuoteEntity {
   @Id private UUID id;
+  @Column(name="customer_id") private UUID customerId;
   @Column(nullable=false,length=12) private String provider;
   @Column(nullable=false) private long amount;
   @JdbcTypeCode(SqlTypes.CHAR) @Column(nullable=false,length=3) private String currency;
@@ -20,6 +21,7 @@ public class ShippingQuoteEntity {
   @Column(name="created_at",nullable=false) private Instant createdAt;
   public ShippingQuoteEntity() {}
   public UUID getId(){return id;} public void setId(UUID v){id=v;}
+  public UUID getCustomerId(){return customerId;} public void setCustomerId(UUID v){customerId=v;}
   public String getProvider(){return provider;} public void setProvider(String v){provider=v;}
   public long getAmount(){return amount;} public void setAmount(long v){amount=v;}
   public String getCurrency(){return currency;} public void setCurrency(String v){currency=v;}

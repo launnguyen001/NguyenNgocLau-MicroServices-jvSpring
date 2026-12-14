@@ -6,8 +6,10 @@ import com.example.shipping_service.dto.ShippingQuoteDtos;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.net.URI;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,11 +21,13 @@ public class CarrierQuoteClient {
   private final RestClient http;
   private final ObjectMapper json;
   private final String ghnUrl, ghnToken, ghnShopId, ghtkUrl, ghtkToken, ghtkSource;
+  private final Map<String, JsonNode> ghnProvinces = new ConcurrentHashMap<>();
+  private final Map<Integer, JsonNode> ghnWards = new ConcurrentHashMap<>();
   public CarrierQuoteClient(RestClient.Builder builder, ObjectMapper json,
     @Value("${services.ghn.base-url}") String ghnUrl, @Value("${services.ghn.token}") String ghnToken,
     @Value("${services.ghn.shop-id}") String ghnShopId, @Value("${services.ghtk.base-url}") String ghtkUrl,
     @Value("${services.ghtk.token}") String ghtkToken, @Value("${services.ghtk.client-source}") String ghtkSource) {
-    this.http=builder.clone().baseUrl(ghtkUrl).build(); this.json=json; this.ghnUrl=ghnUrl; this.ghnToken=ghnToken; this.ghnShopId=ghnShopId;
+    this.http=builder.clone().build(); this.json=json; this.ghnUrl=ghnUrl; this.ghnToken=ghnToken; this.ghnShopId=ghnShopId;
     this.ghtkUrl=ghtkUrl; this.ghtkToken=ghtkToken; this.ghtkSource=ghtkSource;
   }
   public QuoteResult quote(ShippingQuoteDtos.Request r) {
@@ -31,16 +35,72 @@ public class CarrierQuoteClient {
   }
   private QuoteResult ghn(ShippingQuoteDtos.Request r) {
     require(ghnToken,"GHN_API_TOKEN"); require(ghnShopId,"GHN_SHOP_ID");
-    if(r.toDistrictId()==null || r.toWardCode()==null || r.fromDistrictId()==null || r.fromWardCode()==null)
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"GHN quote requires pickup/destination district IDs and ward codes.");
-    Map<String,Object> body=new LinkedHashMap<>(); body.put("weight",r.weightGrams()); body.put("from_district_id",r.fromDistrictId());
-    body.put("from_ward_code",r.fromWardCode()); body.put("to_district_id",r.toDistrictId()); body.put("to_ward_code",r.toWardCode());
+    var pickup = resolveAddress(r.pickupProvince(), r.pickupWard());
+    var destination = resolveAddress(r.destinationProvince(), r.destinationWard());
+    Map<String,Object> body=new LinkedHashMap<>();
+    body.put("is_new_from_address", true); body.put("from_ward_id_v2", pickup.wardId());
+    body.put("from_address_v2", fullAddress(r.pickupAddress(), pickup.wardName(), pickup.provinceName()));
+    body.put("is_new_to_address", true); body.put("to_ward_id_v2", destination.wardId());
+    body.put("to_address_v2", fullAddress(r.destinationAddress(), destination.wardName(), destination.provinceName()));
+    body.put("weight",r.weightGrams());
     body.put("service_type_id",r.weightGrams()<20000?2:5); body.put("insurance_value",r.declaredValueVnd());
     if(r.lengthCm()!=null) body.put("length",r.lengthCm()); if(r.widthCm()!=null) body.put("width",r.widthCm()); if(r.heightCm()!=null) body.put("height",r.heightCm());
     JsonNode response=post(ghnUrl+"/shiip/public-api/v2/shipping-order/fee",body,ghnToken,ghnShopId);
     if(response.path("code").asInt()!=200 || !response.path("data").hasNonNull("total")) throw carrierError("GHN",response);
     return new QuoteResult(response.path("data").path("total").asLong(),true,null,response);
   }
+
+  private ResolvedAddress resolveAddress(String province, String ward) {
+    JsonNode provinceData = ghnProvinces.computeIfAbsent("all", ignored -> getGhn(
+      "/shiip/public-api/v3/master-data/province/all?offset=0&limit=200").path("data"));
+    JsonNode provinceNode = findCatalogEntry(provinceData, province);
+    if (provinceNode == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+      "GHN cannot match province/city: " + province);
+    int provinceId = provinceNode.path("_id").asInt();
+    JsonNode wardData = ghnWards.computeIfAbsent(provinceId, id -> getGhn(
+      "/shiip/public-api/v3/master-data/ward/all-by-province-id?province_id=" + id + "&offset=0&limit=200").path("data"));
+    JsonNode wardNode = findCatalogEntry(wardData, ward);
+    if (wardNode == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+      "GHN cannot match ward/commune " + ward + " in " + provinceNode.path("name").asText() + ". Update the address to a current GHN ward name.");
+    return new ResolvedAddress(wardNode.path("_id").asInt(), wardNode.path("name").asText(), provinceNode.path("name").asText());
+  }
+
+  private JsonNode getGhn(String path) {
+    try {
+      JsonNode response = http.get().uri(URI.create(ghnUrl + path))
+        .headers(h -> { h.set("Token", ghnToken); h.set("ShopId", ghnShopId); })
+        .retrieve().body(JsonNode.class);
+      if (response == null || response.path("code").asInt() != 200 || !response.path("data").isArray())
+        throw carrierError("GHN master data", response);
+      return response;
+    } catch (ResponseStatusException ex) { throw ex; }
+    catch (Exception ex) { throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GHN master-data lookup failed.", ex); }
+  }
+
+  private JsonNode findCatalogEntry(JsonNode entries, String value) {
+    if (entries == null || !entries.isArray() || value == null || value.isBlank()) return null;
+    String wanted = normalizeLocation(value);
+    for (JsonNode entry : entries) {
+      if (normalizeLocation(entry.path("name").asText()).equals(wanted)) return entry;
+      JsonNode aliases = entry.path("extension_names");
+      if (aliases.isArray()) for (JsonNode alias : aliases)
+        if (normalizeLocation(alias.asText()).equals(wanted)) return entry;
+    }
+    return null;
+  }
+
+  private String normalizeLocation(String value) {
+    String normalized = Normalizer.normalize(value, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+      .replace('đ', 'd').replace('Đ', 'D').toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+    return normalized.replaceFirst("^(thanh pho|tp\\.?|tinh|phuong|p\\.?|xa|thi tran)\\s+", "").trim();
+  }
+
+  private String fullAddress(String line, String ward, String province) {
+    return String.join(", ", Arrays.asList(line, ward, province).stream()
+      .filter(value -> value != null && !value.isBlank()).toList());
+  }
+
+  private record ResolvedAddress(int wardId, String wardName, String provinceName) {}
   private QuoteResult ghtk(ShippingQuoteDtos.Request r) {
     require(ghtkToken,"GHTK_API_TOKEN");
     JsonNode response;

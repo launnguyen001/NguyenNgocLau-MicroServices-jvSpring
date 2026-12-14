@@ -74,7 +74,10 @@ public class ProductSecurityConfig {
         .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**").hasAnyAuthority("review:manage-own", "review:moderate", "ROLE_ADMIN")
         .requestMatchers("/api/v1/review-images/**").hasAnyAuthority("review:create", "review:manage-own", "review:moderate", "ROLE_ADMIN")
         // Inventory authorization is enforced in InventoryService against the SKU -> Listing -> Seller membership.
-        .requestMatchers("/api/v1/inventory-reservations/**").hasAuthority("ROLE_ADMIN")
+        .requestMatchers("/api/v1/inventory-reservations/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_ORDER_SERVICE")
+        .requestMatchers(HttpMethod.GET, "/api/v1/inventories/by-sku/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_ORDER_SERVICE")
+        .requestMatchers(HttpMethod.POST, "/api/v1/inventories/*/adjustments").hasAnyAuthority("ROLE_ADMIN", "ROLE_ORDER_SERVICE", "ROLE_SELLER")
+        .requestMatchers(HttpMethod.GET, "/api/v1/inventories").hasAuthority("ROLE_ADMIN")
         .requestMatchers("/api/v1/inventories/**").authenticated()
         .anyRequest().authenticated())
       .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))

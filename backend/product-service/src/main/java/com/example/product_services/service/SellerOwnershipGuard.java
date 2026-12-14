@@ -83,6 +83,12 @@ public class SellerOwnershipGuard {
       .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
   }
 
+  public boolean isInventoryService() {
+    Authentication authentication = authentication();
+    return authentication != null && authentication.getAuthorities().stream()
+      .anyMatch(authority -> "ROLE_ORDER_SERVICE".equals(authority.getAuthority()));
+  }
+
   public boolean isSeller() {
     Authentication authentication = authentication();
     return authentication != null && authentication.getAuthorities().stream()

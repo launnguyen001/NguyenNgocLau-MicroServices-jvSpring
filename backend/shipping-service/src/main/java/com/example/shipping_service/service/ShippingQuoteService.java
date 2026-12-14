@@ -24,11 +24,12 @@ public class ShippingQuoteService {
     this.carrier=carrier;this.quotes=quotes;this.json=json;
   }
   @Transactional
-  public ShippingQuoteDtos.Response quote(ShippingQuoteDtos.Request request) {
+  public ShippingQuoteDtos.Response quote(ShippingQuoteDtos.Request request, UUID customerId) {
     var result=carrier.quote(request);
     if(!result.available()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Carrier does not deliver to this destination.");
     try {
       var entity=new ShippingQuoteEntity(); entity.setId(UUID.randomUUID()); entity.setProvider(request.provider());
+      entity.setCustomerId(customerId);
       entity.setAmount(result.amount()); entity.setCurrency("VND"); entity.setDeliveryAvailable(true); entity.setProviderQuoteName(result.name());
       entity.setRequestSnapshot(json.writeValueAsString(request)); entity.setResponseSnapshot(result.payload().toString());
       entity.setCreatedAt(Instant.now()); entity.setExpiresAt(Instant.now().plusSeconds(600));
@@ -36,5 +37,21 @@ public class ShippingQuoteService {
       return new ShippingQuoteDtos.Response(entity.getId(),entity.getProvider(),entity.getAmount(),entity.getCurrency(),
         entity.isDeliveryAvailable(),entity.getProviderQuoteName(),entity.getExpiresAt(),entity.getCreatedAt());
     } catch(JacksonException ex){throw new IllegalStateException("Could not persist carrier quote snapshot.",ex);}
+  }
+
+  @Transactional(readOnly = true)
+  public ShippingQuoteDtos.Details get(UUID quoteId, UUID customerId) {
+    var entity = quotes.findByIdAndCustomerId(quoteId, customerId)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipping quote not found."));
+    if (!entity.getExpiresAt().isAfter(Instant.now())) {
+      throw new ResponseStatusException(HttpStatus.GONE, "Shipping quote has expired. Request a new quote.");
+    }
+    try {
+      var request = json.readValue(entity.getRequestSnapshot(), ShippingQuoteDtos.Request.class);
+      return new ShippingQuoteDtos.Details(entity.getId(), entity.getProvider(), entity.getAmount(),
+        entity.getCurrency(), entity.isDeliveryAvailable(), entity.getExpiresAt(), request);
+    } catch (JacksonException ex) {
+      throw new IllegalStateException("Could not read carrier quote snapshot.", ex);
+    }
   }
 }
