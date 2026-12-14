@@ -43,7 +43,7 @@ public class ChatSecurityConfig {
   @Bean SecurityFilterChain chatSecurityFilterChain(HttpSecurity http,JwtAuthenticationConverter chatJwtAuthenticationConverter) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable)
       .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-      .authorizeHttpRequests(a->a.requestMatchers("/actuator/health","/ws/**").permitAll().anyRequest().authenticated())
+      .authorizeHttpRequests(a->a.requestMatchers("/actuator/health","/ws","/ws/**").permitAll().anyRequest().authenticated())
       .oauth2ResourceServer(o->o.jwt(j->j.jwtAuthenticationConverter(chatJwtAuthenticationConverter))).build();
   }
 }
