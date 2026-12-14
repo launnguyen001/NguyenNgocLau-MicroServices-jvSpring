@@ -25,7 +25,7 @@ public class ChatService {
 
   public ChatDtos.ConversationResponse createDirect(UUID actor,UUID peer){
     if(actor.equals(peer))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cannot chat with yourself.");
-    directory.getUser(peer);
+    if(directory.getUser(peer)==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Chat participant is not active.");
     List<String> ids=new ArrayList<>(List.of(actor.toString(),peer.toString()));Collections.sort(ids);
     String key=String.join(":",ids);
     ChatRoomDocument room=rooms.findByConversationKey(key).orElseGet(()->{
@@ -36,11 +36,10 @@ public class ChatService {
     return response(room,actor.toString());
   }
 
-  @Transactional
   public ChatDtos.ConversationResponse createGroup(UUID actor,ChatDtos.GroupConversationRequest request){
     Set<String> ids=new LinkedHashSet<>();ids.add(actor.toString());request.participantIds().forEach(x->ids.add(x.toString()));
     if(ids.size()<3)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Group chat requires at least three participants.");
-    ids.stream().filter(x->!x.equals(actor.toString())).map(UUID::fromString).forEach(directory::getUser);
+    for(String id:ids){if(!id.equals(actor.toString())&&directory.getUser(UUID.fromString(id))==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"A group participant is not active.");}
     ChatRoomDocument r=new ChatRoomDocument();r.setId(UUID.randomUUID().toString());r.setConversationKey("GROUP:"+r.getId());r.setRoomType("GROUP");
     r.setName(request.name().trim());r.setParticipantIds(new ArrayList<>(ids));r.setCreatedBy(actor.toString());
     r.setCreatedAt(Instant.now());r.setUpdatedAt(Instant.now());return response(rooms.save(r),actor.toString());
@@ -58,7 +57,6 @@ public class ChatService {
       Sort.by(Sort.Direction.DESC,"createdAt"))).stream().map(this::messageResponse).toList();
   }
 
-  @Transactional
   public ChatDtos.MessageResponse sendMessage(UUID actor,String roomId,String content){
     ChatRoomDocument room=requireMember(roomId,actor.toString());String clean=content==null?"":content.trim();
     if(clean.isBlank()||clean.length()>5000)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Message must contain 1-5000 characters.");
@@ -70,7 +68,6 @@ public class ChatService {
     room.getParticipantIds().forEach(id->messaging.convertAndSendToUser(id,"/queue/chat",event));return response;
   }
 
-  @Transactional
   public void markRead(UUID actor,String roomId,String lastMessageId){
     ChatRoomDocument room=requireMember(roomId,actor.toString());
     ChatReadStateDocument state=readStates.findByRoomIdAndUserId(roomId,actor.toString()).orElseGet(ChatReadStateDocument::new);
