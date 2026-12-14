@@ -141,6 +141,7 @@ public class NotificationEventConsumer {
       case "order.confirmed.v1" -> new MessageParts("Đơn hàng đã được xác nhận","Đơn hàng "+text(p,"orderId")+" đã được xác nhận.");
       case "order.cancelled.v1" -> new MessageParts("Đơn hàng đã hủy","Đơn hàng "+text(p,"orderId")+" đã được hủy.");
       case "seller.order.created.v1" -> new MessageParts("Bạn có đơn hàng mới","Cửa hàng của bạn vừa nhận được đơn hàng "+text(p,"orderId")+".");
+      case "seller.order.confirmed.v1" -> new MessageParts("Đơn hàng đã xác nhận","Đơn hàng "+text(p,"orderId")+" của cửa hàng đã được xác nhận.");
       case "seller.order.cancelled.v1" -> new MessageParts("Đơn hàng đã hủy","Đơn hàng "+text(p,"orderId")+" của cửa hàng đã bị hủy.");
       case "shipment.status.v1", "seller.shipment.status.v1" -> shipmentMessage(p);
       case "user.registered.v1" -> new MessageParts("Chào mừng bạn đến marketplace","Tài khoản của bạn đã được tạo thành công.");
