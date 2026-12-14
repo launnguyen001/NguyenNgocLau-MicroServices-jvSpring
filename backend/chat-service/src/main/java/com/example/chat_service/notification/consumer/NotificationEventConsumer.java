@@ -57,7 +57,7 @@ public class NotificationEventConsumer {
   }
 
   @KafkaListener(topicPattern="(order|shipment)\\..*\\.v1",
-      groupId="${spring.kafka.consumer.group-id:chat-notification-consumers}")
+      groupId="${app.kafka.order-notification-group-id:chat-order-notifications}")
   public void consumeOrderShipping(ConsumerRecord<String,String> record) {
     try {
       JsonNode event=mapper.readTree(record.value());
