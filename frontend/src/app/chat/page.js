@@ -19,6 +19,9 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [searching, setSearching] = useState(false);
+  const [groupMode, setGroupMode] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [peerOnline, setPeerOnline] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const bottomRef = useRef(null);
@@ -122,7 +125,24 @@ export default function ChatPage() {
     try {
       const room = await api.chat.post("/chat/conversations/direct", { participantId: user.userId });
       setConversations((items) => [room, ...items.filter((item) => item.id !== room.id)]);
-      setSelectedId(room.id); setUsers([]); setSearch("");
+      setSelectedId(room.id); setUsers([]); setSearch(""); setGroupMode(false);
+    } catch (e) { setError(e.message); }
+  }
+
+  function toggleGroupUser(userId) {
+    setSelectedUserIds((current) => current.includes(userId)
+      ? current.filter((id) => id !== userId) : [...current, userId]);
+  }
+
+  async function createGroupConversation() {
+    if (selectedUserIds.length < 2 || !groupName.trim()) return;
+    try {
+      const room = await api.chat.post("/chat/conversations/group", {
+        name: groupName.trim(), participantIds: selectedUserIds,
+      });
+      setConversations((items) => [room, ...items.filter((item) => item.id !== room.id)]);
+      setSelectedId(room.id); setUsers([]); setSearch(""); setGroupMode(false);
+      setGroupName(""); setSelectedUserIds([]);
     } catch (e) { setError(e.message); }
   }
 
@@ -165,9 +185,10 @@ export default function ChatPage() {
       <Card className="grid min-h-[680px] overflow-hidden p-0 md:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="border-b border-slate-200 md:border-b-0 md:border-r">
           <form onSubmit={searchUsers} className="border-b border-slate-100 p-4">
-            <label className="mb-2 block text-xs font-semibold text-slate-600">Tìm người để nhắn tin</label>
+            <div className="mb-2 flex items-center justify-between gap-2"><label className="block text-xs font-semibold text-slate-600">Tìm người để nhắn tin</label><button type="button" onClick={() => {setGroupMode((v)=>!v);setSelectedUserIds([]);}} className="text-xs font-semibold text-brand-700 hover:underline">{groupMode ? "Nhắn riêng" : "Tạo nhóm"}</button></div>
             <div className="flex gap-2"><input className="input min-w-0" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tên hiển thị..." /><Button size="sm" loading={searching}><Icon name="search" size={15}/></Button></div>
-            {users.length > 0 && <div className="mt-3 space-y-1">{users.map((user) => <button type="button" key={user.userId} onClick={() => startConversation(user)} className="flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-slate-50"><Avatar name={user.displayName} src={user.avatarUrl} size={32}/><span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{user.displayName}</span><Icon name="message-circle" size={15}/></button>)}</div>}
+            {groupMode && <div className="mt-3 space-y-2"><input className="input" value={groupName} onChange={(e)=>setGroupName(e.target.value)} placeholder="Tên nhóm..." /><div className="text-xs text-slate-500">Đã chọn {selectedUserIds.length} thành viên (cần ít nhất 2 người khác).</div><Button size="sm" block disabled={selectedUserIds.length<2||!groupName.trim()} onClick={createGroupConversation}>Tạo nhóm chat</Button></div>}
+            {users.length > 0 && <div className="mt-3 space-y-1">{users.map((user) => <div key={user.userId} className="flex items-center gap-2 rounded-lg p-2 hover:bg-slate-50"><Avatar name={user.displayName} src={user.avatarUrl} size={32}/><span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{user.displayName}</span>{groupMode ? <button type="button" onClick={()=>toggleGroupUser(user.userId)} className={`rounded-lg px-2 py-1 text-xs font-semibold ${selectedUserIds.includes(user.userId)?"bg-brand-100 text-brand-800":"bg-slate-100 text-slate-600"}`}>{selectedUserIds.includes(user.userId)?"Đã chọn":"Thêm"}</button> : <button type="button" onClick={()=>startConversation(user)} className="rounded-lg p-2 text-brand-700 hover:bg-brand-50"><Icon name="message-circle" size={15}/></button>}</div>)}</div>}
           </form>
           <div className="border-b border-slate-100 px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-500">Hội thoại ({conversations.length})</div>
           <div className="max-h-[540px] overflow-y-auto">
