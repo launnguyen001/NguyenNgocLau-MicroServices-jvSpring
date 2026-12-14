@@ -88,26 +88,24 @@ public class CatalogSubmissionService {
   public List<Map<String, Object>> mine() {
     List<UUID> sellerIds = ownership.activeSellerIdsWithPermission("product:submit");
     if (sellerIds.isEmpty()) return List.of();
-    return jdbc.queryForList("""
+    String placeholders = String.join(",", java.util.Collections.nCopies(sellerIds.size(), "?"));
+    Object[] args = sellerIds.toArray();
+    String sql = """
       SELECT id,'BRAND' AS "resourceType",name,slug,approval_status AS status,
         submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
         submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
-      FROM brands WHERE submitted_by_seller_id = ANY(?)
+      FROM brands WHERE submitted_by_seller_id IN (%s)
       UNION ALL
       SELECT id,'CATEGORY' AS "resourceType",name,slug,approval_status AS status,
         submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
         submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
-      FROM categories WHERE submitted_by_seller_id = ANY(?)
+      FROM categories WHERE submitted_by_seller_id IN (%s)
       ORDER BY "submittedAt" DESC
-      """, uuidArray(sellerIds), uuidArray(sellerIds));
-  }
-
-  private java.sql.Array uuidArray(List<UUID> ids) {
-    try {
-      return jdbc.getDataSource().getConnection().createArrayOf("uuid", ids.toArray());
-    } catch (java.sql.SQLException ex) {
-      throw new IllegalStateException("Could not create seller ID array.", ex);
-    }
+      """.formatted(placeholders, placeholders);
+    Object[] combinedArgs = new Object[args.length * 2];
+    System.arraycopy(args, 0, combinedArgs, 0, args.length);
+    System.arraycopy(args, 0, combinedArgs, args.length, args.length);
+    return jdbc.queryForList(sql, combinedArgs);
   }
 
   private boolean existsSlug(String table, String slug) {
