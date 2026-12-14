@@ -5,6 +5,7 @@ import Link from "next/link";
 import Icon from "@/components/icons";
 import { Alert, Badge, Button, Card, EmptyState, LoadingPanel } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
+import { connectStomp } from "@/lib/stomp-client";
 import { api } from "@/lib/api";
 
 function destination(item, isAdmin) {
@@ -18,7 +19,7 @@ function destination(item, isAdmin) {
 }
 
 export default function NotificationsPage() {
-  const { isAuthenticated, ready, isAdmin } = useAuth();
+  const { session, isAuthenticated, ready, isAdmin } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -29,10 +30,24 @@ export default function NotificationsPage() {
   }, []);
   useEffect(() => { if (isAuthenticated) load(); }, [isAuthenticated, load]);
 
+  useEffect(() => {
+    if (!session?.accessToken) return;
+    return connectStomp({
+      url: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
+      token: session.accessToken,
+      destinations: ["/user/queue/notifications"],
+      onMessage: (_destination, body) => {
+        const notification = JSON.parse(body || "{}");
+        if (notification.id) setItems((current) => [notification, ...current.filter((item) => item.id !== notification.id)]);
+      },
+    });
+  }, [session?.accessToken]);
+
   async function markRead(item) {
     try {
       const updated = await api.chat.patch(`/notifications/${item.id}/read`, {});
       setItems((current) => current.map((row) => row.id === item.id ? updated : row));
+      window.dispatchEvent(new Event("notifications:refresh"));
     } catch (e) { setError(e.message); }
   }
   async function markAll() {

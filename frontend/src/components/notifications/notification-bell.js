@@ -22,7 +22,8 @@ export default function NotificationBell() {
     };
     load();
     const timer = window.setInterval(load, 30000);
-    return () => { active = false; window.clearInterval(timer); };
+    window.addEventListener("notifications:refresh", load);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("notifications:refresh", load); };
   }, [isAuthenticated]);
 
   useEffect(() => {
