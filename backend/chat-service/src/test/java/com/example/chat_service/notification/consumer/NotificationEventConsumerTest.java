@@ -9,6 +9,7 @@ import com.example.chat_service.notification.document.NotificationDocument;
 import com.example.chat_service.notification.repository.NotificationPreferenceRepository;
 import com.example.chat_service.notification.repository.NotificationRepository;
 import tools.jackson.databind.ObjectMapper;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +52,24 @@ class NotificationEventConsumerTest {
     assertEquals(recipient.toString(),captor.getValue().getRecipientId());
     assertEquals("Chào mừng bạn đến marketplace",captor.getValue().getTitle());
     verify(messaging).convertAndSendToUser(eq(recipient.toString()),eq("/queue/notifications"),any());
+  }
+
+  @Test void createsCustomerNotificationFromOrderOutboxEvent(){
+    String orderId=UUID.randomUUID().toString();
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(notifications.existsByEventIdAndRecipientId(eventId,recipient.toString())).thenReturn(false);
+    when(preferences.findByUserId(recipient.toString())).thenReturn(Optional.empty());
+    when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
+    String payload="""
+      {"eventId":"%s","orderId":"%s","customerId":"%s","status":"PENDING",
+       "items":[],"subtotal":100000,"currency":"VND"}
+      """.formatted(eventId,orderId,recipient);
+    consumer.consumeOrderShipping(new ConsumerRecord<>("order.created.v1",0,7L,orderId,payload));
+    ArgumentCaptor<NotificationDocument> captor=ArgumentCaptor.forClass(NotificationDocument.class);
+    verify(notifications).save(captor.capture());
+    assertEquals("ORDER",captor.getValue().getReferenceType());
+    assertEquals(orderId,captor.getValue().getReferenceId());
+    assertEquals("Đơn hàng đã được tiếp nhận",captor.getValue().getTitle());
   }
 
   @Test void ignoresDuplicateEventRecipientPair(){
