@@ -24,6 +24,7 @@ export default function ChatPage() {
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [peerOnline, setPeerOnline] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
+  const [peerReadAt, setPeerReadAt] = useState(null);
   const bottomRef = useRef(null);
   const stompSendRef = useRef(null);
   const typingTimerRef = useRef(null);
@@ -32,7 +33,7 @@ export default function ChatPage() {
   const selected = useMemo(() => conversations.find((item) => item.id === selectedId) || null, [conversations, selectedId]);
   const peer = selected?.participants?.find((item) => item.userId !== session?.userId);
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
-  useEffect(() => { if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current); setPeerTyping(false); }, [selectedId]);
+  useEffect(() => { if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current); setPeerTyping(false); setPeerReadAt(null); }, [selectedId]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -89,6 +90,7 @@ export default function ChatPage() {
           if (event.type === "STOP_TYPING") setPeerTyping(false);
           if (event.type === "PRESENCE_ONLINE") setPeerOnline(true);
           if (event.type === "PRESENCE_OFFLINE") setPeerOnline(false);
+          if (event.type === "READ" && event.actorId !== session.userId) setPeerReadAt(event.occurredAt);
         }
       },
     });
@@ -207,7 +209,7 @@ export default function ChatPage() {
           {selected ? <>
             <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4"><Avatar name={selected.roomType === "GROUP" ? selected.name : peer?.displayName} src={peer?.avatarUrl} size={40}/><div className="min-w-0"><h2 className="truncate font-bold text-slate-900">{selected.roomType === "GROUP" ? selected.name : peer?.displayName || "Hội thoại"}</h2><p className="text-xs text-slate-500">{selected.roomType === "GROUP" ? `${selected.participants?.length || 0} thành viên` : peerOnline ? "Đang hoạt động" : "Ngoại tuyến"}</p></div></header>
             <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/70 p-4 sm:p-6">
-              {messages.map((message) => { const mine = message.senderId === session?.userId; return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[82%] rounded-2xl px-4 py-2.5 shadow-sm ${mine ? "rounded-br-md bg-brand-700 text-white" : "rounded-bl-md border border-slate-200 bg-white text-slate-800"}`}><p className="whitespace-pre-wrap break-words text-sm">{message.content}</p><p className={`mt-1 text-right text-[10px] ${mine ? "text-brand-100" : "text-slate-400"}`}>{new Date(message.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</p></div></div>; })}
+              {messages.map((message, index) => { const mine = message.senderId === session?.userId; const lastMine = mine && !messages.slice(index + 1).some((item) => item.senderId === session?.userId); const seen = lastMine && peerReadAt && new Date(peerReadAt) >= new Date(message.createdAt); return <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}><div className={`max-w-[82%] rounded-2xl px-4 py-2.5 shadow-sm ${mine ? "rounded-br-md bg-brand-700 text-white" : "rounded-bl-md border border-slate-200 bg-white text-slate-800"}`}><p className="whitespace-pre-wrap break-words text-sm">{message.content}</p><p className={`mt-1 text-right text-[10px] ${mine ? "text-brand-100" : "text-slate-400"}`}>{new Date(message.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</p>{seen && <p className="mt-1 text-right text-[10px] text-brand-100">Đã xem</p>}</div></div>; })}
               {peerTyping && <div className="text-xs italic text-slate-500">Đang nhập tin nhắn...</div>}
               <div ref={bottomRef}/>
             </div>
