@@ -7,6 +7,7 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import org.springframework.context.event.EventListener;
@@ -29,10 +30,14 @@ public class ChatPresenceTracker {
     String sessionId=StompHeaderAccessor.wrap(event.getMessage()).getSessionId();
     if(principal==null||sessionId==null)return;
     String userId=principal.getName();
-    Set<String> userSessions=sessions.computeIfAbsent(userId,key->ConcurrentHashMap.newKeySet());
-    boolean first=userSessions.isEmpty();
-    userSessions.add(sessionId);
-    if(first)broadcast(userId,"PRESENCE_ONLINE");
+    AtomicBoolean first=new AtomicBoolean(false);
+    sessions.compute(userId,(key,current)->{
+      Set<String> active=current==null?ConcurrentHashMap.newKeySet():current;
+      if(active.isEmpty())first.set(true);
+      active.add(sessionId);
+      return active;
+    });
+    if(first.get())broadcast(userId,"PRESENCE_ONLINE");
   }
 
   @EventListener
@@ -40,10 +45,13 @@ public class ChatPresenceTracker {
     Principal principal=event.getUser();
     if(principal==null)return;
     String userId=principal.getName();
-    Set<String> userSessions=sessions.get(userId);
-    if(userSessions==null)return;
-    userSessions.remove(event.getSessionId());
-    if(userSessions.isEmpty()&&sessions.remove(userId,userSessions))broadcast(userId,"PRESENCE_OFFLINE");
+    AtomicBoolean offline=new AtomicBoolean(false);
+    sessions.computeIfPresent(userId,(key,active)->{
+      active.remove(event.getSessionId());
+      if(active.isEmpty()){offline.set(true);return null;}
+      return active;
+    });
+    if(offline.get())broadcast(userId,"PRESENCE_OFFLINE");
   }
 
   public boolean isOnline(UUID userId){

@@ -29,6 +29,7 @@ export default function ChatPage() {
   const selected = useMemo(() => conversations.find((item) => item.id === selectedId) || null, [conversations, selectedId]);
   const peer = selected?.participants?.find((item) => item.userId !== session?.userId);
   useEffect(() => { selectedIdRef.current = selectedId; }, [selectedId]);
+  useEffect(() => { if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current); setPeerTyping(false); }, [selectedId]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -80,7 +81,7 @@ export default function ChatPage() {
             unreadCount: event.roomId === selectedIdRef.current || event.actorId === session.userId
               ? 0 : (item.unreadCount || 0) + 1,
           } : item).sort((a, b) => new Date(b.lastMessageAt || b.updatedAt) - new Date(a.lastMessageAt || a.updatedAt)));
-        } else if (event.roomId === selectedIdRef.current && event.actorId === peer?.userId) {
+        } else if (event.roomId === selectedIdRef.current) {
           if (event.type === "TYPING") setPeerTyping(true);
           if (event.type === "STOP_TYPING") setPeerTyping(false);
           if (event.type === "PRESENCE_ONLINE") setPeerOnline(true);
@@ -140,6 +141,7 @@ export default function ChatPage() {
     if (!content.trim() || !selectedId || sending) return;
     setSending(true); setError("");
     try {
+      stompSendRef.current?.(`/app/chat/${selectedId}/typing`, { typing: false });
       const message = await api.chat.post(`/chat/conversations/${selectedId}/messages`, { content: content.trim() });
       setMessages((items) => items.some((m) => m.id === message.id) ? items : [...items, message]);
       setContent("");
