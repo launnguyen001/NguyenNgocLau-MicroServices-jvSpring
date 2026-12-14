@@ -43,13 +43,13 @@ public class NotificationService {
   }
   public NotificationDtos.PreferenceResponse getPreferences(UUID userId){
     NotificationPreferenceDocument p=preferences.findByUserId(userId.toString()).orElseGet(()->defaults(userId));
-    return new NotificationDtos.PreferenceResponse(p.isInAppEnabled(),p.isEmailEnabled(),p.getMutedTypes(),p.getUpdatedAt());
+    return new NotificationDtos.PreferenceResponse(p.isInAppEnabled(),p.getMutedTypes(),p.getUpdatedAt());
   }
   public NotificationDtos.PreferenceResponse updatePreferences(UUID userId,NotificationDtos.PreferenceRequest request){
     NotificationPreferenceDocument p=preferences.findByUserId(userId.toString()).orElseGet(()->defaults(userId));
-    p.setInAppEnabled(request.inAppEnabled());p.setEmailEnabled(request.emailEnabled());
+    p.setInAppEnabled(request.inAppEnabled());
     p.setMutedTypes(request.mutedTypes()==null?List.of():request.mutedTypes().stream().distinct().toList());p.setUpdatedAt(Instant.now());
-    return new NotificationDtos.PreferenceResponse(p.isInAppEnabled(),p.isEmailEnabled(),p.getMutedTypes(),preferences.save(p).getUpdatedAt());
+    return new NotificationDtos.PreferenceResponse(p.isInAppEnabled(),p.getMutedTypes(),preferences.save(p).getUpdatedAt());
   }
   private NotificationPreferenceDocument defaults(UUID userId){
     NotificationPreferenceDocument p=new NotificationPreferenceDocument();p.setId(UUID.randomUUID().toString());p.setUserId(userId.toString());p.setUpdatedAt(Instant.now());return p;
