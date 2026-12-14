@@ -1,7 +1,6 @@
 package com.example.product_services.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -38,7 +37,7 @@ public class ProductDomainEventOutbox {
         VALUES (?,?,?,?,?::jsonb)
         """, eventId, eventType, aggregateType, aggregateId, objectMapper.writeValueAsString(envelope));
       return eventId;
-    } catch (JsonProcessingException ex) {
+    } catch (Exception ex) {
       throw new IllegalStateException("Could not serialize product domain event.", ex);
     }
   }
