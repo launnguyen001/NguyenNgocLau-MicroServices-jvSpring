@@ -91,11 +91,18 @@ public class ChatService {
     ChatReadStateDocument state=readStates.findByRoomIdAndUserId(r.getId(),userId).orElse(null);
     long unread=state==null?messages.countByRoomIdAndSenderIdNot(r.getId(),userId):
       messages.countByRoomIdAndCreatedAtAfterAndSenderIdNot(r.getId(),state.getReadAt(),userId);
-    List<ChatDtos.ParticipantResponse> participants=r.getParticipantIds().stream().map(UUID::fromString).map(id->{
+    List<ChatDtos.ParticipantResponse> participants=r.getParticipantIds().stream()
+      .map(UUID::fromString).map(this::participantSnapshot).toList();
+    return new ChatDtos.ConversationResponse(r.getId(),r.getRoomType(),r.getName(),participants,r.getLastMessagePreview(),r.getLastMessageAt(),unread,r.getCreatedAt(),r.getUpdatedAt());
+  }
+  private ChatDtos.ParticipantResponse participantSnapshot(UUID id){
+    try{
       UserDirectoryClient.UserSnapshot user=directory.getUser(id);
       return new ChatDtos.ParticipantResponse(id,user==null?"Tài khoản không khả dụng":user.displayName(),user==null?null:user.avatarUrl());
-    }).toList();
-    return new ChatDtos.ConversationResponse(r.getId(),r.getRoomType(),r.getName(),participants,r.getLastMessagePreview(),r.getLastMessageAt(),unread,r.getCreatedAt(),r.getUpdatedAt());
+    }catch(ResponseStatusException ex){
+      if(ex.getStatusCode().value()!=HttpStatus.SERVICE_UNAVAILABLE.value())throw ex;
+      return new ChatDtos.ParticipantResponse(id,"User "+id.toString().substring(0,8),null);
+    }
   }
   private ChatDtos.MessageResponse messageResponse(ChatMessageDocument m){
     return new ChatDtos.MessageResponse(m.getId(),m.getRoomId(),m.getSenderId(),m.getContent(),m.getCreatedAt(),m.getEditedAt(),m.getDeletedAt());
