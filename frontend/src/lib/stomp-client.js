@@ -30,7 +30,7 @@ export function connectStomp({ url, token, destinations = [], onMessage, onConne
         destinations.forEach((destination, index) => sendFrame("SUBSCRIBE", {
           id: `sub-${index}`, destination, ack: "auto",
         }));
-        onConnect?.();
+        onConnect?.((destination, body) => sendFrame("SEND", { destination, "content-type": "application/json" }, JSON.stringify(body)));
       } else if (command === "MESSAGE") {
         onMessage?.(headers.destination, body);
       } else if (command === "ERROR") {
@@ -55,6 +55,7 @@ export function connectStomp({ url, token, destinations = [], onMessage, onConne
       socket = new WebSocket(url);
       socket.onopen = () => {
         sendFrame("CONNECT", {
+          host: window.location.host,
           "accept-version": "1.2",
           "heart-beat": "10000,10000",
           Authorization: `Bearer ${token}`,
