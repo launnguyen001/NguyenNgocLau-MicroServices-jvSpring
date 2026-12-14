@@ -1,59 +1,49 @@
-# Order checkout API
+# Order Service API
 
-`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout first requests a live quote from Shipping Service, then includes its `shippingQuoteId` when placing the order. Order Service verifies that the quote belongs to the authenticated customer, is unexpired, and exactly matches the server-derived pickup, destination, package, and declared value before persisting the order. It verifies product/listing state and creates Product Service inventory reservations as part of checkout.
+## Checkout and customer operations
 
-```json
-{
-  "addressId": "<customer-address-uuid>",
-  "shippingQuoteId": "<shipping-quote-uuid>",
-  "items": [{ "skuId": "<sku-uuid>", "quantity": 2 }],
-  "shipping": {
-    "provider": "GHN",
-    "pickupProvince": "Hồ Chí Minh",
-    "pickupDistrict": "Quận 1",
-    "pickupWard": "Phường Bến Nghé",
-    "pickupAddress": "<sender address>",
-    "destinationProvince": "Hà Nội",
-    "destinationDistrict": "Quận Hoàn Kiếm",
-    "destinationWard": "Phường Hàng Bạc",
-    "destinationAddress": "<recipient address>",
-    "weightGrams": 800,
-    "declaredValueVnd": 250000,
-    "lengthCm": 20,
-    "widthCm": 15,
-    "heightCm": 10,
-    "fromDistrictId": null,
-    "fromWardCode": null,
-    "toDistrictId": null,
-    "toWardCode": null
-  }
-}
-```
+`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout obtains a live Shipping quote, verifies that it belongs to the authenticated customer and matches the server-derived seller pickup address, customer destination, package and declared value, then reserves Product inventory. Multi-seller carts are split into one order per seller.
 
-The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippingQuoteId`. Checkout currently uses GHN staging. Configure `GHN_BASE_URL=https://dev-online-gateway.ghn.vn`, `GHN_API_TOKEN`, and `GHN_SHOP_ID` in the Shipping Service environment. Shipping Service resolves province and ward names through GHN's new two-level master-data API and requests a quote using the matching GHN ward IDs. GHN staging requires a staging account and its own token/shop ID. Order Service also needs `PRODUCT_INVENTORY_SERVICE_TOKEN`, an internal JWT signed with the shared JWT secret and carrying only `ROLE_ORDER_SERVICE` for Product Service inventory operations.
+- `GET /api/v1/orders?page=0&size=20`: authenticated customer's order history.
+- Customer cancellation is available only before carrier pickup and releases or compensates inventory reservations.
+- Carrier status events are consumed from Shipping Service and move orders through `IN_TRANSIT`, `DELIVERED`, and `RETURNED`. These states are not manually editable through operations endpoints.
 
-Customers can cancel only while an order is `PENDING` or `CONFIRMED`. Cancellation also checks Shipping Service for carrier pickup and releases pending inventory reservations. GHN/GHTK webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
+## Seller and Admin operations
 
+All operations endpoints require a JWT. The actor ID is always taken from JWT `sub`; seller IDs in request parameters are used only to select a seller account and are checked against the JWT and User Service membership permissions.
 
-## Customer order history and operations views
+### List orders
 
-- GET /api/v1/orders?page=0&size=20 returns the authenticated customer's orders.
-- GET /api/v1/orders/operations?page=0&size=20 is available to Seller and Admin. Admin receives full order snapshots; Seller receives only line items associated with seller IDs embedded in the authenticated JWT, with the delivery snapshot required for fulfillment. Seller IDs are never accepted from query parameters.
+- `GET /api/v1/orders/operations?page=0&size=20`: Admin receives full marketplace order snapshots.
+- `GET /api/v1/orders/operations?sellerId={sellerId}&page=0&size=20`: Seller receives only that seller's line items and delivery snapshot. The seller ID must exist in JWT `seller_ids` and User Service must grant `order:read`.
 
-Seller operations are currently read-only. Per-seller fulfillment state transitions are a separate required change because one customer order can contain items from multiple sellers; a global order status must not be changed by one seller acting on the entire order.
+### Seller status actions
 
+- `PATCH /api/v1/orders/operations/{orderId}/status` with `{"status":"CONFIRMED"}`: confirms a pending order and commits each inventory reservation.
+- Same endpoint with `{"status":"CANCELLED"}`: rejects a pending order or cancels a confirmed order before carrier pickup; active reservations are released and committed reservations are restocked idempotently.
+- Requires `ROLE_SELLER`, matching seller ownership, and User Service permission `order:manage`.
 
-## Seller fulfillment actions
+### Admin status actions
 
-- GET /api/v1/orders/operations?sellerId={sellerId}&page=0&size=20 lists only line items belonging to the selected seller. The seller ID must be present in the authenticated JWT seller_ids claim.
-- PATCH /api/v1/orders/operations/{orderId}/status with { "status": "CONFIRMED" } commits each inventory reservation and confirms the order.
-- PATCH /api/v1/orders/operations/{orderId}/status with { "status": "CANCELLED" } rejects a PENDING order and releases active reservations (or restocks reservations already committed during a retried confirmation).
+- `PATCH /api/v1/orders/operations/admin/{orderId}/status` with `{"status":"CONFIRMED"}` or `{"status":"CANCELLED"}`.
+- Requires `ROLE_ADMIN`; Admin can confirm pending orders or cancel pending/confirmed orders before carrier pickup.
+- Admin actions use the same inventory commit/release/restock workflow as Seller actions. Admin cannot manually set carrier-controlled statuses.
 
-An order is restricted to one seller. The checkout UI splits a multi-seller cart into one order per seller because a single carrier quote and pickup origin cannot safely represent multiple seller warehouses. Seller actions also re-check the seller membership against User Service; seller IDs from request bodies are never trusted. Customer cancellation inspects each reservation's actual state, so a partially completed confirmation can be compensated safely.
+### State rules
 
+| Current state | Seller/Admin action | Result |
+|---|---|---|
+| PENDING | CONFIRMED | CONFIRMED; commit inventory reservations |
+| PENDING | CANCELLED | CANCELLED; release active reservations |
+| CONFIRMED | CANCELLED | CANCELLED; restock committed inventory |
+| IN_TRANSIT / DELIVERED / RETURNED | Any manual change | Rejected; Shipping owns carrier lifecycle |
 
-Checkout security note: Order Service derives the pickup address from the seller's WAREHOUSE/BUSINESS address in User Service, the destination from the authenticated customer's saved address, and declared value from current SKU prices. Client-supplied pickup/destination fields and declaredValueVnd are ignored. GHN staging uses the current two-level address model; historical district text remains part of the stored address for display but is not sent as a GHN district code. Server-enforced package minimum is 500g per unit and 20×15×10cm; a higher requested weight/dimension may be used for conservative quoting.
+The service locks the order row during transition. A transition is emitted through the Order outbox only after inventory operations succeed. The Shipping Service pickup check prevents cancellation after carrier handoff. Order and Shipment states remain separate: shipment carrier webhooks/Kafka events are the source of truth for delivery progress.
+
+## Checkout configuration
+
+Shipping Service staging integration uses GHN. Configure `GHN_BASE_URL`, `GHN_API_TOKEN`, and `GHN_SHOP_ID`. Order Service requires `PRODUCT_INVENTORY_SERVICE_TOKEN`, an internal JWT signed with the shared JWT secret and carrying `ROLE_ORDER_SERVICE` for Product inventory operations. User Service membership checks use the caller's JWT.
 
 ## Email notifications
 
-Order Service consumes `order.created.v1`, `order.cancelled.v1`, and `shipment.status.v1` in the `ORDER_EMAIL_GROUP_ID` consumer group and sends confirmation/cancellation/status emails through SMTP. Customers need an email address in the authenticated JWT. Configure the `MAIL_*` values in the local `.env`; the sample values target SMTP on `127.0.0.1:1025` with STARTTLS enabled.
+Order Service consumes `order.created.v1`, `order.cancelled.v1`, and `shipment.status.v1` in its email consumer group and sends order and shipment status notifications through configured SMTP.

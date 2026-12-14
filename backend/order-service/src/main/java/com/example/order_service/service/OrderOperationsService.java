@@ -1,4 +1,5 @@
 package com.example.order_service.service;
+
 import com.example.order_service.client.CheckoutClients;
 import com.example.order_service.dto.OrderDtos;
 import com.example.order_service.entity.OrderEntity;
@@ -12,42 +13,133 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
 @Service
 public class OrderOperationsService {
- private final OrderRepository orders;
- private final OrderPersistence persistence;
- private final CheckoutClients clients;
- public OrderOperationsService(OrderRepository orders,OrderPersistence persistence,CheckoutClients clients){this.orders=orders;this.persistence=persistence;this.clients=clients;}
- @Transactional
- public OrderDtos.Response updateStatus(UUID orderId,String nextStatus){
-  JwtAuthenticationToken jwt=caller();
-  if(jwt.getAuthorities().stream().noneMatch(a->"ROLE_SELLER".equals(a.getAuthority())))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Only a seller can confirm or reject an order.");
-  OrderEntity order=orders.findLockedById(orderId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Order not found."));
-  Set<UUID> orderSellerIds=new HashSet<>();for(OrderItemEntity item:order.getItems())orderSellerIds.add(item.getSellerId());
-  if(orderSellerIds.size()!=1)throw new ResponseStatusException(HttpStatus.CONFLICT,"Seller actions require a single-seller order.");
-  UUID sellerId=orderSellerIds.iterator().next();
-  List<UUID> tokenSellerIds=sellerIds(jwt);
-  if(!tokenSellerIds.contains(sellerId))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This order does not belong to one of your seller accounts.");
-  UUID userId=UUID.fromString(jwt.getToken().getSubject());
-  if(!clients.hasSellerPermission(sellerId,userId,"order:manage"))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Seller membership does not grant order:manage.");
-  String status=nextStatus==null?"":nextStatus.toUpperCase(Locale.ROOT);
-  if(status.equals(order.getStatus()))return response(order);
-  if(!"PENDING".equals(order.getStatus()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Only PENDING orders can be confirmed or rejected by a seller.");
-  if(!Set.of("CONFIRMED","CANCELLED").contains(status))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Seller status must be CONFIRMED or CANCELLED.");
-  if(clients.shipmentPickedUp(orderId))throw new ResponseStatusException(HttpStatus.CONFLICT,"Carrier has already picked up this shipment.");
-  if("CONFIRMED".equals(status)){
-   for(OrderItemEntity item:order.getItems())clients.commit(item.getReservationId());
-   return response(persistence.transition(order,"CONFIRMED","OrderConfirmed","order.confirmed.v1"));
+  private final OrderRepository orders;
+  private final OrderPersistence persistence;
+  private final CheckoutClients clients;
+
+  public OrderOperationsService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients) {
+    this.orders = orders;
+    this.persistence = persistence;
+    this.clients = clients;
   }
-  for(OrderItemEntity item:order.getItems()){
-   var reservation=clients.reservation(item.getReservationId());
-   if(reservation==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Could not verify inventory reservation state.");
-   if("ACTIVE".equals(reservation.reservationStatus()))clients.release(item.getReservationId());
-   else if("COMMITTED".equals(reservation.reservationStatus()))clients.restock(item.getInventoryId(),item.getQuantity(),"seller-reject:"+item.getId());
+
+  @Transactional
+  public OrderDtos.Response updateSellerStatus(UUID orderId, String nextStatus) {
+    JwtAuthenticationToken jwt = caller();
+    requireAuthority(jwt, "ROLE_SELLER");
+    OrderEntity order = lockOrder(orderId);
+    UUID sellerId = singleSeller(order);
+    UUID userId = subject(jwt);
+    if (!sellerIds(jwt).contains(sellerId)
+        || !clients.hasSellerPermission(sellerId, userId, "order:manage")) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller membership does not grant order:manage for this order.");
+    }
+    return transition(order, nextStatus);
   }
-  return response(persistence.transition(order,"CANCELLED","OrderRejected","order.cancelled.v1"));
- }
- private JwtAuthenticationToken caller(){var auth=SecurityContextHolder.getContext().getAuthentication();if(!(auth instanceof JwtAuthenticationToken jwt))throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Seller authentication is required.");return jwt;}
- private List<UUID> sellerIds(JwtAuthenticationToken jwt){Object claim=jwt.getToken().getClaims().get("seller_ids");if(!(claim instanceof Collection<?> values))return List.of();return values.stream().filter(String.class::isInstance).map(String.class::cast).map(UUID::fromString).toList();}
- private OrderDtos.Response response(OrderEntity o){return new OrderDtos.Response(o.getId(),o.getCustomerId(),o.getStatus(),o.getSubtotal(),o.getShippingFee(),o.getShippingProvider(),o.getShippingQuoteId(),o.getCurrency(),o.getAddressId(),o.getRecipientName(),o.getRecipientPhone(),o.getCountryCode(),o.getPostalCode(),o.getRegion(),o.getCity(),o.getDistrict(),o.getWard(),o.getAddressLine1(),o.getAddressLine2(),o.getItems().stream().map(i->new OrderDtos.LineResponse(i.getId(),i.getSkuId(),i.getListingId(),i.getSellerId(),i.getQuantity(),i.getUnitPrice(),i.getCurrency(),i.getSkuLabel())).toList(),o.getCreatedAt(),o.getUpdatedAt());}
+
+  @Transactional
+  public OrderDtos.Response updateAdminStatus(UUID orderId, String nextStatus) {
+    JwtAuthenticationToken jwt = caller();
+    requireAuthority(jwt, "ROLE_ADMIN");
+    OrderEntity order = lockOrder(orderId);
+    singleSeller(order);
+    return transition(order, nextStatus);
+  }
+
+  private OrderDtos.Response transition(OrderEntity order, String requestedStatus) {
+    String status = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
+    if (!Set.of("CONFIRMED", "CANCELLED").contains(status)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Allowed manual order statuses are CONFIRMED and CANCELLED. Carrier statuses are managed by Shipping Service.");
+    }
+    if (status.equals(order.getStatus())) return response(order);
+    if (clients.shipmentPickedUp(order.getId())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Carrier has already picked up this shipment; order status is controlled by carrier events.");
+    }
+
+    if ("CONFIRMED".equals(status)) {
+      if (!"PENDING".equals(order.getStatus())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING orders can be confirmed.");
+      }
+      for (OrderItemEntity item : order.getItems()) clients.commit(item.getReservationId());
+      return response(persistence.transition(order, "CONFIRMED", "OrderConfirmed", "order.confirmed.v1"));
+    }
+
+    if (!Set.of("PENDING", "CONFIRMED").contains(order.getStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can be cancelled before carrier pickup.");
+    }
+    for (OrderItemEntity item : order.getItems()) {
+      var reservation = clients.reservation(item.getReservationId());
+      if (reservation == null) {
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
+      }
+      if ("ACTIVE".equals(reservation.reservationStatus())) {
+        clients.release(item.getReservationId());
+      } else if ("COMMITTED".equals(reservation.reservationStatus())) {
+        clients.restock(item.getInventoryId(), item.getQuantity(), "order-cancel:" + order.getId() + ":" + item.getId());
+      } else if (!"RELEASED".equals(reservation.reservationStatus())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not in a cancellable state.");
+      }
+    }
+    return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
+  }
+
+  private OrderEntity lockOrder(UUID id) {
+    return orders.findLockedById(id).orElseThrow(
+        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
+  }
+
+  private UUID singleSeller(OrderEntity order) {
+    Set<UUID> sellers = new HashSet<>();
+    for (OrderItemEntity item : order.getItems()) sellers.add(item.getSellerId());
+    if (sellers.size() != 1) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Order operations require a single-seller order.");
+    }
+    return sellers.iterator().next();
+  }
+
+  private JwtAuthenticationToken caller() {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (!(auth instanceof JwtAuthenticationToken jwt)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated JWT is required.");
+    }
+    return jwt;
+  }
+
+  private void requireAuthority(JwtAuthenticationToken jwt, String authority) {
+    if (jwt.getAuthorities().stream().noneMatch(a -> authority.equals(a.getAuthority()))) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, authority + " is required.");
+    }
+  }
+
+  private UUID subject(JwtAuthenticationToken jwt) {
+    try {
+      return UUID.fromString(jwt.getToken().getSubject());
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid JWT subject.");
+    }
+  }
+
+  private List<UUID> sellerIds(JwtAuthenticationToken jwt) {
+    Object claim = jwt.getToken().getClaims().get("seller_ids");
+    if (!(claim instanceof Collection<?> values)) return List.of();
+    try {
+      return values.stream().filter(String.class::isInstance).map(String.class::cast).map(UUID::fromString).toList();
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid seller_ids claim.");
+    }
+  }
+
+  private OrderDtos.Response response(OrderEntity o) {
+    return new OrderDtos.Response(o.getId(), o.getCustomerId(), o.getStatus(), o.getSubtotal(),
+        o.getShippingFee(), o.getShippingProvider(), o.getShippingQuoteId(), o.getCurrency(),
+        o.getAddressId(), o.getRecipientName(), o.getRecipientPhone(), o.getCountryCode(),
+        o.getPostalCode(), o.getRegion(), o.getCity(), o.getDistrict(), o.getWard(),
+        o.getAddressLine1(), o.getAddressLine2(),
+        o.getItems().stream().map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(),
+            i.getListingId(), i.getSellerId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
+            i.getSkuLabel())).toList(), o.getCreatedAt(), o.getUpdatedAt());
+  }
 }
