@@ -103,6 +103,12 @@ public class NotificationEventConsumer {
       case "seller.membership.reactivated.v1" -> new MessageParts("Membership được khôi phục","Quyền truy cập cửa hàng của bạn đã được khôi phục.");
       case "seller.membership.removed.v1" -> new MessageParts("Bạn đã bị gỡ khỏi cửa hàng","Membership của bạn tại cửa hàng đã kết thúc.");
       case "seller.ownership.transferred.v1" -> new MessageParts("Thay đổi quyền sở hữu","Quyền sở hữu cửa hàng đã được chuyển giao.");
+      case "seller.verification.submitted.v1" -> new MessageParts("Hồ sơ nhà bán đang xét duyệt","Hồ sơ cửa hàng "+name+" đã được gửi để xác minh.");
+      case "seller.verification.approved.v1" -> new MessageParts("Cửa hàng đã xác minh","Cửa hàng "+name+" đã được xác minh và có thể tiếp tục hoạt động theo quyền được cấp.");
+      case "seller.verification.rejected.v1" -> new MessageParts("Hồ sơ nhà bán bị từ chối","Hồ sơ xác minh cửa hàng "+name+" chưa được chấp thuận.");
+      case "seller.suspended.v1" -> new MessageParts("Cửa hàng bị tạm ngưng","Hoạt động của cửa hàng "+name+" đã bị tạm ngưng.");
+      case "seller.reactivated.v1" -> new MessageParts("Cửa hàng được khôi phục","Hoạt động của cửa hàng "+name+" đã được khôi phục.");
+      case "seller.closed.v1" -> new MessageParts("Cửa hàng đã đóng","Cửa hàng "+name+" đã được đóng.");
       case "brand.submitted.v1" -> new MessageParts("Đã gửi thương hiệu","Thương hiệu "+name+" đang chờ admin duyệt.");
       case "brand.approved.v1" -> new MessageParts("Thương hiệu được duyệt","Thương hiệu "+name+" đã được phê duyệt.");
       case "brand.rejected.v1" -> new MessageParts("Thương hiệu bị từ chối","Thương hiệu "+name+" bị từ chối. "+reason);

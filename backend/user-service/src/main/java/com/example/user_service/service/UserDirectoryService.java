@@ -52,7 +52,6 @@ public class UserDirectoryService {
       WHERE m.seller_id=? AND m.membership_status='ACTIVE'
         AND m.member_role IN ('OWNER','MANAGER')
         AND u.account_status='ACTIVE'
-        AND s.account_status NOT IN ('SUSPENDED','CLOSED')
       ORDER BY CASE m.member_role WHEN 'OWNER' THEN 0 ELSE 1 END,p.display_name
       """, (rs, row) -> new UserDirectoryDtos.SellerRecipient(
         rs.getObject("user_id", UUID.class), rs.getString("display_name"),

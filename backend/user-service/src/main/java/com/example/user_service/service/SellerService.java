@@ -77,17 +77,46 @@ public class SellerService {
 
   public SellerResponse update(UUID id, SellerUpdateRequest r) {
     var e = find(id);
+    SellerVerificationStatus oldVerification = e.getVerificationStatus();
+    SellerAccountStatus oldAccountStatus = e.getAccountStatus();
     mapper.apply(e, r);
     SellerProfileEntity saved = sellers.save(e);
     syncSellerCapabilities(id);
+    if (oldVerification != saved.getVerificationStatus()) {
+      String eventType = switch (saved.getVerificationStatus()) {
+        case VERIFIED -> "seller.verification.approved.v1";
+        case REJECTED -> "seller.verification.rejected.v1";
+        case PENDING_REVIEW -> "seller.verification.submitted.v1";
+        default -> null;
+      };
+      if (eventType != null) eventOutbox.enqueue(eventType, "SELLER", id,
+        Map.of("sellerId", id, "displayName", saved.getDisplayName(),
+          "verificationStatus", saved.getVerificationStatus().name()),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", id));
+    }
+    if (oldAccountStatus != saved.getAccountStatus()) {
+      String eventType = switch (saved.getAccountStatus()) {
+        case SUSPENDED -> "seller.suspended.v1";
+        case ACTIVE -> "seller.reactivated.v1";
+        case CLOSED -> "seller.closed.v1";
+        default -> null;
+      };
+      if (eventType != null) eventOutbox.enqueue(eventType, "SELLER", id,
+        Map.of("sellerId", id, "displayName", saved.getDisplayName(),
+          "accountStatus", saved.getAccountStatus().name()),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", id));
+    }
     return mapper.toResponse(saved);
   }
 
   public void close(UUID id) {
     var e = find(id);
     e.setAccountStatus(SellerAccountStatus.CLOSED);
-    sellers.save(e);
+    SellerProfileEntity saved = sellers.save(e);
     syncSellerCapabilities(id);
+    eventOutbox.enqueue("seller.closed.v1", "SELLER", id,
+      Map.of("sellerId", id, "displayName", saved.getDisplayName()),
+      Map.of("type", "SELLER_MEMBERS", "sellerId", id));
   }
 
   private void syncSellerCapabilities(UUID sellerId) {
