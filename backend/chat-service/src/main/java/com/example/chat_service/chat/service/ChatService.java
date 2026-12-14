@@ -91,7 +91,11 @@ public class ChatService {
     ChatReadStateDocument state=readStates.findByRoomIdAndUserId(r.getId(),userId).orElse(null);
     long unread=state==null?messages.countByRoomIdAndSenderIdNot(r.getId(),userId):
       messages.countByRoomIdAndCreatedAtAfterAndSenderIdNot(r.getId(),state.getReadAt(),userId);
-    return new ChatDtos.ConversationResponse(r.getId(),r.getRoomType(),r.getName(),r.getParticipantIds(),r.getLastMessagePreview(),r.getLastMessageAt(),unread,r.getCreatedAt(),r.getUpdatedAt());
+    List<ChatDtos.ParticipantResponse> participants=r.getParticipantIds().stream().map(UUID::fromString).map(id->{
+      UserDirectoryClient.UserSnapshot user=directory.getUser(id);
+      return new ChatDtos.ParticipantResponse(id,user==null?"Tài khoản không khả dụng":user.displayName(),user==null?null:user.avatarUrl());
+    }).toList();
+    return new ChatDtos.ConversationResponse(r.getId(),r.getRoomType(),r.getName(),participants,r.getLastMessagePreview(),r.getLastMessageAt(),unread,r.getCreatedAt(),r.getUpdatedAt());
   }
   private ChatDtos.MessageResponse messageResponse(ChatMessageDocument m){
     return new ChatDtos.MessageResponse(m.getId(),m.getRoomId(),m.getSenderId(),m.getContent(),m.getCreatedAt(),m.getEditedAt(),m.getDeletedAt());
