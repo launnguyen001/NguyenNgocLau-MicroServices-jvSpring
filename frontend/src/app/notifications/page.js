@@ -51,11 +51,11 @@ export default function NotificationsPage() {
     } catch (e) { setError(e.message); }
   }
   async function markAll() {
-    try { await api.chat.patch("/notifications/read-all", {}); setItems((current) => current.map((item) => ({...item,isRead:true}))); }
+    try { await api.chat.patch("/notifications/read-all", {}); setItems((current) => current.map((item) => ({...item,isRead:true}))); window.dispatchEvent(new Event("notifications:refresh")); }
     catch (e) { setError(e.message); }
   }
   async function remove(item) {
-    try { await api.chat.delete(`/notifications/${item.id}`); setItems((current) => current.filter((row) => row.id !== item.id)); }
+    try { await api.chat.delete(`/notifications/${item.id}`); setItems((current) => current.filter((row) => row.id !== item.id)); window.dispatchEvent(new Event("notifications:refresh")); }
     catch (e) { setError(e.message); }
   }
 
