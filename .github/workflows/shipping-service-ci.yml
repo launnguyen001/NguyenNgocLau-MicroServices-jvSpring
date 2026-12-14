@@ -1,0 +1,50 @@
+name: Shipping service migration verification
+
+on:
+  push:
+    branches: [main, user]
+    paths:
+      - "backend/shipping-service/**"
+      - "backend/order-service/src/main/java/**"
+      - ".github/workflows/shipping-service-ci.yml"
+  pull_request:
+    branches: [main, user]
+    paths:
+      - "backend/shipping-service/**"
+      - "backend/order-service/src/main/java/**"
+      - ".github/workflows/shipping-service-ci.yml"
+
+jobs:
+  shipping-service-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: shipping_service
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipping_service"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SHIPPING_SERVICE_DATASOURCE_URL: jdbc:postgresql://localhost:5432/shipping_service
+      SHIPPING_SERVICE_DATASOURCE_USERNAME: postgres
+      SHIPPING_SERVICE_DATASOURCE_PASSWORD: postgres
+      SHIPPING_SERVICE_DATASOURCE_DRIVER: org.postgresql.Driver
+      JWT_SECRET_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      KAFKA_BOOTSTRAP_SERVERS: localhost:9092
+      USER_SERVICE_BASE_URL: http://localhost:8082
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Run Flyway migrations and Shipping Service tests
+        run: mvn -f backend/shipping-service/pom.xml verify
