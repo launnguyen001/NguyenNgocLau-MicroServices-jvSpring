@@ -7,16 +7,18 @@ import { Alert, Badge, Button, Card, EmptyState, LoadingPanel } from "@/componen
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 
-function destination(item) {
-  if (item.referenceType === "LISTING") return `/seller/listings/${item.referenceId}`;
-  if (item.referenceType === "PRODUCT") return `/seller/products`;
-  if (item.referenceType === "ORDER") return `/account/orders`;
-  if (item.referenceType === "SELLER") return `/seller/settings`;
+function destination(item, isAdmin) {
+  if (item.referenceType === "LISTING") return isAdmin ? "/admin/listings" : "/seller/listings";
+  if (item.referenceType === "PRODUCT") return isAdmin ? "/admin/products" : "/seller/products";
+  if (item.referenceType === "BRAND") return isAdmin ? "/admin/brands" : "/seller/catalog-requests";
+  if (item.referenceType === "CATEGORY") return isAdmin ? "/admin/categories" : "/seller/catalog-requests";
+  if (item.referenceType === "ORDER") return isAdmin ? "/admin/orders" : "/account/orders";
+  if (item.referenceType === "SELLER") return isAdmin ? "/admin/sellers" : "/seller/settings";
   return null;
 }
 
 export default function NotificationsPage() {
-  const { isAuthenticated, ready } = useAuth();
+  const { isAuthenticated, ready, isAdmin } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -50,7 +52,7 @@ export default function NotificationsPage() {
     {error && <Alert tone="danger" className="mb-4" onClose={() => setError("")}>{error}</Alert>}
     <Card className="overflow-hidden p-0">
       {loading ? <div className="p-5"><LoadingPanel rows={5}/></div> : items.length ? <div className="divide-y divide-slate-100">
-        {items.map((item) => { const href = destination(item); return <div key={item.id} className={`flex gap-3 p-4 sm:p-5 ${item.isRead ? "bg-white" : "bg-brand-50/50"}`}>
+        {items.map((item) => { const href = destination(item, isAdmin); return <div key={item.id} className={`flex gap-3 p-4 sm:p-5 ${item.isRead ? "bg-white" : "bg-brand-50/50"}`}>
           <span className={`mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${item.isRead ? "bg-slate-100 text-slate-500" : "bg-brand-100 text-brand-700"}`}><Icon name="bell" size={17}/></span>
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold text-slate-900">{item.title}</h2>{!item.isRead && <Badge tone="info">Mới</Badge>}</div><p className="mt-1 text-sm leading-6 text-slate-600">{item.message}</p><p className="mt-2 text-xs text-slate-400">{new Date(item.createdAt).toLocaleString()}</p>
             <div className="mt-3 flex flex-wrap gap-2">{href && <Link href={href} onClick={() => !item.isRead && markRead(item)} className="text-xs font-semibold text-brand-700 hover:underline">Mở chi tiết</Link>}{!item.isRead && <button onClick={() => markRead(item)} className="text-xs font-semibold text-slate-600 hover:underline">Đánh dấu đã đọc</button>}<button onClick={() => remove(item)} className="text-xs font-semibold text-rose-600 hover:underline">Xóa</button></div>
