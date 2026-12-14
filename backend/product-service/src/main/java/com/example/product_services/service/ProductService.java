@@ -10,6 +10,7 @@ import com.example.product_services.repository.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.UUID;
+import java.util.Map;
 import java.time.Instant;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.*;
@@ -40,6 +41,7 @@ public class ProductService {
   private final ProductSearchService search;
   private final ListingSearchService listingSearch;
   private final SellerOwnershipGuard sellerOwnershipGuard;
+  private final ProductDomainEventOutbox eventOutbox;
 
   public ProductService(
     ProductRepository p,
@@ -48,7 +50,8 @@ public class ProductService {
     ProductMapper m,
     ProductSearchService s,
     ListingSearchService listingSearch,
-    SellerOwnershipGuard ownershipGuard
+    SellerOwnershipGuard ownershipGuard,
+    ProductDomainEventOutbox eventOutbox
   ) {
     products = p;
     brands = b;
@@ -57,6 +60,7 @@ public class ProductService {
     search = s;
     this.listingSearch = listingSearch;
     sellerOwnershipGuard = ownershipGuard;
+    this.eventOutbox = eventOutbox;
   }
 
   public ProductDtos.Response create(ProductDtos.CreateRequest r) {
@@ -93,6 +97,10 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(entity);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
+    eventOutbox.enqueue("product.submitted.v1", "PRODUCT", saved.getId(),
+      Map.of("productId", saved.getId(), "name", saved.getName(), "slug", saved.getSlug(),
+        "sellerId", request.sellerId()),
+      Map.of("type", "ROLE", "role", "ADMIN"));
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }
@@ -128,6 +136,10 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(product);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
+    eventOutbox.enqueue("product.submitted.v1", "PRODUCT", saved.getId(),
+      Map.of("productId", saved.getId(), "name", saved.getName(), "slug", saved.getSlug(),
+        "sellerId", request.sellerId(), "resubmitted", true),
+      Map.of("type", "ROLE", "role", "ADMIN"));
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(id); });
     return response;
   }
@@ -189,6 +201,14 @@ public class ProductService {
     ProductEntity saved = products.saveAndFlush(e);
     entityManager.refresh(saved);
     ProductDtos.Response response = mapper.toResponse(saved);
+    if (saved.getSubmittedBySellerId() != null) {
+      eventOutbox.enqueue("product." + status.toLowerCase(java.util.Locale.ROOT) + ".v1",
+        "PRODUCT", saved.getId(),
+        Map.of("productId", saved.getId(), "name", saved.getName(), "status", status,
+          "sellerId", saved.getSubmittedBySellerId(),
+          "reason", "REJECTED".equals(status) ? request.rejectionReason().trim() : ""),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSubmittedBySellerId()));
+    }
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });
     return response;
   }

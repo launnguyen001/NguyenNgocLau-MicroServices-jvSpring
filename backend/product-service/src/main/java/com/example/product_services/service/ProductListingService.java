@@ -9,6 +9,7 @@ import com.example.product_services.mapper.ProductListingMapper;
 import com.example.product_services.repository.ProductListingRepository;
 import com.example.product_services.repository.ProductRepository;
 import java.util.UUID;
+import java.util.Map;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +30,7 @@ public class ProductListingService {
   private final UserServiceClient userServiceClient;
   private final SellerOwnershipGuard sellerOwnershipGuard;
   private final ListingSearchService listingSearch;
+  private final ProductDomainEventOutbox eventOutbox;
 
   public ProductListingService(
     ProductListingRepository listings,
@@ -36,7 +38,8 @@ public class ProductListingService {
     ProductListingMapper mapper,
     UserServiceClient userServiceClient,
     SellerOwnershipGuard sellerOwnershipGuard,
-    ListingSearchService listingSearch
+    ListingSearchService listingSearch,
+    ProductDomainEventOutbox eventOutbox
   ) {
     this.listings = listings;
     this.products = products;
@@ -44,6 +47,7 @@ public class ProductListingService {
     this.userServiceClient = userServiceClient;
     this.sellerOwnershipGuard = sellerOwnershipGuard;
     this.listingSearch = listingSearch;
+    this.eventOutbox = eventOutbox;
   }
 
   public ProductListingDtos.Response create(ProductListingDtos.CreateRequest request) {
@@ -180,6 +184,21 @@ public class ProductListingService {
     }
     ProductListingEntity saved = listings.saveAndFlush(listing);
     ProductListingDtos.Response response = mapper.toResponse(saved);
+    if ("PENDING_REVIEW".equals(status) && !sellerOwnershipGuard.isAdministrator()) {
+      eventOutbox.enqueue("listing.submitted.v1", "LISTING", saved.getId(),
+        Map.of("listingId", saved.getId(), "productId", saved.getProductId(),
+          "sellerId", saved.getSellerId(), "title", saved.getTitle() == null ? "" : saved.getTitle()),
+        Map.of("type", "ROLE", "role", "ADMIN"));
+    } else if (sellerOwnershipGuard.isAdministrator() &&
+        java.util.Set.of("APPROVED", "REJECTED", "PAUSED", "ARCHIVED").contains(status)) {
+      String eventType = "listing." + status.toLowerCase(java.util.Locale.ROOT) + ".v1";
+      eventOutbox.enqueue(eventType, "LISTING", saved.getId(),
+        Map.of("listingId", saved.getId(), "productId", saved.getProductId(),
+          "sellerId", saved.getSellerId(), "status", status,
+          "reason", "REJECTED".equals(status) && request.rejectionReason() != null
+            ? request.rejectionReason().trim() : ""),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSellerId()));
+    }
     afterCommit(() -> listingSearch.index(id));
     return response;
   }

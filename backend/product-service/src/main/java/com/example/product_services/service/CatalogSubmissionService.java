@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,11 +33,15 @@ public class CatalogSubmissionService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists.");
     }
     UUID id = UUID.randomUUID();
-    jdbc.update("""
-      INSERT INTO brands(id,name,slug,description,approval_status,is_active,submitted_at,
-        submitted_by_seller_id,created_at,updated_at)
-      VALUES (?,?,?,?, 'PENDING_REVIEW',TRUE,now(),?,now(),now())
-      """, id, name, slug, request.description(), request.sellerId());
+    try {
+      jdbc.update("""
+        INSERT INTO brands(id,name,slug,description,approval_status,is_active,submitted_at,
+          submitted_by_seller_id,created_at,updated_at)
+        VALUES (?,?,?,?, 'PENDING_REVIEW',TRUE,now(),?,now(),now())
+        """, id, name, slug, request.description(), request.sellerId());
+    } catch (DuplicateKeyException ex) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists.", ex);
+    }
     outbox.enqueue("brand.submitted.v1", "BRAND", id,
       Map.of("brandId", id, "name", name, "slug", slug, "sellerId", request.sellerId()),
       Map.of("type", "ROLE", "role", "ADMIN"));
@@ -56,11 +61,11 @@ public class CatalogSubmissionService {
     }
     UUID parentId = request.parentCategoryId();
     if (parentId != null) {
-      Integer valid = jdbc.queryForObject("""
-        SELECT CASE WHEN approval_status='APPROVED' AND is_active=TRUE THEN 1 ELSE 0 END
-        FROM categories WHERE id=?
-        """, Integer.class, parentId);
-      if (valid == null || valid != 1) {
+      Boolean valid = jdbc.queryForObject("""
+        SELECT EXISTS(SELECT 1 FROM categories
+          WHERE id=? AND approval_status='APPROVED' AND is_active=TRUE)
+        """, Boolean.class, parentId);
+      if (!Boolean.TRUE.equals(valid)) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Parent category must be approved and active.");
       }
@@ -68,11 +73,15 @@ public class CatalogSubmissionService {
     int order = request.displayOrder() == null ? 0 : request.displayOrder();
     if (order < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayOrder cannot be negative.");
     UUID id = UUID.randomUUID();
-    jdbc.update("""
-      INSERT INTO categories(id,parent_category_id,name,slug,description,approval_status,is_active,
-        display_order,submitted_at,submitted_by_seller_id,created_at,updated_at)
-      VALUES (?,?,?,?,?,'PENDING_REVIEW',TRUE,?,now(),?,now(),now())
-      """, id, parentId, name, slug, request.description(), order, request.sellerId());
+    try {
+      jdbc.update("""
+        INSERT INTO categories(id,parent_category_id,name,slug,description,approval_status,is_active,
+          display_order,submitted_at,submitted_by_seller_id,created_at,updated_at)
+        VALUES (?,?,?,?,?,'PENDING_REVIEW',TRUE,?,now(),?,now(),now())
+        """, id, parentId, name, slug, request.description(), order, request.sellerId());
+    } catch (DuplicateKeyException ex) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Category slug already exists.", ex);
+    }
     outbox.enqueue("category.submitted.v1", "CATEGORY", id,
       Map.of("categoryId", id, "name", name, "slug", slug, "sellerId", request.sellerId()),
       Map.of("type", "ROLE", "role", "ADMIN"));
