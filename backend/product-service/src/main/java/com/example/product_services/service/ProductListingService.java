@@ -113,14 +113,10 @@ public class ProductListingService {
   public ProductListingDtos.Response update(UUID id, ProductListingDtos.UpdateRequest request) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (
-      !sellerOwnershipGuard.isAdministrator() &&
-      !"DRAFT".equals(entity.getListingStatus()) &&
-      !"REJECTED".equals(entity.getListingStatus())
-    ) {
+    if (!sellerOwnershipGuard.isAdministrator() && "APPROVED".equals(entity.getListingStatus())) {
       throw new ResponseStatusException(
         HttpStatus.CONFLICT,
-        "Only draft or rejected listings can be edited"
+        "Approved listings cannot be edited"
       );
     }
     mapper.update(entity, request);
@@ -139,9 +135,10 @@ public class ProductListingService {
     String current = listing.getListingStatus();
     if (sellerOwnershipGuard.isAdministrator()) {
       boolean validTransition = switch (status) {
-        case "APPROVED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current) || "PAUSED".equals(current);
-        case "REJECTED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current);
+        case "APPROVED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current) || "PAUSED".equals(current) || "SUSPENDED".equals(current);
+        case "REJECTED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current) || "SUSPENDED".equals(current);
         case "PAUSED" -> "APPROVED".equals(current);
+        case "SUSPENDED" -> "APPROVED".equals(current);
         case "ARCHIVED" -> "APPROVED".equals(current) || "PAUSED".equals(current);
         case "PENDING_REVIEW" -> "DRAFT".equals(current) || "REJECTED".equals(current);
         default -> false;
@@ -151,14 +148,15 @@ public class ProductListingService {
           "Invalid listing transition: " + current + " -> " + status);
       }
       listing.setListingStatus(status);
-      listing.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason() : null);
+      listing.setRejectionReason(("REJECTED".equals(status) || "SUSPENDED".equals(status)) ? request.rejectionReason() : null);
       if ("PENDING_REVIEW".equals(status)) {
         listing.setSubmittedAt(Instant.now());
         listing.setReviewedAt(null);
         listing.setReviewedByUserId(null);
-      } else if ("APPROVED".equals(status) || "REJECTED".equals(status)) {
-        if ("REJECTED".equals(status) && (request.rejectionReason() == null || request.rejectionReason().isBlank())) {
-          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection reason is required");
+      } else if ("APPROVED".equals(status) || "REJECTED".equals(status) || "SUSPENDED".equals(status)) {
+        if (("REJECTED".equals(status) || "SUSPENDED".equals(status)) &&
+            (request.rejectionReason() == null || request.rejectionReason().isBlank())) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required for rejection or suspension");
         }
         listing.setReviewedAt(Instant.now());
         listing.setReviewedByUserId(currentUserId());
@@ -166,7 +164,7 @@ public class ProductListingService {
     } else {
       sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
       boolean validSellerTransition = switch (status) {
-        case "PENDING_REVIEW" -> "DRAFT".equals(current) || "REJECTED".equals(current);
+        case "PENDING_REVIEW" -> "DRAFT".equals(current) || "REJECTED".equals(current) || "SUSPENDED".equals(current);
         case "PAUSED" -> "APPROVED".equals(current);
         case "APPROVED" -> "PAUSED".equals(current);
         case "ARCHIVED" -> "APPROVED".equals(current) || "PAUSED".equals(current);
@@ -190,12 +188,12 @@ public class ProductListingService {
           "sellerId", saved.getSellerId(), "title", saved.getTitle() == null ? "" : saved.getTitle()),
         Map.of("type", "ROLE", "role", "ADMIN"));
     } else if (sellerOwnershipGuard.isAdministrator() &&
-        java.util.Set.of("APPROVED", "REJECTED", "PAUSED", "ARCHIVED").contains(status)) {
+        java.util.Set.of("APPROVED", "REJECTED", "PAUSED", "SUSPENDED", "ARCHIVED").contains(status)) {
       String eventType = "listing." + status.toLowerCase(java.util.Locale.ROOT) + ".v1";
       eventOutbox.enqueue(eventType, "LISTING", saved.getId(),
         Map.of("listingId", saved.getId(), "productId", saved.getProductId(),
           "sellerId", saved.getSellerId(), "status", status,
-          "reason", "REJECTED".equals(status) && request.rejectionReason() != null
+          "reason", ("REJECTED".equals(status) || "SUSPENDED".equals(status)) && request.rejectionReason() != null
             ? request.rejectionReason().trim() : ""),
         Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSellerId()));
     }
@@ -206,13 +204,10 @@ public class ProductListingService {
   public void delete(UUID id) {
     ProductListingEntity entity = find(id);
     sellerOwnershipGuard.requireActiveMembership(entity.getSellerId());
-    if (!sellerOwnershipGuard.isAdministrator() && (
-      !"DRAFT".equals(entity.getListingStatus()) &&
-      !"REJECTED".equals(entity.getListingStatus())
-    )) {
+    if (!sellerOwnershipGuard.isAdministrator() && "APPROVED".equals(entity.getListingStatus())) {
       throw new ResponseStatusException(
         HttpStatus.CONFLICT,
-        "Only draft or rejected listings can be deleted"
+        "Approved listings cannot be deleted"
       );
     }
     listings.delete(entity);

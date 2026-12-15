@@ -115,8 +115,8 @@ public class ProductService {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product submission not found");
     }
     sellerOwnershipGuard.requireSellerPermission(request.sellerId(), "product:submit");
-    if (!"REJECTED".equals(product.getApprovalStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only rejected submissions can be edited and resubmitted");
+    if (!("REJECTED".equals(product.getApprovalStatus()) || "SUSPENDED".equals(product.getApprovalStatus()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only rejected or suspended submissions can be edited and resubmitted");
     }
     validateReferences(request.brandId(), request.categoryId());
     String slug = request.slug().trim();
@@ -213,19 +213,23 @@ public class ProductService {
     ProductEntity product = find(id);
     String current = product.getApprovalStatus();
     String status = request.approvalStatus();
-    if (!("APPROVED".equals(status) || "REJECTED".equals(status))) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin moderation status must be APPROVED or REJECTED");
+    if (!("APPROVED".equals(status) || "REJECTED".equals(status) || "SUSPENDED".equals(status))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin moderation status must be APPROVED, REJECTED, or SUSPENDED");
     }
-    if (!("PENDING_REVIEW".equals(current) || "REJECTED".equals(current))) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT,
-        "Only pending or rejected products can be moderated");
+    boolean validTransition = switch (status) {
+      case "APPROVED", "REJECTED" -> "PENDING_REVIEW".equals(current) || "REJECTED".equals(current) || "SUSPENDED".equals(current);
+      case "SUSPENDED" -> "APPROVED".equals(current);
+      default -> false;
+    };
+    if (!validTransition) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid product moderation transition: " + current + " -> " + status);
     }
-    if ("REJECTED".equals(status) &&
+    if (("REJECTED".equals(status) || "SUSPENDED".equals(status)) &&
         (request.rejectionReason() == null || request.rejectionReason().isBlank())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection reason is required");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required for rejected or suspended products");
     }
     product.setApprovalStatus(status);
-    product.setRejectionReason("REJECTED".equals(status) ? request.rejectionReason().trim() : null);
+    product.setRejectionReason(("REJECTED".equals(status) || "SUSPENDED".equals(status)) ? request.rejectionReason().trim() : null);
     product.setReviewedAt(Instant.now());
     product.setReviewedByUserId(currentUserId());
     ProductEntity saved = products.saveAndFlush(product);
@@ -236,7 +240,7 @@ public class ProductService {
         "PRODUCT", saved.getId(),
         Map.of("productId", saved.getId(), "name", saved.getName(), "status", status,
           "sellerId", saved.getSubmittedBySellerId(),
-          "reason", "REJECTED".equals(status) ? request.rejectionReason().trim() : ""),
+          "reason", ("REJECTED".equals(status) || "SUSPENDED".equals(status)) ? request.rejectionReason().trim() : ""),
         Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSubmittedBySellerId()));
     }
     afterCommit(() -> { search.index(response); listingSearch.reindexByProductId(response.id()); });

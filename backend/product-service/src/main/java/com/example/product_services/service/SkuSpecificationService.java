@@ -118,10 +118,8 @@ public class SkuSpecificationService {
         )
       );
     sellerOwnershipGuard.requireActiveMembership(listing.getSellerId());
-    if (!sellerOwnershipGuard.isAdministrator() &&
-      !"DRAFT".equals(listing.getListingStatus()) &&
-      !"REJECTED".equals(listing.getListingStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Specifications can only be changed on draft or rejected listings");
+    if (!sellerOwnershipGuard.isAdministrator() && "APPROVED".equals(listing.getListingStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Approved listings cannot be edited");
     }
   }
 

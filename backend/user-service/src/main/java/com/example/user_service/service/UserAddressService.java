@@ -5,7 +5,8 @@ import com.example.user_service.entity.UserAddressEntity;
 import com.example.user_service.exception.ResourceNotFoundException;
 import com.example.user_service.mapper.AddressMapper;
 import com.example.user_service.repository.*;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -273,6 +273,7 @@ export default function ListingWorkspace({
   basePath = "/admin",
   scope = "admin",
   expectedSellerId = null,
+  membershipRole = null,
 }) {
   const id = listingId;
   const router = useRouter();
@@ -411,7 +412,7 @@ export default function ListingWorkspace({
         .join(", ")}`,
     }));
   const canManage = scope === "admin" || membershipRole === "OWNER" || membershipRole === "MANAGER";
-  const editable = canManage && (scope === "admin" || listing.listingStatus === "DRAFT" || listing.listingStatus === "REJECTED");
+  const editable = canManage && (scope === "admin" || listing.listingStatus !== "APPROVED");
   const currentDelete = deleteTarget ? deleteConfig[deleteTarget.type] : null;
 
   return (
@@ -453,6 +454,11 @@ export default function ListingWorkspace({
       {notice && (
         <Alert tone="success" className="mt-5" onClose={() => setNotice("")}>
           {notice}
+        </Alert>
+      )}
+      {listing.rejectionReason && (
+        <Alert tone="warning" className="mt-5">
+          Phản hồi kiểm duyệt: {listing.rejectionReason}
         </Alert>
       )}
 
@@ -594,13 +600,15 @@ export default function ListingWorkspace({
             title="Media"
             description="Ảnh/video của listing. Chỉ một media được đặt primary."
             actions={
-              <Button
-                size="sm"
-                onClick={() => setMediaForm({ open: true, editing: null })}
-              >
-                <Icon name="plus" size={14} />
-                Thêm media
-              </Button>
+              editable ? (
+                <Button
+                  size="sm"
+                  onClick={() => setMediaForm({ open: true, editing: null })}
+                >
+                  <Icon name="plus" size={14} />
+                  Thêm media
+                </Button>
+              ) : null
             }
           />
           {media.length ? (
@@ -633,7 +641,7 @@ export default function ListingWorkspace({
                     <div className="mt-1.5 truncate text-xs text-slate-500">
                       {item.altText || item.mediaUrl}
                     </div>
-                    <div className="mt-2 flex justify-end gap-1">
+                    {editable && <div className="mt-2 flex justify-end gap-1">
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm px-2"
@@ -650,7 +658,7 @@ export default function ListingWorkspace({
                       >
                         <Icon name="trash" size={14} />
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               ))}
@@ -672,13 +680,15 @@ export default function ListingWorkspace({
             title="Highlight"
             description="Các điểm nổi bật ngắn gọn của listing."
             actions={
-              <Button
-                size="sm"
-                onClick={() => setHighlightForm({ open: true, editing: null })}
-              >
-                <Icon name="plus" size={14} />
-                Thêm highlight
-              </Button>
+              editable ? (
+                <Button
+                  size="sm"
+                  onClick={() => setHighlightForm({ open: true, editing: null })}
+                >
+                  <Icon name="plus" size={14} />
+                  Thêm highlight
+                </Button>
+              ) : null
             }
           />
           {highlights.length ? (
@@ -695,22 +705,22 @@ export default function ListingWorkspace({
                     {item.content}
                   </span>
                   <span className="text-[11px] text-slate-400">#{item.displayOrder}</span>
-                  <button
+                  {editable && <button
                     type="button"
                     className="btn btn-ghost btn-sm px-2"
                     onClick={() => setHighlightForm({ open: true, editing: item })}
                     aria-label="Sửa highlight"
                   >
                     <Icon name="edit" size={14} />
-                  </button>
-                  <button
+                  </button>}
+                  {editable && <button
                     type="button"
                     className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
                     onClick={() => setDeleteTarget({ type: "highlight", item })}
                     aria-label="Xoá highlight"
                   >
                     <Icon name="trash" size={14} />
-                  </button>
+                  </button>}
                 </div>
               ))}
             </div>
@@ -731,13 +741,15 @@ export default function ListingWorkspace({
             title="SKU & thông số"
             description="Giá và trạng thái SKU lưu ở PostgreSQL; specifications lưu ở MongoDB. Mỗi SKU gắn một kho xuất hàng của seller."
             actions={
-              <Button
-                size="sm"
-                onClick={() => setSkuForm({ open: true, editing: null })}
-              >
-                <Icon name="plus" size={14} />
-                Thêm SKU
-              </Button>
+              editable ? (
+                <Button
+                  size="sm"
+                  onClick={() => setSkuForm({ open: true, editing: null })}
+                >
+                  <Icon name="plus" size={14} />
+                  Thêm SKU
+                </Button>
+              ) : null
             }
           />
 
@@ -826,22 +838,22 @@ export default function ListingWorkspace({
                           >
                             <Icon name="code" size={15} />
                           </button>}
-                          <button
+                          {editable && <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2"
                             onClick={() => setSkuForm({ open: true, editing: sku })}
                             aria-label="Sửa SKU"
                           >
                             <Icon name="edit" size={15} />
-                          </button>
-                          <button
+                          </button>}
+                          {editable && <button
                             type="button"
                             className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
                             onClick={() => setDeleteTarget({ type: "sku", item: sku })}
                             aria-label="Xoá SKU"
                           >
                             <Icon name="trash" size={15} />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

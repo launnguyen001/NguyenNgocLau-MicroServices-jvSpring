@@ -93,6 +93,56 @@ public class CatalogSubmissionService {
       """, id);
   }
 
+  public Map<String,Object> updateBrand(UUID id, CatalogSubmissionDtos.BrandRequest request) {
+    ownership.requireSellerPermission(request.sellerId(), "product:submit");
+    requireEditableSubmission("brands", id, request.sellerId());
+    String name = request.name().trim();
+    String slug = request.slug().trim();
+    if (existsSlugExcept("brands", slug, id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Brand slug already exists.");
+    jdbc.update("""
+      UPDATE brands SET name=?,slug=?,description=?,approval_status='PENDING_REVIEW',
+        rejection_reason=NULL,submitted_at=now(),reviewed_at=NULL,reviewed_by_user_id=NULL,updated_at=now()
+      WHERE id=?
+      """, name, slug, request.description(), id);
+    outbox.enqueue("brand.submitted.v1", "BRAND", id,
+      Map.of("brandId", id, "name", name, "slug", slug, "sellerId", request.sellerId(), "resubmitted", true),
+      Map.of("type", "ROLE", "role", "ADMIN"));
+    return jdbc.queryForMap("SELECT id,name,slug,description,approval_status AS \"approvalStatus\",rejection_reason AS \"rejectionReason\",submitted_at AS \"submittedAt\" FROM brands WHERE id=?", id);
+  }
+
+  public Map<String,Object> updateCategory(UUID id, CatalogSubmissionDtos.CategoryRequest request) {
+    ownership.requireSellerPermission(request.sellerId(), "product:submit");
+    requireEditableSubmission("categories", id, request.sellerId());
+    String name = request.name().trim();
+    String slug = request.slug().trim();
+    if (existsSlugExcept("categories", slug, id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Category slug already exists.");
+    UUID parentId = request.parentCategoryId();
+    if (id.equals(parentId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A category cannot be its own parent.");
+    if (parentId != null) {
+      Boolean valid = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM categories WHERE id=? AND approval_status='APPROVED' AND is_active=TRUE)", Boolean.class, parentId);
+      if (!Boolean.TRUE.equals(valid)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Parent category must be approved and active.");
+    }
+    int order = request.displayOrder() == null ? 0 : request.displayOrder();
+    if (order < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayOrder cannot be negative.");
+    jdbc.update("""
+      UPDATE categories SET parent_category_id=?,name=?,slug=?,description=?,display_order=?,
+        approval_status='PENDING_REVIEW',rejection_reason=NULL,submitted_at=now(),reviewed_at=NULL,
+        reviewed_by_user_id=NULL,updated_at=now() WHERE id=?
+      """, parentId, name, slug, request.description(), order, id);
+    outbox.enqueue("category.submitted.v1", "CATEGORY", id,
+      Map.of("categoryId", id, "name", name, "slug", slug, "sellerId", request.sellerId(), "resubmitted", true),
+      Map.of("type", "ROLE", "role", "ADMIN"));
+    return jdbc.queryForMap("SELECT id,parent_category_id AS \"parentCategoryId\",name,slug,description,approval_status AS \"approvalStatus\",rejection_reason AS \"rejectionReason\",submitted_at AS \"submittedAt\" FROM categories WHERE id=?", id);
+  }
+
+  private void requireEditableSubmission(String table, UUID id, UUID sellerId) {
+    Boolean editable = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table +
+      " WHERE id=? AND submitted_by_seller_id=? AND approval_status IN ('REJECTED','SUSPENDED'))",
+      Boolean.class, id, sellerId);
+    if (!Boolean.TRUE.equals(editable)) throw new ResponseStatusException(HttpStatus.CONFLICT,
+      "Only your rejected or suspended submissions can be edited and resubmitted.");
+  }
+
   @Transactional(readOnly = true)
   public List<Map<String, Object>> mine() {
     List<UUID> sellerIds = ownership.activeSellerIdsWithPermission("product:submit");
@@ -100,12 +150,12 @@ public class CatalogSubmissionService {
     String placeholders = String.join(",", java.util.Collections.nCopies(sellerIds.size(), "?"));
     Object[] args = sellerIds.toArray();
     String sql = """
-      SELECT id,'BRAND' AS "resourceType",name,slug,approval_status AS status,
+      SELECT id,'BRAND' AS "resourceType",name,slug,description,NULL::uuid AS "parentCategoryId",0 AS "displayOrder",approval_status AS status,
         submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
         submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
       FROM brands WHERE submitted_by_seller_id IN (%s)
       UNION ALL
-      SELECT id,'CATEGORY' AS "resourceType",name,slug,approval_status AS status,
+      SELECT id,'CATEGORY' AS "resourceType",name,slug,description,parent_category_id AS "parentCategoryId",display_order AS "displayOrder",approval_status AS status,
         submitted_by_seller_id AS "sellerId",rejection_reason AS "rejectionReason",
         submitted_at AS "submittedAt",reviewed_at AS "reviewedAt"
       FROM categories WHERE submitted_by_seller_id IN (%s)
@@ -121,5 +171,11 @@ public class CatalogSubmissionService {
     return Boolean.TRUE.equals(jdbc.queryForObject(
       "SELECT EXISTS(SELECT 1 FROM " + table + " WHERE lower(slug)=lower(?))",
       Boolean.class, slug));
+  }
+
+  private boolean existsSlugExcept(String table, String slug, UUID id) {
+    return Boolean.TRUE.equals(jdbc.queryForObject(
+      "SELECT EXISTS(SELECT 1 FROM " + table + " WHERE lower(slug)=lower(?) AND id<>?)",
+      Boolean.class, slug, id));
   }
 }

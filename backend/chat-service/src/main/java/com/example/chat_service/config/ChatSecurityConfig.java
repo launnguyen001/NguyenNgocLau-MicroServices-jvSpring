@@ -19,9 +19,12 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.client.RestClient;
 
 @Configuration
 public class ChatSecurityConfig {
+  @Bean RestClient.Builder chatRestClientBuilder() { return RestClient.builder(); }
+
   @Bean SecretKey chatJwtSecretKey(@Value("${security.jwt.secret-base64}") String value) {
     byte[] secret=Base64.getDecoder().decode(value);
     if(secret.length<32) throw new IllegalStateException("JWT secret must contain at least 256 bits.");

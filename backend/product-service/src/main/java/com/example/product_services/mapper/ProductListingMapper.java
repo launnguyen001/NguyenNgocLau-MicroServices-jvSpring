@@ -33,7 +33,8 @@ public class ProductListingMapper {
       e.getDescription(),
       e.getListingStatus(),
       e.getCreatedAt(),
-      e.getUpdatedAt()
+      e.getUpdatedAt(),
+      e.getRejectionReason()
     );
   }
 }

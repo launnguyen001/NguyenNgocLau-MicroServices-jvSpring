@@ -42,12 +42,12 @@ public class SellerOwnershipGuard {
   public void requireSellerPermission(UUID sellerId, String permission) {
     if (isAdministrator()) return;
     Authentication authentication = authentication();
-    if (!(authentication instanceof JwtAuthenticationToken jwt) || !isSeller()) {
+    if (!(authentication instanceof JwtAuthenticationToken jwt)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller access is required");
     }
     UUID userId = currentUserId(jwt);
-    if (!sellerIdsFromToken(jwt).contains(sellerId) ||
-        !userServiceClient.hasSellerPermission(sellerId, userId, permission)) {
+    boolean hasPermission = userServiceClient.hasSellerPermission(sellerId, userId, permission);
+    if (!hasPermission) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,
         "The seller membership does not grant " + permission + " for this resource");
     }
@@ -64,10 +64,16 @@ public class SellerOwnershipGuard {
   public void requireCanViewListing(ProductListingEntity listing) {
     if (isAdministrator()) return;
     Authentication authentication = authentication();
-    if (isSeller() && authentication instanceof JwtAuthenticationToken jwt) {
-      if (sellerIdsFromToken(jwt).contains(listing.getSellerId())) {
-        UUID userId = currentUserId(jwt);
-        if (userServiceClient.hasSellerPermission(listing.getSellerId(), userId, "listing:read")) return;
+    if (authentication instanceof JwtAuthenticationToken jwt) {
+      UUID userId = currentUserId(jwt);
+      if (userServiceClient.hasSellerPermission(listing.getSellerId(), userId, "listing:read")) {
+        return;
+      }
+      // Authenticated but not a member with read access: only public listings are visible.
+      if ("APPROVED".equals(listing.getListingStatus()) &&
+          products.isPublicProduct(listing.getProductId()) &&
+          skus.existsByListingIdAndSkuStatus(listing.getId(), "ACTIVE")) {
+        return;
       }
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found");
     }

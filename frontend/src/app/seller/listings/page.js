@@ -22,7 +22,7 @@ import { useSeller } from "@/lib/seller-context";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
 
 const PAGE_SIZE = 10;
-const EDITABLE = new Set(["DRAFT", "REJECTED"]);
+const EDITABLE = new Set(["DRAFT", "REJECTED", "SUSPENDED"]);
 
 export default function SellerListingsPage() {
   const { seller, role } = useSeller();
@@ -197,6 +197,7 @@ export default function SellerListingsPage() {
             <option value="APPROVED">APPROVED</option>
             <option value="PAUSED">PAUSED</option>
             <option value="REJECTED">REJECTED</option>
+            <option value="SUSPENDED">SUSPENDED</option>
             <option value="ARCHIVED">ARCHIVED</option>
           </Select>
           <div className="text-sm text-slate-500 sm:text-right">
@@ -259,6 +260,7 @@ export default function SellerListingsPage() {
                         </td>
                         <td>
                           <StatusBadge status={listing.listingStatus} />
+                          {listing.rejectionReason && <p className="mt-1 max-w-xs text-xs text-rose-600">{listing.rejectionReason}</p>}
                         </td>
                         <td className="text-xs text-slate-500">
                           {formatDateTime(listing.updatedAt)}

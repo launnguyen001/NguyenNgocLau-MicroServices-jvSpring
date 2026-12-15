@@ -35,7 +35,7 @@ class NotificationEventConsumerTest {
   }
 
   @Test void persistsAndPushesNotificationForUserRecipient(){
-    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null,null));
     when(notifications.existsByEventIdAndRecipientId(eventId,recipient.toString())).thenReturn(false);
     when(preferences.findByUserId(recipient.toString())).thenReturn(Optional.empty());
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
@@ -56,7 +56,7 @@ class NotificationEventConsumerTest {
 
   @Test void createsCustomerNotificationFromOrderOutboxEvent(){
     String orderId=UUID.randomUUID().toString();
-    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null,null));
     when(notifications.existsByEventIdAndRecipientId(eventId,recipient.toString())).thenReturn(false);
     when(preferences.findByUserId(recipient.toString())).thenReturn(Optional.empty());
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
@@ -75,9 +75,9 @@ class NotificationEventConsumerTest {
   @Test void shipmentStatusNotifiesCustomerAndSellerMembers(){
     UUID sellerId=UUID.randomUUID();
     UUID sellerUserId=UUID.randomUUID();
-    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null,null));
     when(directory.sellerRecipients(sellerId)).thenReturn(java.util.List.of(
-      new UserDirectoryClient.UserSnapshot(sellerUserId,"Seller owner",null)));
+      new UserDirectoryClient.UserSnapshot(sellerUserId,"Seller owner",null,null)));
     when(notifications.existsByEventIdAndRecipientId(anyString(),anyString())).thenReturn(false);
     when(preferences.findByUserId(anyString())).thenReturn(Optional.empty());
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
@@ -97,7 +97,7 @@ class NotificationEventConsumerTest {
 
   @Test void ignoresDuplicateEventRecipientPair(){
     when(notifications.existsByEventIdAndRecipientId(eventId,recipient.toString())).thenReturn(true);
-    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null));
+    when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null,null));
     String event="""
       {"eventId":"%s","eventType":"user.registered.v1","aggregateType":"USER","aggregateId":"%s",
        "payload":{"userId":"%s","displayName":"Customer"},"recipient":{"type":"USER","userId":"%s"}}

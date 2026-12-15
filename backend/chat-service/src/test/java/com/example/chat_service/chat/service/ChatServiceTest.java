@@ -34,7 +34,7 @@ class ChatServiceTest {
   @Test void createsDeterministicPrivateConversation(){
     UUID actor=UUID.fromString("00000000-0000-0000-0000-000000000002");
     UUID peer=UUID.fromString("00000000-0000-0000-0000-000000000001");
-    when(directory.getUser(any(UUID.class))).thenReturn(new UserDirectoryClient.UserSnapshot(peer,"Peer",null));
+    when(directory.getUser(any(UUID.class))).thenReturn(new UserDirectoryClient.UserSnapshot(peer,"Peer",null,null));
     when(rooms.findByConversationKey(peer+":"+actor)).thenReturn(Optional.empty());
     when(rooms.save(any(ChatRoomDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
     when(readStates.findByRoomIdAndUserId(anyString(),anyString())).thenReturn(Optional.empty());

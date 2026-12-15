@@ -32,7 +32,7 @@ export default function NotificationBell() {
       url: process.env.NEXT_PUBLIC_CHAT_WS_URL || "ws://127.0.0.1:8086/ws",
       token: session.accessToken,
       destinations: ["/user/queue/notifications"],
-      onMessage: () => setCount((value) => value + 1),
+      onMessage: () => window.dispatchEvent(new Event("notifications:refresh")),
     });
   }, [session?.accessToken]);
 

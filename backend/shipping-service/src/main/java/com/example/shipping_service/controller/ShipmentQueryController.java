@@ -3,7 +3,9 @@ package com.example.shipping_service.controller;
 
 
 import com.example.shipping_service.repository.ShipmentRepository;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 
 @RestController

@@ -2,7 +2,9 @@ package com.example.product_services.controller;
 import com.example.product_services.service.CatalogModerationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -17,6 +19,8 @@ public class CatalogModerationController {
   if(page<0||size<1||size>100)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"page must be >= 0 and size must be between 1 and 100.");
   return service.list(resource,status,size,Math.multiplyExact(page,size));
  }
+ @GetMapping("/pending-counts")
+ public Map<String,Long> pendingCounts(){return service.pendingCounts();}
  @PatchMapping("/{resource}/{id}")
  public Map<String,Object> moderate(@PathVariable String resource,@PathVariable UUID id,@Valid @RequestBody ModerationRequest request){
   var authentication=SecurityContextHolder.getContext().getAuthentication();

@@ -5,7 +5,8 @@ package com.example.order_service.event;
 import com.example.order_service.entity.OrderEntity;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 
 public record OrderEvent(UUID eventId, UUID orderId, UUID customerId, String customerEmail, String status, String eventType,
   Instant occurredAt, BigDecimal subtotal, long shippingFee, String shippingProvider,

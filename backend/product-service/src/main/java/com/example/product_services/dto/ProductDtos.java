@@ -51,7 +51,7 @@ public final class ProductDtos {
   ) {}
 
   public record ApprovalRequest(
-    @NotBlank @Pattern(regexp = "DRAFT|PENDING_REVIEW|APPROVED|REJECTED") String approvalStatus,
+    @NotBlank @Pattern(regexp = "DRAFT|PENDING_REVIEW|APPROVED|REJECTED|SUSPENDED") String approvalStatus,
     @Size(max = 2000) String rejectionReason
   ) {}
 

@@ -5,7 +5,8 @@ import com.example.product_services.dto.SkuDtos;
 import com.example.product_services.entity.*;
 import com.example.product_services.mapper.SkuMapper;
 import com.example.product_services.repository.*;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -127,13 +128,9 @@ public class SkuService {
   private ProductListingEntity ensureEditable(UUID id) {
     ProductListingEntity l = ensureExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
-    if (!sellerOwnershipGuard.isAdministrator() && (
-      !"DRAFT".equals(l.getListingStatus()) &&
-      !"REJECTED".equals(l.getListingStatus())
-    )) throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
-      "SKUs can only be changed on draft or rejected listings"
-    );
+    if (!sellerOwnershipGuard.isAdministrator() && "APPROVED".equals(l.getListingStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Approved listings cannot be edited");
+    }
     return l;
   }
 

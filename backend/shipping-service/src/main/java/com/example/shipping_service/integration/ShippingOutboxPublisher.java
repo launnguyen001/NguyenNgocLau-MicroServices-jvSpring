@@ -1,6 +1,6 @@
 package com.example.shipping_service.integration;
 
-import java.util.*;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;

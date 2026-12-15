@@ -4,7 +4,8 @@ import com.example.product_services.dto.ListingMediaDtos;
 import com.example.product_services.entity.*;
 import com.example.product_services.mapper.ListingMediaMapper;
 import com.example.product_services.repository.*;
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -92,13 +93,9 @@ public class ListingMediaService {
   private void ensureEditable(UUID id) {
     ProductListingEntity l = ensureListingExists(id);
     sellerOwnershipGuard.requireActiveMembership(l.getSellerId());
-    if (!sellerOwnershipGuard.isAdministrator() && (
-      !"DRAFT".equals(l.getListingStatus()) &&
-      !"REJECTED".equals(l.getListingStatus())
-    )) throw new ResponseStatusException(
-      HttpStatus.CONFLICT,
-      "Media can only be changed on draft or rejected listings"
-    );
+    if (!sellerOwnershipGuard.isAdministrator() && "APPROVED".equals(l.getListingStatus())) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Approved listings cannot be edited");
+    }
   }
 
   private ProductListingEntity ensureListingExists(UUID id) {

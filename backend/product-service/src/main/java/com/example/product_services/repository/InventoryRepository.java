@@ -2,7 +2,10 @@ package com.example.product_services.repository;
 
 import com.example.product_services.entity.InventoryEntity;
 import jakarta.persistence.LockModeType;
-import java.util.*;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 

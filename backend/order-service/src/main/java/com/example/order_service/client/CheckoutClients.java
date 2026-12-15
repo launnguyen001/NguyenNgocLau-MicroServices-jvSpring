@@ -2,7 +2,8 @@ package com.example.order_service.client;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.*;
+import java.util.Map;
+import java.util.UUID;
 import com.example.order_service.dto.OrderDtos;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;

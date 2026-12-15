@@ -17,4 +17,5 @@ public final class ChatDtos {
   public record ConversationResponse(String id,String roomType,String name,List<ParticipantResponse> participants,String lastMessagePreview,Instant lastMessageAt,long unreadCount,Instant createdAt,Instant updatedAt){}
   public record MessageResponse(String id,String roomId,String senderId,String content,Instant createdAt,Instant editedAt,Instant deletedAt){}
   public record ChatRealtimeEvent(String type,String roomId,MessageResponse message,String actorId,Instant occurredAt){}
+  public record PresenceResponse(String userId,boolean online,Instant lastSeenAt){}
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/icons";
 import {
   Alert,
@@ -23,6 +23,49 @@ import { useSeller } from "@/lib/seller-context";
 import { formatNumber, shortId } from "@/lib/format";
 
 const PAGE_SIZE = 12;
+
+function slugify(value) {
+  return (value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function ProductSlugSync({ values, update, resetKey }) {
+  const touchedRef = useRef(false);
+  const prevNameRef = useRef("");
+
+  useEffect(() => {
+    const name = values?.name || "";
+    const slug = values?.slug || "";
+    touchedRef.current = Boolean(slug) && slug !== slugify(name);
+    prevNameRef.current = name;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
+
+  useEffect(() => {
+    const name = values?.name || "";
+    const slug = values?.slug || "";
+    const expected = slugify(name);
+
+    // If slug changed while name stayed the same, treat as manual edit.
+    if (name === prevNameRef.current && slug !== expected) {
+      touchedRef.current = slug !== "";
+      // If user cleared slug manually, allow auto-fill again.
+      if (slug === "") touchedRef.current = false;
+    }
+
+    if (!touchedRef.current && slug !== expected) {
+      update("slug", expected);
+    }
+    prevNameRef.current = name;
+  }, [values?.name, values?.slug, update]);
+
+  return null;
+}
 
 export default function SellerProductsPage() {
   const { seller, role } = useSeller();
@@ -220,11 +263,11 @@ export default function SellerProductsPage() {
                     </div>
                     {product.rejectionReason && (
                       <div className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">
-                        Lý do từ chối: {product.rejectionReason}
+                        Phản hồi kiểm duyệt: {product.rejectionReason}
                       </div>
                     )}
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                      {canManage && product.submittedBySellerId === sellerId && product.approvalStatus === "REJECTED" && (
+                      {canManage && product.submittedBySellerId === sellerId && ["REJECTED", "SUSPENDED"].includes(product.approvalStatus) && (
                         <Button size="sm" variant="secondary" onClick={() => { setEditingSubmission(product); setSubmissionOpen(true); }}>
                           <Icon name="edit" size={14} /> Sửa & gửi lại
                         </Button>
@@ -288,16 +331,16 @@ export default function SellerProductsPage() {
       {canManage && <EntityFormModal
         open={submissionOpen}
         onClose={() => { setSubmissionOpen(false); setEditingSubmission(null); }}
-        title={editingSubmission ? "Sửa product bị từ chối" : "Đề xuất product vào catalog"}
+        title={editingSubmission ? "Sửa product cần cập nhật" : "Đề xuất product vào catalog"}
         description={editingSubmission ? "Cập nhật nội dung và gửi lại để admin duyệt." : "Admin sẽ kiểm tra thông tin trước khi duyệt. Product đã duyệt trở thành template catalog dùng chung; listing và SKU của cửa hàng được tạo riêng sau đó."}
         fields={[
           { name: "brandId", label: "Thương hiệu", type: "select", required: true, options: approvedBrands.map((brand) => ({ value: brand.id, label: brand.name })) },
           { name: "categoryId", label: "Danh mục", type: "select", required: true, options: approvedCategories.map((category) => ({ value: category.id, label: category.name })) },
           { name: "name", label: "Tên product", required: true, fullWidth: true },
-          { name: "slug", label: "Slug", required: true, fullWidth: true, help: "Dùng chữ thường, số và dấu gạch ngang; slug phải duy nhất." },
+          { name: "slug", label: "Slug", required: true, fullWidth: true, help: "Dùng chữ thường, số và dấu gạch ngang; slug sẽ tự điền từ tên (có thể chỉnh)." },
           { name: "description", label: "Mô tả tham khảo", type: "textarea", rows: 4, fullWidth: true },
         ]}
-        initialValues={{ brandId: editingSubmission?.brandId || "", categoryId: editingSubmission?.categoryId || "", name: editingSubmission?.name || "", slug: editingSubmission?.slug || "", description: editingSubmission?.description || "" }}
+        initialValues={{ brandId: editingSubmission?.brandId || "", categoryId: editingSubmission?.categoryId || "", name: editingSubmission?.name || "", slug: editingSubmission?.slug || "", description: editingSubmission?.description || "", __slugTouched: Boolean(editingSubmission?.slug) }}
         size="lg"
         submitLabel="Gửi admin duyệt"
         onSubmit={async (values) => {
@@ -305,9 +348,9 @@ export default function SellerProductsPage() {
             sellerId,
             brandId: values.brandId,
             categoryId: values.categoryId,
-            name: values.name.trim(),
-            slug: values.slug.trim(),
-            description: values.description.trim() || null,
+            name: (values.name || "").trim(),
+            slug: (values.slug || "").trim() || slugify(values.name || ""),
+            description: (values.description || "").trim() || null,
           };
           if (editingSubmission) {
             await api.product.put(`/products/${editingSubmission.id}/submission`, payload);
@@ -319,7 +362,15 @@ export default function SellerProductsPage() {
           }
           await data.reload();
         }}
-      />}
+      >
+        {({ values, update }) => (
+          <ProductSlugSync
+            values={values}
+            update={update}
+            resetKey={`${submissionOpen ? "open" : "closed"}-${editingSubmission?.id || "new"}`}
+          />
+        )}
+      </EntityFormModal>}
 
       {canManage && <EntityFormModal
         open={Boolean(creatingProduct)}

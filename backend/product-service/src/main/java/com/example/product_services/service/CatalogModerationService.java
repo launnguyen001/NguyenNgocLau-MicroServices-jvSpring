@@ -2,7 +2,11 @@ package com.example.product_services.service;
 
 import com.example.product_services.dto.ProductDtos;
 import com.example.product_services.dto.ProductListingDtos;
-import java.util.*;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -33,7 +37,7 @@ public class CatalogModerationService {
       : status.toUpperCase(Locale.ROOT);
     return switch (resource) {
       case "brands" -> {
-        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED"));
+        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED", "SUSPENDED"));
         yield jdbc.queryForList("""
           SELECT id,name,slug,approval_status AS "status",is_active AS active,
             submitted_by_seller_id AS "submittedBySellerId", rejection_reason AS "reason",
@@ -42,7 +46,7 @@ public class CatalogModerationService {
           """, state, limit, offset);
       }
       case "categories" -> {
-        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED"));
+        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED", "SUSPENDED"));
         yield jdbc.queryForList("""
           SELECT id,parent_category_id AS "parentCategoryId",name,slug,approval_status AS "status",
             is_active AS active,submitted_by_seller_id AS "submittedBySellerId",
@@ -51,7 +55,7 @@ public class CatalogModerationService {
           """, state, limit, offset);
       }
       case "products" -> {
-        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED"));
+        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED", "SUSPENDED"));
         yield jdbc.queryForList("""
           SELECT id,brand_id AS "brandId",category_id AS "categoryId",name,slug,description,
             approval_status AS "status",is_active AS active,submitted_by_seller_id AS "submittedBySellerId",
@@ -60,7 +64,7 @@ public class CatalogModerationService {
           """, state, limit, offset);
       }
       case "listings" -> {
-        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED", "PAUSED", "ARCHIVED"));
+        require(state, Set.of("PENDING_REVIEW", "REJECTED", "APPROVED", "PAUSED", "SUSPENDED", "ARCHIVED"));
         yield jdbc.queryForList("""
           SELECT id,product_id AS "productId",seller_id AS "sellerId",title,description,
             listing_status AS "status",rejection_reason AS "reason",
@@ -81,13 +85,29 @@ public class CatalogModerationService {
     };
   }
 
+  @Transactional(readOnly = true)
+  public Map<String,Long> pendingCounts() {
+    return Map.of(
+      "brands", countPending("brands", "approval_status", "PENDING_REVIEW"),
+      "categories", countPending("categories", "approval_status", "PENDING_REVIEW"),
+      "products", countPending("products", "approval_status", "PENDING_REVIEW"),
+      "listings", countPending("product_listings", "listing_status", "PENDING_REVIEW"),
+      "reviews", countPending("reviews", "review_status", "PENDING")
+    );
+  }
+
+  private long countPending(String table, String statusColumn, String status) {
+    Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + statusColumn + "=?", Long.class, status);
+    return count == null ? 0L : count;
+  }
+
   public Map<String,Object> moderate(String resource, UUID id, String nextStatus, String reason, UUID actorId) {
     String status = nextStatus == null ? "" : nextStatus.toUpperCase(Locale.ROOT);
-    if (!Set.of("APPROVED", "REJECTED").contains(status)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Moderation status must be APPROVED or REJECTED.");
+    if (!Set.of("APPROVED", "REJECTED", "SUSPENDED").contains(status)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Moderation status must be APPROVED, REJECTED, or SUSPENDED.");
     }
-    if ("REJECTED".equals(status) && (reason == null || reason.isBlank())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection reason is required.");
+    if (("REJECTED".equals(status) || "SUSPENDED".equals(status)) && (reason == null || reason.isBlank())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required for rejection or suspension.");
     }
     return switch (resource) {
       case "products" -> {
@@ -100,7 +120,10 @@ public class CatalogModerationService {
       }
       case "brands" -> moderateSimpleCatalog("brands", "approval_status", id, status, reason, actorId);
       case "categories" -> moderateSimpleCatalog("categories", "approval_status", id, status, reason, actorId);
-      case "reviews" -> moderateReview(id, status, reason, actorId);
+      case "reviews" -> {
+        if ("SUSPENDED".equals(status)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reviews cannot be suspended.");
+        yield moderateReview(id, status, reason, actorId);
+      }
       default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown moderation resource.");
     };
   }
@@ -119,10 +142,11 @@ public class CatalogModerationService {
           "Parent category must be approved and active before this category can be approved.");
       }
     }
+    String allowedCurrentStates = "SUSPENDED".equals(status) ? "'APPROVED'" : "'PENDING_REVIEW','REJECTED','SUSPENDED'";
     int changed = jdbc.update("UPDATE " + table + " SET " + statusColumn +
       "=?,reviewed_at=now(),reviewed_by_user_id=?,rejection_reason=?,updated_at=now() " +
-      "WHERE id=? AND " + statusColumn + " IN ('PENDING_REVIEW','REJECTED')",
-      status, actorId, "REJECTED".equals(status) ? reason.trim() : null, id);
+      "WHERE id=? AND " + statusColumn + " IN (" + allowedCurrentStates + ")",
+      status, actorId, ("REJECTED".equals(status) || "SUSPENDED".equals(status)) ? reason.trim() : null, id);
     if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
       "Record does not exist or is not in a moderatable state.");
     Map<String,Object> result = jdbc.queryForMap("SELECT id,name,submitted_by_seller_id AS seller_id," + statusColumn + " AS status,updated_at AS \"updatedAt\" FROM " + table + " WHERE id=?", id);
@@ -131,7 +155,7 @@ public class CatalogModerationService {
       String eventType = ("brands".equals(table) ? "brand." : "category.") + status.toLowerCase(Locale.ROOT) + ".v1";
       eventOutbox.enqueue(eventType, "brands".equals(table) ? "BRAND" : "CATEGORY", id,
         Map.of("resourceId", id, "name", String.valueOf(result.get("name")), "sellerId", sellerId, "status", status,
-          "reason", "REJECTED".equals(status) ? reason.trim() : ""),
+          "reason", ("REJECTED".equals(status) || "SUSPENDED".equals(status)) ? reason.trim() : ""),
         Map.of("type", "SELLER_MEMBERS", "sellerId", sellerId));
     }
     afterCommit(() -> { if ("brands".equals(table)) listingSearch.reindexByBrandId(id); else listingSearch.reindexByCategoryId(id); });

@@ -110,9 +110,11 @@ OpenSearch connect/read timeouts are configurable with `OPENSEARCH_CONNECT_TIMEO
 
 Admin-only moderation endpoints (ROLE_ADMIN):
 
+- GET /api/v1/admin/moderation/pending-counts returns exact pending totals for brands, categories, products, listings, and reviews.
 - GET /api/v1/admin/moderation/brands?status=PENDING_REVIEW&page=0&size=20
 - GET /api/v1/admin/moderation/categories?status=PENDING_REVIEW&page=0&size=20
 - GET /api/v1/admin/moderation/reviews?status=PENDING&page=0&size=20
-- PATCH /api/v1/admin/moderation/{brands|categories|reviews}/{id} with { "status": "APPROVED" } or { "status": "REJECTED", "reason": "..." }.
+- PATCH /api/v1/admin/moderation/{brands|categories|products|listings}/{id} with { "status": "APPROVED" }, { "status": "REJECTED", "reason": "..." }, or { "status": "SUSPENDED", "reason": "..." } when currently approved.
+- A seller may edit and resubmit their rejected or suspended brand/category/product/listing submission. Suspending an approved record removes it from public catalog/search until it is approved again.
 
 Moderation records the authenticated admin subject and timestamp. Rejection requires a reason. SKU and inventory remain separate operational aggregates.
