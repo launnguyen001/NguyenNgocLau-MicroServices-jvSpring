@@ -36,10 +36,18 @@ public class PostgresListingSearchFallback {
     BigDecimal minPrice, BigDecimal maxPrice, String currency,
     String sort, int page, int size
   ) {
+    return search(query, brandId, categoryId, sellerId, minPrice, maxPrice, null, currency, sort, page, size);
+  }
+
+  public ListingSearchService.SearchResult search(
+    String query, UUID brandId, UUID categoryId, UUID sellerId,
+    BigDecimal minPrice, BigDecimal maxPrice, Boolean onSale, String currency,
+    String sort, int page, int size
+  ) {
     MapSqlParameterSource parameters = new MapSqlParameterSource()
       .addValue("currency", currency.toUpperCase(Locale.ROOT));
     String where = whereClause(
-      query, brandId, categoryId, sellerId, minPrice, maxPrice, parameters
+      query, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, parameters
     );
 
     long total = Objects.requireNonNull(jdbc.queryForObject(
@@ -110,7 +118,7 @@ public class PostgresListingSearchFallback {
 
   private String whereClause(
     String query, UUID brandId, UUID categoryId, UUID sellerId,
-    BigDecimal minPrice, BigDecimal maxPrice, MapSqlParameterSource parameters
+    BigDecimal minPrice, BigDecimal maxPrice, Boolean onSale, MapSqlParameterSource parameters
   ) {
     StringBuilder where = new StringBuilder("""
       WHERE l.listing_status = 'APPROVED'
@@ -177,6 +185,18 @@ public class PostgresListingSearchFallback {
         )
         """);
       parameters.addValue("max_price", maxPrice);
+    }
+    if (Boolean.TRUE.equals(onSale)) {
+      where.append("""
+        AND EXISTS (
+          SELECT 1 FROM skus sale_sku
+          WHERE sale_sku.listing_id = l.id
+            AND sale_sku.sku_status = 'ACTIVE'
+            AND sale_sku.currency = :currency
+          GROUP BY sale_sku.listing_id
+          HAVING MIN(sale_sku.price) < MAX(sale_sku.price)
+        )
+        """);
     }
     return where.toString();
   }

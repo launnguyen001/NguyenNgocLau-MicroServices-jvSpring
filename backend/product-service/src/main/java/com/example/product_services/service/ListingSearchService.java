@@ -245,12 +245,20 @@ public class ListingSearchService {
     BigDecimal minPrice, BigDecimal maxPrice, String currency,
     String sort, int page, int size
   ) {
+    return search(q, brandId, categoryId, sellerId, minPrice, maxPrice, null, currency, sort, page, size);
+  }
+
+  public SearchResult search(
+    String q, UUID brandId, UUID categoryId, UUID sellerId,
+    BigDecimal minPrice, BigDecimal maxPrice, Boolean onSale, String currency,
+    String sort, int page, int size
+  ) {
     long now = System.nanoTime();
     if (now < retryOpenSearchAtNanos.get()) {
-      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     }
     if (!openSearchProbeInProgress.compareAndSet(false, true)) {
-      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     }
 
     try {
@@ -266,6 +274,14 @@ public class ListingSearchService {
       if (maxPrice != null) filters.add(Map.of("range", Map.of(
         "priceMinByCurrency." + currencyCode, Map.of("lte", maxPrice)
       )));
+      // "Đang giảm giá": no explicit discount field in schema; use price spread (min < max) as a best-effort signal.
+      if (Boolean.TRUE.equals(onSale)) {
+        filters.add(Map.of("script", Map.of("script", Map.of(
+          "lang", "painless",
+          "source", "def f=params.f; def minK=f+'.'+params.c; def maxK='priceMaxByCurrency.'+params.c; if(!doc.containsKey(minK)||!doc.containsKey(maxK)||doc[minK].size()==0||doc[maxK].size()==0) return false; return doc[maxK].value > doc[minK].value;",
+          "params", Map.of("f", "priceMinByCurrency", "c", currencyCode)
+        ))));
+      }
 
       Map<String, Object> query = q == null || q.isBlank()
         ? Map.of("match_all", Map.of())
@@ -304,7 +320,7 @@ public class ListingSearchService {
         System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(circuitOpenMillis)
       );
       log.warn("OpenSearch unavailable; opening search circuit for {} ms and using PostgreSQL", circuitOpenMillis, ex);
-      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+      return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     } finally {
       openSearchProbeInProgress.set(false);
     }
@@ -312,11 +328,11 @@ public class ListingSearchService {
 
   private SearchResult fallbackSearch(
     String q, UUID brandId, UUID categoryId, UUID sellerId,
-    BigDecimal minPrice, BigDecimal maxPrice, String currency,
+    BigDecimal minPrice, BigDecimal maxPrice, Boolean onSale, String currency,
     String sort, int page, int size
   ) {
     return postgresFallback.search(
-      q, brandId, categoryId, sellerId, minPrice, maxPrice,
+      q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale,
       currency, sort, page, size
     );
   }

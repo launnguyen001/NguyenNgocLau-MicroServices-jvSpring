@@ -25,6 +25,7 @@ public class ListingSearchController {
     @RequestParam(required = false) UUID sellerId,
     @RequestParam(required = false) BigDecimal minPrice,
     @RequestParam(required = false) BigDecimal maxPrice,
+    @RequestParam(required = false) Boolean onSale,
     @RequestParam(defaultValue = "VND") String currency,
     @RequestParam(defaultValue = "relevance") String sort,
     @RequestParam(defaultValue = "0") int page,
@@ -46,7 +47,7 @@ public class ListingSearchController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unsupported sort value");
     }
     try {
-      return search.search(q, brandId, categoryId, sellerId, minPrice, maxPrice, currency, sort, page, size);
+      return search.search(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     } catch (RuntimeException ex) {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Listing search is unavailable", ex);
     }
