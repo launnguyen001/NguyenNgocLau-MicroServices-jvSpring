@@ -46,6 +46,10 @@ export default function SellerStorefrontPage() {
   const [categoryId, setCategoryId] = useState("");
   const [brandId, setBrandId] = useState("");
   const [sort, setSort] = useState("newest");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [priceDraft, setPriceDraft] = useState({ min: "", max: "" });
+  const [onSale, setOnSale] = useState(false);
   const [page, setPage] = useState(0);
   const [copied, setCopied] = useState(false);
 
@@ -177,7 +181,11 @@ export default function SellerStorefrontPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [statusTab, search, categoryId, brandId, sort, resolvedSellerId]);
+  }, [statusTab, search, categoryId, brandId, sort, minPrice, maxPrice, onSale, resolvedSellerId]);
+
+  useEffect(() => {
+    setPriceDraft({ min: minPrice, max: maxPrice });
+  }, [minPrice, maxPrice]);
 
   const categoryMap = useMemo(() => {
     const map = new Map();
@@ -195,10 +203,17 @@ export default function SellerStorefrontPage() {
 
   const sellerCategories = useMemo(() => {
     const ids = new Set(
-      items.map((item) => item.product.categoryId).filter(Boolean),
+      items
+        .filter((item) => !brandId || item.product.brandId === brandId)
+        .filter((item) => !search.trim() || `${item.product.name} ${item.listing.title || ""} ${item.listing.description || ""} ${item.skus.map((sku) => sku.sellerSku).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
+        .filter((item) => !minPrice || item.maxPrice == null || item.maxPrice >= Number(minPrice))
+        .filter((item) => !maxPrice || item.minPrice == null || item.minPrice <= Number(maxPrice))
+        .filter((item) => !onSale || (item.minPrice != null && item.maxPrice != null && item.maxPrice > item.minPrice))
+        .map((item) => item.product.categoryId)
+        .filter(Boolean),
     );
     return (catalog.data?.categories || []).filter((item) => ids.has(item.id));
-  }, [items, catalog.data]);
+  }, [items, catalog.data, brandId, search, minPrice, maxPrice, onSale]);
 
   const sellerBrands = useMemo(() => {
     const ids = new Set(
@@ -224,6 +239,9 @@ export default function SellerStorefrontPage() {
       if (statusTab === "OTHER" && item.isApproved) return false;
       if (categoryId && item.product.categoryId !== categoryId) return false;
       if (brandId && item.product.brandId !== brandId) return false;
+      if (minPrice && item.maxPrice != null && item.maxPrice < Number(minPrice)) return false;
+      if (maxPrice && item.minPrice != null && item.minPrice > Number(maxPrice)) return false;
+      if (onSale && !(item.minPrice != null && item.maxPrice != null && item.maxPrice > item.minPrice)) return false;
       if (needle) {
         const skuText = item.skus.map((sku) => sku.sellerSku).join(" ");
         const haystack = `${item.product.name} ${item.listing.title || ""} ${
@@ -303,8 +321,28 @@ export default function SellerStorefrontPage() {
   }
 
   const hasActiveFilter = Boolean(
-    search.trim() || categoryId || brandId || statusTab !== "ALL",
+    search.trim() || categoryId || brandId || minPrice || maxPrice || onSale || statusTab !== "ALL",
   );
+
+  const clearFilters = () => {
+    setStatusTab("ALL");
+    setSearch("");
+    setCategoryId("");
+    setBrandId("");
+    setMinPrice("");
+    setMaxPrice("");
+    setPriceDraft({ min: "", max: "" });
+    setOnSale(false);
+    setSort("newest");
+  };
+
+  const applyPriceFilter = () => {
+    const min = priceDraft.min.trim();
+    const max = priceDraft.max.trim();
+    if (min && max && Number(min) > Number(max)) return;
+    setMinPrice(min);
+    setMaxPrice(max);
+  };
 
   return (
     <div className="shop-container py-8 lg:py-10">
@@ -457,79 +495,85 @@ export default function SellerStorefrontPage() {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1 lg:max-w-sm">
-            <Icon
-              name="search"
-              size={16}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="input h-10 pl-9"
-              placeholder="Tìm sản phẩm hoặc mã SKU trong shop…"
-              aria-label="Tìm sản phẩm trong shop"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Select
-              value={categoryId}
-              onChange={(event) => setCategoryId(event.target.value)}
-              className="h-10 w-auto min-w-40 py-2"
-              aria-label="Lọc theo danh mục"
-            >
-              <option value="">Tất cả danh mục</option>
-              {sellerCategories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              value={brandId}
-              onChange={(event) => setBrandId(event.target.value)}
-              className="h-10 w-auto min-w-40 py-2"
-              aria-label="Lọc theo thương hiệu"
-            >
-              <option value="">Tất cả thương hiệu</option>
-              {sellerBrands.map((brand) => (
-                <option key={brand.id} value={brand.id}>
-                  {brand.name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              className="h-10 w-auto min-w-40 py-2"
-              aria-label="Sắp xếp sản phẩm"
-            >
-              <option value="newest">Mới cập nhật</option>
-              <option value="price_asc">Giá thấp đến cao</option>
-              <option value="price_desc">Giá cao đến thấp</option>
-              <option value="name_asc">Tên A → Z</option>
-            </Select>
-
+        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-slate-900">Bộ lọc sản phẩm</div>
+              <p className="mt-0.5 text-xs text-slate-500">Chọn thương hiệu trước để thu hẹp danh mục; giá được tính theo khoảng giá SKU của gian hàng.</p>
+            </div>
             {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStatusTab("ALL");
-                  setSearch("");
-                  setCategoryId("");
-                  setBrandId("");
-                }}
-                className="px-2 text-xs font-semibold text-rose-600 hover:text-rose-700"
-              >
-                Xoá lọc
+              <button type="button" onClick={clearFilters} className="text-xs font-semibold text-rose-600 hover:text-rose-700">
+                Xoá tất cả bộ lọc
               </button>
             )}
           </div>
+
+          <div className="mt-3">
+            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Thương hiệu</div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <button type="button" onClick={() => { setBrandId(""); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", !brandId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50")}>Tất cả</button>
+              {sellerBrands.map((brand) => {
+                const active = brandId === brand.id;
+                return <button key={brand.id} type="button" onClick={() => { setBrandId(active ? "" : brand.id); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50")}>{brand.name}</button>;
+              })}
+            </div>
+          </div>
+
+          <div className="mt-2 border-t border-slate-100 pt-2.5">
+            <div className="mb-1.5 flex items-center gap-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">2. Danh mục</div>
+              {brandId && <span className="text-[11px] text-slate-400">(theo thương hiệu đã chọn)</span>}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <button type="button" onClick={() => setCategoryId("")} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", !categoryId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>Tất cả danh mục</button>
+              {sellerCategories.map((category) => {
+                const active = categoryId === category.id;
+                return <button key={category.id} type="button" onClick={() => setCategoryId(active ? "" : category.id)} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>{category.name}</button>;
+              })}
+              {brandId && sellerCategories.length === 0 && <span className="px-1 py-1.5 text-sm text-slate-400">Không có danh mục phù hợp.</span>}
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Sắp xếp</div>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { value: "newest", label: "Mới cập nhật" },
+                  { value: "price_asc", label: "Giá thấp đến cao" },
+                  { value: "price_desc", label: "Giá cao đến thấp" },
+                  { value: "name_asc", label: "Tên A → Z" },
+                ].map((option) => <button key={option.value} type="button" onClick={() => setSort(option.value)} className={cn("rounded-lg border px-3 py-2 text-sm font-medium transition", sort === option.value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>{option.label}</button>)}
+                <button type="button" onClick={() => setOnSale((value) => !value)} className={cn("rounded-lg border px-3 py-2 text-sm font-medium transition", onSale ? "border-rose-500 bg-rose-50 text-rose-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>
+                  <span className="inline-flex items-center gap-1.5"><Icon name="tag" size={14} />Đang giảm giá</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Khoảng giá (VND)</div>
+              <div className="flex items-center gap-2">
+                <input type="number" min="0" inputMode="numeric" value={priceDraft.min} onChange={(event) => setPriceDraft((prev) => ({ ...prev, min: event.target.value }))} className="input" placeholder="Từ" aria-label="Giá tối thiểu" />
+                <span className="text-slate-400">—</span>
+                <input type="number" min="0" inputMode="numeric" value={priceDraft.max} onChange={(event) => setPriceDraft((prev) => ({ ...prev, max: event.target.value }))} className="input" placeholder="Đến" aria-label="Giá tối đa" />
+              </div>
+              {priceDraft.min && priceDraft.max && Number(priceDraft.min) > Number(priceDraft.max) && <p className="mt-1 text-xs text-rose-600">Giá tối thiểu không được lớn hơn giá tối đa.</p>}
+            </div>
+
+            <div className="flex gap-2">
+              <Button type="button" variant="secondary" onClick={applyPriceFilter} disabled={Boolean(priceDraft.min && priceDraft.max && Number(priceDraft.min) > Number(priceDraft.max))}>Áp dụng giá</Button>
+            </div>
+          </div>
         </div>
+
+        {(brandId || categoryId || minPrice || maxPrice || onSale) && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {brandId && <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-600/15">Thương hiệu: {brandMap.get(brandId)?.name || "Đã chọn"}<button type="button" onClick={() => { setBrandId(""); setCategoryId(""); }} aria-label="Bỏ lọc thương hiệu"><Icon name="close" size={13} /></button></span>}
+            {categoryId && <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-300">Danh mục: {categoryMap.get(categoryId)?.name || "Đã chọn"}<button type="button" onClick={() => setCategoryId("")} aria-label="Bỏ lọc danh mục"><Icon name="close" size={13} /></button></span>}
+            {(minPrice || maxPrice) && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/15">Giá: {minPrice ? Number(minPrice).toLocaleString("vi-VN") : "0"} - {maxPrice ? Number(maxPrice).toLocaleString("vi-VN") : "∞"} VND<button type="button" onClick={() => { setMinPrice(""); setMaxPrice(""); setPriceDraft({ min: "", max: "" }); }} aria-label="Bỏ lọc giá"><Icon name="close" size={13} /></button></span>}
+            {onSale && <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 ring-1 ring-rose-600/15">Đang giảm giá<button type="button" onClick={() => setOnSale(false)} aria-label="Bỏ lọc giảm giá"><Icon name="close" size={13} /></button></span>}
+          </div>
+        )}
 
         {catalog.error && (
           <Alert tone="danger" title="Không tải được sản phẩm" className="mt-5">
@@ -590,10 +634,7 @@ export default function SellerStorefrontPage() {
                     size="sm"
                     variant="secondary"
                     onClick={() => {
-                      setStatusTab("ALL");
-                      setSearch("");
-                      setCategoryId("");
-                      setBrandId("");
+                      clearFilters();
                     }}
                   >
                     Xem tất cả sản phẩm
