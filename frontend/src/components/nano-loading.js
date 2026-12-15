@@ -214,8 +214,12 @@ export function NanoParticleCanvas({
         const progress = Math.min(1, elapsed / 440);
         const fade = Math.max(0, 1 - progress);
 
-        const shockR = 14 + progress * Math.max(width, height) * 0.78;
-        const burstGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, shockR * 0.65);
+        const shockR = Math.max(
+          1,
+          14 + progress * Math.max(1, width, height) * 0.78,
+        );
+        const glowRadius = Math.max(0.5, Number.isFinite(shockR) ? shockR * 0.65 : 1);
+        const burstGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowRadius);
         burstGlow.addColorStop(0, `rgba(255, 255, 255, ${fade * 0.85})`);
         burstGlow.addColorStop(0.35, `rgba(56, 189, 248, ${fade * 0.45})`);
         burstGlow.addColorStop(0.7, `rgba(16, 185, 129, ${fade * 0.22})`);
@@ -401,7 +405,9 @@ export function NanoReveal({
   className = "",
 }) {
   const [stage, setStage] = useState(loading ? "loading" : "idle");
+  const [hasLoaded, setHasLoaded] = useState(!loading);
   const prevLoadingRef = useRef(loading);
+  const hasLoadedRef = useRef(!loading);
 
   useEffect(() => {
     let compressTimer;
@@ -410,11 +416,13 @@ export function NanoReveal({
     prevLoadingRef.current = loading;
 
     if (loading) {
-      setStage("loading");
+      setStage(hasLoadedRef.current ? "refreshing" : "loading");
       return undefined;
     }
 
-    if (wasLoading && !loading) {
+    if (wasLoading && !loading && !hasLoadedRef.current) {
+      hasLoadedRef.current = true;
+      setHasLoaded(true);
       const reduced =
         typeof window !== "undefined" &&
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -430,6 +438,8 @@ export function NanoReveal({
           setStage("idle");
         }, 450);
       }, 190);
+    } else {
+      setStage("idle");
     }
 
     return () => {
@@ -438,7 +448,7 @@ export function NanoReveal({
     };
   }, [loading]);
 
-  if (loading || stage === "loading") {
+  if (loading && !hasLoaded) {
     return (
       <div className={cn("space-y-4", className)} aria-busy="true" aria-label={label}>
         {skeleton}
@@ -447,7 +457,12 @@ export function NanoReveal({
   }
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative", className)} aria-busy={loading || undefined}>
+      {loading && hasLoaded && (
+        <div className="nano-refresh-progress absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden rounded-full bg-emerald-100" aria-hidden="true">
+          <span className="block h-full w-1/3 rounded-full bg-gradient-to-r from-emerald-500 via-sky-400 to-emerald-500" />
+        </div>
+      )}
       {stage === "compressing" && (
         <div className="relative">
           <div className="pointer-events-none opacity-45 blur-[1px] transition duration-200">

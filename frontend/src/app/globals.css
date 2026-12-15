@@ -260,6 +260,10 @@
     animation: nano-route-sweep 1.2s ease-in-out infinite;
   }
 
+  .nano-refresh-progress > span {
+    animation: nano-refresh-sweep 1.35s ease-in-out infinite;
+  }
+
   .gradient-mesh {
     background-image:
       radial-gradient(circle at 15% 20%, rgba(16, 185, 129, 0.28), transparent 32%),
@@ -308,6 +312,15 @@
   }
   100% {
     transform: translateX(350%);
+  }
+}
+
+@keyframes nano-refresh-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(420%);
   }
 }
 

@@ -123,9 +123,31 @@ function SellerCircle({ href, name, size = 40, verified = false }) {
 /* Thư viện ảnh                                                        */
 /* ------------------------------------------------------------------ */
 
+function youtubeEmbedUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!["youtube.com", "m.youtube.com", "youtube-nocookie.com", "youtu.be"].includes(host)) {
+      return null;
+    }
+
+    let videoId = "";
+    if (host === "youtu.be") videoId = url.pathname.split("/").filter(Boolean)[0] || "";
+    else if (url.pathname === "/watch") videoId = url.searchParams.get("v") || "";
+    else videoId = url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/)?.[1] || "";
+
+    return /^[\w-]{11}$/.test(videoId)
+      ? `https://www.youtube-nocookie.com/embed/${videoId}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function Gallery({ items, active, onChange, name }) {
   const urls = items.map((media) => media.mediaUrl);
   const index = Math.max(0, urls.indexOf(active));
+  const activeMedia = items[index];
   const hasMany = urls.length > 1;
 
   const step = (delta) => {
@@ -146,7 +168,26 @@ function Gallery({ items, active, onChange, name }) {
           focusRing,
         )}
       >
-        {active ? (
+        {activeMedia?.mediaType === "VIDEO" ? (
+          youtubeEmbedUrl(activeMedia.mediaUrl) ? (
+            <iframe
+              src={youtubeEmbedUrl(activeMedia.mediaUrl)}
+              title={activeMedia.altText || `Video giới thiệu ${name}`}
+              className="absolute inset-0 h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
+          ) : (
+            <video
+              src={activeMedia.mediaUrl}
+              poster={activeMedia.thumbnailUrl || undefined}
+              controls
+              playsInline
+              className="h-full w-full object-contain"
+            />
+          )
+        ) : active ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={active}
@@ -201,7 +242,7 @@ function Gallery({ items, active, onChange, name }) {
               key={media.id}
               type="button"
               onClick={() => onChange(media.mediaUrl)}
-              aria-label="Xem ảnh"
+              aria-label={media.mediaType === "VIDEO" ? "Xem video" : "Xem ảnh"}
               aria-current={active === media.mediaUrl}
               className={cn(
                 "h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-slate-100 transition sm:h-20 sm:w-20",
@@ -211,12 +252,18 @@ function Gallery({ items, active, onChange, name }) {
                 focusRing,
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={media.thumbnailUrl || media.mediaUrl}
-                alt={media.altText || name}
-                className="h-full w-full object-cover"
-              />
+              {media.thumbnailUrl || media.mediaType === "IMAGE" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={media.thumbnailUrl || media.mediaUrl}
+                  alt={media.altText || name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="flex h-full items-center justify-center text-slate-500">
+                  <Icon name="video" size={24} />
+                </span>
+              )}
             </button>
           ))}
         </div>

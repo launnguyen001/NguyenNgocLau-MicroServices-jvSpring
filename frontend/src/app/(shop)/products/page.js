@@ -248,7 +248,7 @@ function ProductsContent() {
         </form>
       </div>
 
-      <div className="mt-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-bold text-slate-900">Bộ lọc sản phẩm</div>
@@ -262,13 +262,13 @@ function ProductsContent() {
         </div>
 
         {/* Tier 1: Brand */}
-        <div className="mt-4">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">1. Thương hiệu</div>
-          <div className="flex flex-wrap gap-2">
+        <div className="mt-3">
+          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Thương hiệu</div>
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => updateParams({ brand: null, category: null })}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+              className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                 !brandId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50"
               }`}
             >
@@ -281,7 +281,7 @@ function ProductsContent() {
                   key={brand.id}
                   type="button"
                   onClick={() => updateParams({ brand: active ? null : brand.id, category: null })}
-                  className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                     active ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50"
                   }`}
                 >
@@ -293,16 +293,16 @@ function ProductsContent() {
         </div>
 
         {/* Tier 2: Category (dynamic by brand) */}
-        <div className="mt-4 border-t border-slate-100 pt-4">
-          <div className="mb-2 flex items-center gap-2">
-            <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">2. Danh mục</div>
+        <div className="mt-2 border-t border-slate-100 pt-2.5">
+          <div className="mb-1.5 flex items-center gap-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">2. Danh mục</div>
             {brandId && <span className="text-[11px] text-slate-400">(theo thương hiệu đã chọn)</span>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => updateParams({ category: null })}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+              className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                 !categoryId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
               }`}
             >
@@ -315,7 +315,7 @@ function ProductsContent() {
                   key={category.id}
                   type="button"
                   onClick={() => updateParams({ category: active ? null : category.id })}
-                  className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
                     active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                   }`}
                 >

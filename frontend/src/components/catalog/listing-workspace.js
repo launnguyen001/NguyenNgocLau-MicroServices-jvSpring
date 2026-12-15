@@ -33,6 +33,7 @@ import {
   formatMoney,
   formatNumber,
   shortId,
+  uuid,
   valueOrDash,
 } from "@/lib/format";
 
@@ -54,6 +55,7 @@ const MEDIA_FIELDS = [
     required: true,
     fullWidth: true,
     placeholder: "https://…",
+    help: "Video hỗ trợ link YouTube (watch, youtu.be, Shorts) hoặc URL video trực tiếp như MP4.",
   },
   { name: "thumbnailUrl", label: "URL thumbnail", fullWidth: true },
   { name: "altText", label: "Alt text", fullWidth: true },
@@ -120,6 +122,23 @@ function mediaPayload(values) {
     displayOrder: Math.max(0, Number(values.displayOrder) || 0),
     primary: Boolean(values.primary),
   };
+}
+
+async function createInventoryForSku(skuId, initialOnHand = 0, reason = "Khởi tạo tồn kho SKU") {
+  const quantity = Number(initialOnHand);
+  if (!Number.isSafeInteger(quantity) || quantity < 0) {
+    throw new Error("Số lượng tồn kho ban đầu phải là số nguyên không âm.");
+  }
+
+  const inventory = await api.product.post("/inventories", { skuId });
+  if (quantity > 0) {
+    await api.product.post(`/inventories/${inventory.id}/adjustments`, {
+      onHandDelta: quantity,
+      reason: reason.trim() || "Khởi tạo tồn kho SKU",
+      idempotencyKey: uuid(),
+    });
+  }
+  return inventory;
 }
 
 function highlightPayload(values) {
@@ -1028,9 +1047,12 @@ export default function ListingWorkspace({
             const initialOnHand = Math.max(0, Number(values.initialOnHand || 0));
             if (initialOnHand > 0) {
               try {
-                await api.product.post("/inventories", { skuId: createdSku.id, initialOnHand, reason: "Tồn kho ban đầu khi tạo SKU" });
+                await createInventoryForSku(createdSku.id, initialOnHand, "Tồn kho ban đầu khi tạo SKU");
               } catch (error) {
-                setNotice(`SKU đã tạo, nhưng chưa khởi tạo được tồn kho: ${error.message || "hãy dùng thao tác Khởi tạo kho trong bảng SKU."}`);
+                const recovery = error?.status === 409
+                  ? "SKU đã tạo và inventory đã tồn tại. Hãy dùng thao tác Nhập / xuất trong bảng SKU."
+                  : `SKU đã tạo, nhưng chưa khởi tạo được tồn kho: ${error.message || "hãy dùng thao tác Khởi tạo kho trong bảng SKU."}`;
+                setNotice(recovery);
                 await reload();
                 return;
               }
@@ -1057,7 +1079,7 @@ export default function ListingWorkspace({
         submitLabel={stockForm.inventory ? "Lưu điều chỉnh" : "Tạo tồn kho"}
         onSubmit={async (values) => {
           if (!stockForm.inventory) {
-            await api.product.post("/inventories", { skuId: stockForm.sku.id, initialOnHand: Number(values.initialOnHand), reason: values.reason.trim() });
+            await createInventoryForSku(stockForm.sku.id, Number(values.initialOnHand), values.reason);
           } else {
             const delta = Number(values.delta);
             if (!Number.isSafeInteger(delta) || delta === 0) throw new Error("Số lượng thay đổi phải là số nguyên khác 0.");
