@@ -206,8 +206,8 @@ export default function SellerStorefrontPage() {
       items
         .filter((item) => !brandId || item.product.brandId === brandId)
         .filter((item) => !search.trim() || `${item.product.name} ${item.listing.title || ""} ${item.listing.description || ""} ${item.skus.map((sku) => sku.sellerSku).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
-        .filter((item) => !minPrice || item.maxPrice == null || item.maxPrice >= Number(minPrice))
-        .filter((item) => !maxPrice || item.minPrice == null || item.minPrice <= Number(maxPrice))
+        .filter((item) => !minPrice || (item.maxPrice != null && item.maxPrice >= Number(minPrice)))
+        .filter((item) => !maxPrice || (item.minPrice != null && item.minPrice <= Number(maxPrice)))
         .filter((item) => !onSale || (item.minPrice != null && item.maxPrice != null && item.maxPrice > item.minPrice))
         .map((item) => item.product.categoryId)
         .filter(Boolean),
@@ -239,8 +239,8 @@ export default function SellerStorefrontPage() {
       if (statusTab === "OTHER" && item.isApproved) return false;
       if (categoryId && item.product.categoryId !== categoryId) return false;
       if (brandId && item.product.brandId !== brandId) return false;
-      if (minPrice && item.maxPrice != null && item.maxPrice < Number(minPrice)) return false;
-      if (maxPrice && item.minPrice != null && item.minPrice > Number(maxPrice)) return false;
+      if (minPrice && (item.maxPrice == null || item.maxPrice < Number(minPrice))) return false;
+      if (maxPrice && (item.minPrice == null || item.minPrice > Number(maxPrice))) return false;
       if (onSale && !(item.minPrice != null && item.maxPrice != null && item.maxPrice > item.minPrice)) return false;
       if (needle) {
         const skuText = item.skus.map((sku) => sku.sellerSku).join(" ");
