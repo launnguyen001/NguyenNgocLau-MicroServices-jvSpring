@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { statusMeta, pageNumbers } from "@/lib/format";
 import Icon from "@/components/icons";
+import { NanoHudBanner } from "@/components/nano-loading";
 
 export function cn(...values) {
   return values.filter(Boolean).join(" ");
@@ -359,13 +360,16 @@ export function Spinner({ size = 20, className = "" }) {
 export function LoadingPanel({ label = "Đang tải dữ liệu…", rows = 4 }) {
   return (
     <div className="space-y-3" aria-busy="true" aria-label={label}>
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Spinner size={16} />
-        {label}
+      <NanoHudBanner label={label} compact />
+      <div className="space-y-2.5">
+        {Array.from({ length: rows }).map((_, index) => (
+          <div
+            key={index}
+            className="nano-skeleton h-12 w-full"
+            style={{ opacity: Math.max(0.45, 1 - index * 0.1) }}
+          />
+        ))}
       </div>
-      {Array.from({ length: rows }).map((_, index) => (
-        <div key={index} className="skeleton h-12 w-full" />
-      ))}
     </div>
   );
 }

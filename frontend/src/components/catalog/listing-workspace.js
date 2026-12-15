@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Icon from "@/components/icons";
+import { ListingWorkspaceSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -343,41 +344,41 @@ export default function ListingWorkspace({
     },
   };
 
-  if (data.loading) {
-    return (
-      <div>
-        <LoadingPanel label="Đang tải listing…" rows={6} />
-      </div>
-    );
-  }
+  return (
+    <NanoReveal
+      loading={data.loading}
+      label="Đang tải workspace listing…"
+      skeleton={<ListingWorkspaceSkeleton />}
+    >
+      {(() => {
+        if (data.loading) return null;
+        if (data.error || !data.data?.listing) {
+          return (
+            <div>
+              <Alert tone="danger" title="Không tải được listing">
+                {data.error?.message || "Listing không tồn tại."}
+              </Alert>
+              <Link
+                href={`${basePath}/listings`}
+                className={buttonClass("secondary", "md", "mt-4")}
+              >
+                <Icon name="arrowLeft" size={16} />
+                Danh sách listing
+              </Link>
+            </div>
+          );
+        }
 
-  if (data.error || !data.data?.listing) {
-    return (
-      <div>
-        <Alert tone="danger" title="Không tải được listing">
-          {data.error?.message || "Listing không tồn tại."}
-        </Alert>
-        <Link
-          href={`${basePath}/listings`}
-          className={buttonClass("secondary", "md", "mt-4")}
-        >
-          <Icon name="arrowLeft" size={16} />
-          Danh sách listing
-        </Link>
-      </div>
-    );
-  }
-
-  if (expectedSellerId && data.data.listing.sellerId !== expectedSellerId) {
-    return (
-      <div>
-        <Alert tone="danger" title="Listing không thuộc cửa hàng của bạn">
-          Listing này thuộc seller{" "}
-          <span className="font-mono text-xs">
-            {shortId(data.data.listing.sellerId, 12)}
-          </span>
-          . Tài khoản hiện tại chỉ quản lý seller{" "}
-          <span className="font-mono text-xs">{shortId(expectedSellerId, 12)}</span>.
+        if (expectedSellerId && data.data.listing.sellerId !== expectedSellerId) {
+          return (
+            <div>
+              <Alert tone="danger" title="Listing không thuộc cửa hàng của bạn">
+                Listing này thuộc seller{" "}
+                <span className="font-mono text-xs">
+                  {shortId(data.data.listing.sellerId, 12)}
+                </span>
+                . Tài khoản hiện tại chỉ quản lý seller{" "}
+                <span className="font-mono text-xs">{shortId(expectedSellerId, 12)}</span>.
         </Alert>
         <Link
           href={`${basePath}/listings`}
@@ -1160,5 +1161,8 @@ export default function ListingWorkspace({
         />
       )}
     </div>
+        );
+      })()}
+    </NanoReveal>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Button,
@@ -10,7 +11,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   Select,
@@ -143,13 +143,15 @@ export default function AdminSellersPage() {
           </span>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải nhà bán…" rows={4} />
-          </div>
-        ) : rows.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải nhà bán…"
+          skeleton={<AdminTableSkeleton rows={6} cols={5} compactBanner label="Đang tải nhà bán…" />}
+        >
+        {rows.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -231,7 +233,7 @@ export default function AdminSellersPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -240,7 +242,7 @@ export default function AdminSellersPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="shield"
               title="Chưa có nhà bán"
@@ -254,6 +256,7 @@ export default function AdminSellersPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

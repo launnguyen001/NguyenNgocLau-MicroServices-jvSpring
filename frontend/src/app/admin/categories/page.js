@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import ModerationRowActions from "@/components/admin/moderation-row-actions";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -11,7 +12,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -127,19 +127,21 @@ export default function AdminCategoriesPage() {
             </span>{" "}
             danh mục
           </div>
-          <Button variant="secondary" size="sm" onClick={() => list.reload()}>
-            <Icon name="refresh" size={14} />
+          <Button variant="secondary" size="sm" loading={list.loading} onClick={() => list.reload()}>
+            {!list.loading && <Icon name="refresh" size={14} />}
             Làm mới
           </Button>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải danh mục…" rows={4} />
-          </div>
-        ) : list.data?.content?.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải danh mục…"
+          skeleton={<AdminTableSkeleton rows={6} cols={7} compactBanner label="Đang tải danh mục…" />}
+        >
+        {list.data?.content?.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -229,7 +231,7 @@ export default function AdminCategoriesPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -238,7 +240,7 @@ export default function AdminCategoriesPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="grid"
               title="Chưa có danh mục"
@@ -258,6 +260,7 @@ export default function AdminCategoriesPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

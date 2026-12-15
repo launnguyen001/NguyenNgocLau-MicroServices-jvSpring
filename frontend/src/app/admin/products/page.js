@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import ModerationRowActions from "@/components/admin/moderation-row-actions";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Button,
@@ -12,7 +13,6 @@ import {
   EmptyState,
   EntityFormModal,
   Input,
-  LoadingPanel,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -205,20 +205,22 @@ export default function AdminProductsPage() {
                 : formatNumber(list.data.totalElements)}{" "}
               sản phẩm
             </span>
-            <Button variant="secondary" size="sm" onClick={() => list.reload()}>
-              <Icon name="refresh" size={14} />
+            <Button variant="secondary" size="sm" loading={list.loading} onClick={() => list.reload()}>
+              {!list.loading && <Icon name="refresh" size={14} />}
               Làm mới
             </Button>
           </div>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải sản phẩm…" rows={4} />
-          </div>
-        ) : list.data?.content?.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải danh sách sản phẩm…"
+          skeleton={<AdminTableSkeleton rows={6} cols={6} compactBanner label="Đang tải sản phẩm…" />}
+        >
+        {list.data?.content?.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -334,7 +336,7 @@ export default function AdminProductsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -343,7 +345,7 @@ export default function AdminProductsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="box"
               title={debouncedSearch ? "Không tìm thấy sản phẩm" : "Chưa có sản phẩm"}
@@ -367,6 +369,7 @@ export default function AdminProductsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

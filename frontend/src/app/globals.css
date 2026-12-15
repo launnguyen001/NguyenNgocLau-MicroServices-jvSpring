@@ -154,7 +154,110 @@
   }
 
   .skeleton {
-    @apply animate-pulse rounded-lg bg-slate-200/80;
+    @apply relative overflow-hidden rounded-xl bg-slate-200/75;
+    background-image: linear-gradient(
+      110deg,
+      rgba(226, 232, 240, 0.78) 20%,
+      rgba(209, 250, 229, 0.92) 42%,
+      rgba(186, 230, 253, 0.95) 50%,
+      rgba(209, 250, 229, 0.92) 58%,
+      rgba(226, 232, 240, 0.78) 80%
+    );
+    background-size: 240% 100%;
+    animation: nano-shimmer 1.65s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .nano-skeleton {
+    @apply relative overflow-hidden rounded-xl border border-slate-200/75 bg-slate-100/90;
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.06);
+  }
+
+  .nano-skeleton::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 18%,
+      rgba(16, 185, 129, 0.14) 38%,
+      rgba(56, 189, 248, 0.22) 50%,
+      rgba(16, 185, 129, 0.14) 62%,
+      transparent 82%
+    );
+    background-size: 220% 100%;
+    animation: nano-shimmer 1.5s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+  }
+
+  .nano-skeleton-dark {
+    @apply relative overflow-hidden rounded-xl border border-emerald-400/20 bg-slate-900/70;
+  }
+
+  .nano-skeleton-dark::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      rgba(52, 211, 153, 0.2) 42%,
+      rgba(56, 189, 248, 0.3) 50%,
+      rgba(52, 211, 153, 0.2) 58%,
+      transparent 80%
+    );
+    background-size: 220% 100%;
+    animation: nano-shimmer 1.4s ease-in-out infinite;
+  }
+
+  .nano-hud-frame {
+    @apply relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-slate-950 text-slate-100 shadow-lg shadow-emerald-950/20;
+    background-image:
+      radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.16), transparent 62%),
+      radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.12), transparent 45%),
+      linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 22px 22px, 22px 22px;
+  }
+
+  .nano-hud-scan {
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.85), rgba(52, 211, 153, 0.95), transparent);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+    animation: nano-scanline 2.4s ease-in-out infinite;
+  }
+
+  .nano-ui-materialize {
+    animation: nano-bigbang-materialize 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transform-origin: center top;
+  }
+
+  .nano-bigbang-flash {
+    animation: nano-bigbang-flash 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .nano-bigbang-wave {
+    animation: nano-bigbang-wave 560ms cubic-bezier(0.12, 0.85, 0.25, 1) forwards;
+  }
+
+  .nano-bigbang-wave-secondary {
+    animation: nano-bigbang-wave 640ms cubic-bezier(0.12, 0.85, 0.25, 1) 70ms forwards;
+  }
+
+  .nano-core-implode {
+    animation: nano-core-implode 210ms cubic-bezier(0.7, 0, 0.9, 0.4) forwards;
+  }
+
+  .nano-hud-spin {
+    animation: nano-spin 9s linear infinite;
+  }
+
+  .nano-hud-spin-reverse {
+    animation: nano-spin-reverse 6s linear infinite;
+  }
+
+  .nano-route-progress {
+    animation: nano-route-sweep 1.2s ease-in-out infinite;
   }
 
   .gradient-mesh {
@@ -163,6 +266,109 @@
       radial-gradient(circle at 82% 10%, rgba(56, 189, 248, 0.2), transparent 28%),
       radial-gradient(circle at 70% 82%, rgba(251, 191, 36, 0.16), transparent 26%),
       linear-gradient(135deg, #022c22 0%, #064e3b 45%, #0f172a 100%);
+  }
+}
+
+@keyframes nano-shimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@keyframes nano-scanline {
+  0%,
+  100% {
+    top: 8%;
+    opacity: 0.2;
+  }
+  50% {
+    top: 90%;
+    opacity: 0.85;
+  }
+}
+
+@keyframes nano-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nano-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes nano-route-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+@keyframes nano-core-implode {
+  0% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(0.08);
+    opacity: 1;
+    filter: brightness(2.6);
+  }
+}
+
+@keyframes nano-bigbang-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.05);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+@keyframes nano-bigbang-wave {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.04);
+    border-width: 4px;
+  }
+  65% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(3.4);
+    border-width: 1px;
+  }
+}
+
+@keyframes nano-bigbang-materialize {
+  0% {
+    opacity: 0;
+    transform: scale(0.955);
+    filter: brightness(1.12);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.006);
+    filter: brightness(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
   }
 }
 

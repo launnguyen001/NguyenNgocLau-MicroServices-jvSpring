@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "@/components/icons";
+import { NanoReveal, ProductGridSkeleton } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -10,7 +11,6 @@ import {
   Card,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   Select,
@@ -213,13 +213,15 @@ export default function SellerProductsPage() {
           </div>
         </div>
 
-        {data.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải catalog…" rows={4} />
-          </div>
-        ) : paged.length ? (
+        <NanoReveal
+          loading={data.loading}
+          className="p-5"
+          label="Đang tải catalog sản phẩm…"
+          skeleton={<ProductGridSkeleton count={6} cols={3} label="Đang tải catalog…" />}
+        >
+        {paged.length ? (
           <>
-            <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {paged.map((product) => {
                 const listing = listingByProduct.get(product.id);
                 const approved = product.approvalStatus === "APPROVED" && product.active !== false;
@@ -309,7 +311,7 @@ export default function SellerProductsPage() {
                 );
               })}
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 mt-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={safePage}
                 totalPages={totalPages}
@@ -318,7 +320,7 @@ export default function SellerProductsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="box"
               title="Không tìm thấy sản phẩm"
@@ -326,6 +328,7 @@ export default function SellerProductsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       {canManage && <EntityFormModal

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -327,13 +328,15 @@ export default function SellerReviewsPage() {
           </div>
         </div>
 
-        {data.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải đánh giá…" rows={4} />
-          </div>
-        ) : paged.length ? (
+        <NanoReveal
+          loading={data.loading}
+          className="p-5"
+          label="Đang tải đánh giá…"
+          skeleton={<AdminTableSkeleton rows={5} cols={5} compactBanner label="Đang tải đánh giá…" />}
+        >
+        {paged.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -397,7 +400,7 @@ export default function SellerReviewsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={safePage}
                 totalPages={totalPages}
@@ -406,7 +409,7 @@ export default function SellerReviewsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="star"
               title={
@@ -422,6 +425,7 @@ export default function SellerReviewsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <ReviewDetailModal

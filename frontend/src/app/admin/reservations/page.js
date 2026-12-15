@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -10,7 +11,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
 } from "@/components/ui";
@@ -224,13 +224,15 @@ export default function AdminReservationsPage() {
           <Badge tone="blue">Redis Lua + PostgreSQL</Badge>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải reservation…" rows={4} />
-          </div>
-        ) : list.data?.content?.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải reservation…"
+          skeleton={<AdminTableSkeleton rows={6} cols={7} compactBanner label="Đang tải reservation…" />}
+        >
+        {list.data?.content?.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -318,7 +320,7 @@ export default function AdminReservationsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -327,7 +329,7 @@ export default function AdminReservationsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="calendar"
               title="Chưa có reservation"
@@ -341,6 +343,7 @@ export default function AdminReservationsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

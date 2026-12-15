@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, Card, EmptyState, LoadingPanel, PageHeader, StatusBadge } from "@/components/ui";
+import { AdminOrdersSkeleton, AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
+import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
 import { useSeller } from "@/lib/seller-context";
 import { api, qs } from "@/lib/api";
@@ -77,9 +78,9 @@ export default function SellerOrdersPage() {
       {(orders.error || shipping.error) && <Alert tone="danger" className="mt-5">{orders.error?.message || shipping.error?.message}</Alert>}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <Card className="p-4"><div className="text-xs text-slate-500">Tổng đơn đang tải</div><div className="mt-1 text-2xl font-bold">{orders.data?.totalElements ?? "—"}</div></Card>
-        <Card className="p-4"><div className="text-xs text-slate-500">Chờ xác nhận</div><div className="mt-1 text-2xl font-bold">{(orders.data?.content || []).filter(x => x.status === "PENDING").length}</div></Card>
-        <Card className="p-4"><div className="text-xs text-slate-500">Shipment</div><div className="mt-1 text-2xl font-bold">{shipments.length}</div></Card>
+        <Card className="p-4"><div className="text-xs text-slate-500">Tổng đơn đang tải</div>{orders.loading ? <SkeletonLine className="mt-2 h-8 w-16" /> : <div className="mt-1 text-2xl font-bold">{orders.data?.totalElements ?? "—"}</div>}</Card>
+        <Card className="p-4"><div className="text-xs text-slate-500">Chờ xác nhận</div>{orders.loading ? <SkeletonLine className="mt-2 h-8 w-16" /> : <div className="mt-1 text-2xl font-bold">{(orders.data?.content || []).filter(x => x.status === "PENDING").length}</div>}</Card>
+        <Card className="p-4"><div className="text-xs text-slate-500">Shipment</div>{shipping.loading ? <SkeletonLine className="mt-2 h-8 w-16" /> : <div className="mt-1 text-2xl font-bold">{shipments.length}</div>}</Card>
       </div>
 
       <Card className="mt-5 overflow-hidden">
@@ -88,10 +89,15 @@ export default function SellerOrdersPage() {
           <select className="select sm:w-56" value={status} onChange={e => setStatus(e.target.value)}>
             {FILTERS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
-          <button className="btn btn-secondary" onClick={() => orders.reload()} disabled={orders.loading}>Làm mới</button>
+          <Button variant="secondary" onClick={() => orders.reload()} loading={orders.loading}>Làm mới</Button>
         </div>
-        {orders.loading ? <div className="p-5"><LoadingPanel label="Đang tải đơn hàng..." rows={4} /></div>
-          : visibleOrders.length ? <div className="divide-y divide-slate-100">
+        <NanoReveal
+          loading={orders.loading}
+          className="p-5"
+          label="Đang tải đơn hàng…"
+          skeleton={<AdminOrdersSkeleton rows={3} label="Đang tải đơn hàng…" />}
+        >
+        {visibleOrders.length ? <div className="-m-5 divide-y divide-slate-100">
             {visibleOrders.map(order => <article key={order.id} className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><div className="font-bold text-slate-900">Đơn #{order.id.slice(0, 8)}</div><div className="mt-1 text-xs text-slate-500">{formatDateTime(order.createdAt)} · Khách {order.customerId?.slice(0, 8)}</div></div>
@@ -115,14 +121,21 @@ export default function SellerOrdersPage() {
                 </div>
               </div>
             </article>)}
-          </div> : <div className="p-5"><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
+          </div> : <div><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
+        </NanoReveal>
       </Card>
 
       <Card className="mt-5 overflow-hidden">
         <div className="border-b border-slate-100 p-4"><h2 className="font-bold">Shipment & tracking</h2><p className="mt-1 text-xs text-slate-500">Chỉ xem trạng thái carrier; không chỉnh sửa thủ công.</p></div>
-        {shipping.loading ? <div className="p-4"><LoadingPanel label="Đang tải shipment..." rows={2} /></div>
-          : shipments.length ? <div className="divide-y divide-slate-100">{shipments.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Cập nhật {formatDateTime(item.updatedAt)}</div></div><div className="flex items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} /></div></div>)}</div>
-          : <div className="p-5"><EmptyState title="Chưa có shipment" description="Shipment được tạo sau khi Order Service phát sự kiện OrderCreated." /></div>}
+        <NanoReveal
+          loading={shipping.loading}
+          className="p-4"
+          label="Đang tải shipment…"
+          skeleton={<AdminTableSkeleton rows={2} cols={4} compactBanner label="Đang tải shipment…" />}
+        >
+        {shipments.length ? <div className="-m-4 divide-y divide-slate-100">{shipments.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Cập nhật {formatDateTime(item.updatedAt)}</div></div><div className="flex items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} /></div></div>)}</div>
+          : <div><EmptyState title="Chưa có shipment" description="Shipment được tạo sau khi Order Service phát sự kiện OrderCreated." /></div>}
+        </NanoReveal>
       </Card>
     </div>
   );

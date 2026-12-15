@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Icon from "@/components/icons";
 import ModerationRowActions from "@/components/admin/moderation-row-actions";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -11,7 +12,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -101,19 +101,21 @@ export default function AdminBrandsPage() {
             </span>{" "}
             thương hiệu
           </div>
-          <Button variant="secondary" size="sm" onClick={() => reload()}>
-            <Icon name="refresh" size={14} />
+          <Button variant="secondary" size="sm" loading={loading} onClick={() => reload()}>
+            {!loading && <Icon name="refresh" size={14} />}
             Làm mới
           </Button>
         </div>
 
-        {loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải thương hiệu…" rows={4} />
-          </div>
-        ) : data?.content?.length ? (
+        <NanoReveal
+          loading={loading}
+          className="p-5"
+          label="Đang tải thương hiệu…"
+          skeleton={<AdminTableSkeleton rows={6} cols={6} compactBanner label="Đang tải thương hiệu…" />}
+        >
+        {data?.content?.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -194,7 +196,7 @@ export default function AdminBrandsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={data.number}
                 totalPages={data.totalPages}
@@ -203,7 +205,7 @@ export default function AdminBrandsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="tag"
               title="Chưa có thương hiệu"
@@ -223,6 +225,7 @@ export default function AdminBrandsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

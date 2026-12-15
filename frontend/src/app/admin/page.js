@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import Icon from "@/components/icons";
+import { AdminDashboardSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
+  Button,
   Card,
-  LoadingPanel,
   PageHeader,
   StatCard,
   StatusBadge,
@@ -118,7 +119,7 @@ function SimpleBarChart({ rows, valueKey, labelKey, title, hint, onSelect, selec
 export default function AdminDashboardPage() {
   const { session } = useAuth();
   const [selectedSeller, setSelectedSeller] = useState(null);
-  const { data, loading, error } = useAsync(async () => {
+  const { data, loading, error, reload } = useAsync(async () => {
     const [
       products,
       brands,
@@ -246,14 +247,14 @@ export default function AdminDashboardPage() {
               <Icon name="plus" size={16} />
               Tạo sản phẩm
             </Link>
-            <button
-              type="button"
-              className={buttonClass("secondary", "md")}
-              onClick={() => window.location.reload()}
+            <Button
+              variant="secondary"
+              loading={loading}
+              onClick={() => reload()}
             >
-              <Icon name="refresh" size={16} />
+              {!loading && <Icon name="refresh" size={16} />}
               Làm mới
-            </button>
+            </Button>
           </>
         }
       />
@@ -264,13 +265,13 @@ export default function AdminDashboardPage() {
         </Alert>
       )}
 
-      {loading ? (
-        <div className="mt-6">
-          <LoadingPanel label="Đang tải số liệu…" rows={4} />
-        </div>
-      ) : (
-        <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <NanoReveal
+        loading={loading}
+        className="mt-6"
+        label="Đang tổng hợp dữ liệu bảng điều khiển…"
+        skeleton={<AdminDashboardSkeleton label="Đang tổng hợp dữ liệu bảng điều khiển…" />}
+      >
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <StatCard
               label="Sản phẩm"
               value={number(counts.products)}
@@ -477,8 +478,7 @@ export default function AdminDashboardPage() {
               </div>
             </Card>
           </div>
-        </>
-      )}
+      </NanoReveal>
     </div>
   );
 }

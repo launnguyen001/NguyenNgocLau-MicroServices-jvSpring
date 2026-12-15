@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -262,9 +263,13 @@ export default function AdminInventoryPage() {
             </span>
             <div>
               <div className="text-sm font-medium text-slate-500">{label}</div>
-              <div className="text-2xl font-bold text-slate-900">
-                {formatNumber(value)}
-              </div>
+              {list.loading ? (
+                <SkeletonLine className="mt-1.5 h-7 w-16" />
+              ) : (
+                <div className="text-2xl font-bold text-slate-900">
+                  {formatNumber(value)}
+                </div>
+              )}
             </div>
           </Card>
         ))}
@@ -282,12 +287,14 @@ export default function AdminInventoryPage() {
           <Badge tone="slate">POST only</Badge>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải tồn kho…" rows={4} />
-          </div>
-        ) : list.data?.length ? (
-          <div className="overflow-x-auto">
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải tồn kho…"
+          skeleton={<AdminTableSkeleton rows={6} cols={8} compactBanner label="Đang tải tồn kho…" />}
+        >
+        {list.data?.length ? (
+          <div className="-m-5 overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
@@ -399,7 +406,7 @@ export default function AdminInventoryPage() {
             </table>
           </div>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="layers"
               title="Chưa có inventory"
@@ -413,6 +420,7 @@ export default function AdminInventoryPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

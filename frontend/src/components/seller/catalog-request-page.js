@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -474,10 +475,14 @@ export default function CatalogRequestPage({ type }) {
             </div>
           </div>
 
-          {loading ? (
-            <div className="p-6 text-sm text-slate-500">Đang tải đề xuất...</div>
-          ) : filteredSubmissions.length === 0 ? (
-            <div className="p-6">
+          <NanoReveal
+            loading={loading}
+            className="p-5"
+            label="Đang tải danh sách đề xuất…"
+            skeleton={<AdminTableSkeleton rows={4} cols={6} compactBanner label="Đang tải đề xuất…" />}
+          >
+          {filteredSubmissions.length === 0 ? (
+            <div>
               <EmptyState
                 icon={config.icon}
                 title={config.emptyTitle}
@@ -485,7 +490,7 @@ export default function CatalogRequestPage({ type }) {
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -533,6 +538,7 @@ export default function CatalogRequestPage({ type }) {
               </table>
             </div>
           )}
+          </NanoReveal>
         </Card>
       </div>
     </div>

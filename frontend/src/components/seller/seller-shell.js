@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Icon from "@/components/icons";
+import { AuthSessionSkeleton } from "@/components/nano-loading";
 import {
   Avatar,
   Badge,
@@ -218,12 +219,10 @@ export default function SellerShell({ children }) {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm font-medium text-slate-600 shadow-sm">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
-          Đang kiểm tra phiên đăng nhập…
-        </div>
-      </div>
+      <AuthSessionSkeleton
+        title="Đang kiểm tra phiên đăng nhập…"
+        subtitle="SELLER CONSOLE · MARK-85 CORE"
+      />
     );
   }
 
@@ -260,12 +259,10 @@ export default function SellerShell({ children }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm font-medium text-slate-600 shadow-sm">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
-          Đang tìm nhà bán của bạn…
-        </div>
-      </div>
+      <AuthSessionSkeleton
+        title="Đang tìm nhà bán của bạn…"
+        subtitle="SELLER WORKSPACE · ĐỒNG BỘ HỒ SƠ"
+      />
     );
   }
 

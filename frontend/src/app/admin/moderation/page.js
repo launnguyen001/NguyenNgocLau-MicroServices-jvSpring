@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Icon from "@/components/icons";
-import { Alert, Badge, Button, Card, EmptyState, LoadingPanel, PageHeader, Select, StatusBadge } from "@/components/ui";
+import { AdminModerationSkeleton, NanoReveal } from "@/components/nano-loading";
+import { Alert, Badge, Button, Card, EmptyState, PageHeader, Select, StatusBadge } from "@/components/ui";
 import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import { useAsync } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
@@ -34,7 +35,7 @@ export default function AdminModerationPage() {
         eyebrow="Catalog governance"
         title="Hàng chờ kiểm duyệt"
         description="Duyệt thương hiệu, danh mục, catalog product, seller listing và đánh giá. Mọi quyết định đều ghi nhận admin thực hiện, thời điểm và lý do từ chối."
-        actions={<Button variant="secondary" onClick={() => { list.reload(); counts.reload(); }}><Icon name="refresh" size={15} /> Làm mới</Button>}
+        actions={<Button variant="secondary" loading={list.loading || counts.loading} onClick={() => { list.reload(); counts.reload(); }}>{!(list.loading || counts.loading) && <Icon name="refresh" size={15} />} Làm mới</Button>}
       />
       {list.error && <Alert tone="danger" className="mt-5">{list.error.message}</Alert>}
       {counts.error && <Alert tone="danger" className="mt-5">Không tải được số lượng chờ kiểm duyệt. Hãy khởi động lại Product Service để cập nhật API: {counts.error.message}</Alert>}
@@ -54,7 +55,7 @@ export default function AdminModerationPage() {
               >
                 <span className="truncate">{item.label}</span>
                 <span className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${active ? "bg-white/20 text-white" : count ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-500"}`}>
-                  {counts.loading && !counts.data ? "–" : count}
+                  {counts.loading && !counts.data ? <span className="inline-block h-3 w-5 animate-pulse rounded bg-current opacity-30" /> : count}
                 </span>
               </button>
             );
@@ -95,7 +96,13 @@ export default function AdminModerationPage() {
         </div>
       </Card>
       <Card className="mt-5 overflow-hidden">
-        {list.loading ? <div className="p-5"><LoadingPanel label="Đang tải hàng chờ..." rows={4} /></div> :
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải hàng chờ kiểm duyệt…"
+          skeleton={<AdminModerationSkeleton />}
+        >
+        {
           (() => {
             const items = Array.isArray(list.data) ? list.data : [];
             const needle = query.trim().toLowerCase();
@@ -107,9 +114,9 @@ export default function AdminModerationPage() {
               return haystack.includes(needle);
             });
             if (!filtered.length) {
-              return <div className="p-6"><EmptyState icon="shield" title={items.length ? "Không tìm thấy kết quả" : "Không có bản ghi"} description={items.length ? "Thử từ khóa khác hoặc đổi trạng thái lọc." : "Không có dữ liệu ở trạng thái đang chọn."} /></div>;
+              return <div className="p-2"><EmptyState icon="shield" title={items.length ? "Không tìm thấy kết quả" : "Không có bản ghi"} description={items.length ? "Thử từ khóa khác hoặc đổi trạng thái lọc." : "Không có dữ liệu ở trạng thái đang chọn."} /></div>;
             }
-            return <div className="divide-y divide-slate-100">
+            return <div className="-m-5 divide-y divide-slate-100">
             {filtered.map((item) => (
               <div key={item.id} className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,0.8fr)]">
                 <div className="min-w-0">
@@ -137,6 +144,7 @@ export default function AdminModerationPage() {
             ))}
           </div>;
           })()}
+        </NanoReveal>
       </Card>
     </div>
   );

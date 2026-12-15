@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import AddressMapFormFields from "@/components/address-map-form-fields";
+import { AdminDetailSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Avatar,
@@ -14,7 +15,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   SectionHeading,
   StatusBadge,
@@ -122,28 +122,32 @@ export default function AdminUserDetailPage() {
     return { ...addressForm.editing };
   }, [addressForm.editing]);
 
-  if (data.loading) {
-    return <LoadingPanel label="Đang tải người dùng…" rows={6} />;
-  }
-
-  if (data.error || !data.data?.user) {
-    return (
-      <div>
-        <Alert tone="danger" title="Không tải được người dùng">
-          {data.error?.message || "Người dùng không tồn tại."}
-        </Alert>
-        <Link href="/admin/users" className={buttonClass("secondary", "md", "mt-4")}>
-          <Icon name="arrowLeft" size={16} />
-          Danh sách người dùng
-        </Link>
-      </div>
-    );
-  }
-
-  const { user, addresses } = data.data;
-
   return (
-    <div>
+    <NanoReveal
+      loading={data.loading}
+      label="Đang tải hồ sơ người dùng…"
+      skeleton={<AdminDetailSkeleton label="Đang tải hồ sơ người dùng…" />}
+    >
+      {(() => {
+        if (data.loading) return null;
+        if (data.error || !data.data?.user) {
+          return (
+            <div>
+              <Alert tone="danger" title="Không tải được người dùng">
+                {data.error?.message || "Người dùng không tồn tại."}
+              </Alert>
+              <Link href="/admin/users" className={buttonClass("secondary", "md", "mt-4")}>
+                <Icon name="arrowLeft" size={16} />
+                Danh sách người dùng
+              </Link>
+            </div>
+          );
+        }
+
+        const { user, addresses } = data.data;
+
+        return (
+          <div>
       <Link
         href="/admin/users"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800"
@@ -437,5 +441,8 @@ export default function AdminUserDetailPage() {
         confirmLabel="Đóng tài khoản"
       />
     </div>
+        );
+      })()}
+    </NanoReveal>
   );
 }

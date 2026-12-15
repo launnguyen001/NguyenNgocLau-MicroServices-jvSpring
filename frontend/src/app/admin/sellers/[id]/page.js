@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import Icon from "@/components/icons";
 import AddressMapFormFields from "@/components/address-map-form-fields";
+import { AdminDetailSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Badge,
@@ -13,7 +14,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   SectionHeading,
   StatusBadge,
@@ -52,28 +52,32 @@ export default function AdminSellerDetailPage() {
     return { seller, addresses, payouts };
   }, [id]);
 
-  if (data.loading) {
-    return <LoadingPanel label="Đang tải nhà bán…" rows={6} />;
-  }
-
-  if (data.error || !data.data?.seller) {
-    return (
-      <div>
-        <Alert tone="danger" title="Không tải được nhà bán">
-          {data.error?.message || "Nhà bán không tồn tại."}
-        </Alert>
-        <Link href="/admin/sellers" className={buttonClass("secondary", "md", "mt-4")}>
-          <Icon name="arrowLeft" size={16} />
-          Danh sách nhà bán
-        </Link>
-      </div>
-    );
-  }
-
-  const { seller, addresses, payouts } = data.data;
-
   return (
-    <div>
+    <NanoReveal
+      loading={data.loading}
+      label="Đang tải hồ sơ nhà bán…"
+      skeleton={<AdminDetailSkeleton label="Đang tải hồ sơ nhà bán…" />}
+    >
+      {(() => {
+        if (data.loading) return null;
+        if (data.error || !data.data?.seller) {
+          return (
+            <div>
+              <Alert tone="danger" title="Không tải được nhà bán">
+                {data.error?.message || "Nhà bán không tồn tại."}
+              </Alert>
+              <Link href="/admin/sellers" className={buttonClass("secondary", "md", "mt-4")}>
+                <Icon name="arrowLeft" size={16} />
+                Danh sách nhà bán
+              </Link>
+            </div>
+          );
+        }
+
+        const { seller, addresses, payouts } = data.data;
+
+        return (
+          <div>
       <Link
         href="/admin/sellers"
         className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800"
@@ -478,5 +482,8 @@ export default function AdminSellerDetailPage() {
         confirmLabel="Đóng nhà bán"
       />
     </div>
+        );
+      })()}
+    </NanoReveal>
   );
 }

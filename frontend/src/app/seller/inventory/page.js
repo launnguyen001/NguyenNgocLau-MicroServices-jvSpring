@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
 import {
   Alert, Badge, Button, Card, EmptyState, EntityFormModal, LoadingPanel,
   Modal, PageHeader, StatusBadge,
@@ -122,7 +123,7 @@ export default function SellerInventoryPage() {
         ].map(([label, value, icon]) => (
           <Card key={label} className="flex items-center gap-4 p-5">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Icon name={icon} size={21} /></span>
-            <div><div className="text-sm font-medium text-slate-500">{label}</div><div className="text-2xl font-bold text-slate-900">{formatNumber(value)}</div></div>
+            <div><div className="text-sm font-medium text-slate-500">{label}</div>{list.loading ? <SkeletonLine className="mt-1.5 h-7 w-16" /> : <div className="text-2xl font-bold text-slate-900">{formatNumber(value)}</div>}</div>
           </Card>
         ))}
       </div>
@@ -131,9 +132,14 @@ export default function SellerInventoryPage() {
           <div className="text-sm text-slate-500">{formatNumber(list.data?.inventories?.length || 0)} inventory</div>
           <Badge tone="slate">SKU-level stock</Badge>
         </div>
-        {list.loading ? <div className="p-5"><LoadingPanel label="Đang tải tồn kho…" rows={4} /></div> :
-          list.data?.inventories?.length ? (
-            <div className="overflow-x-auto">
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải tồn kho…"
+          skeleton={<AdminTableSkeleton rows={5} cols={6} compactBanner label="Đang tải tồn kho…" />}
+        >
+        {list.data?.inventories?.length ? (
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead><tr><th>SKU</th><th>Product / Listing</th><th>On-hand</th><th>Reserved</th><th>Available</th><th>Thao tác</th></tr></thead>
                 <tbody>{list.data.inventories.map((item) => (
@@ -151,7 +157,8 @@ export default function SellerInventoryPage() {
                 ))}</tbody>
               </table>
             </div>
-          ) : <div className="p-6"><EmptyState icon="layers" title="Chưa có inventory" description="Tạo inventory cho SKU trước khi ghi nhận số lượng tồn kho." action={canAdjust && availableSkus.length ? <Button size="sm" onClick={() => setCreateOpen(true)}>Tạo inventory</Button> : null} /></div>}
+          ) : <div><EmptyState icon="layers" title="Chưa có inventory" description="Tạo inventory cho SKU trước khi ghi nhận số lượng tồn kho." action={canAdjust && availableSkus.length ? <Button size="sm" onClick={() => setCreateOpen(true)}>Tạo inventory</Button> : null} /></div>}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal open={createOpen} onClose={() => setCreateOpen(false)} title="Tạo inventory"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Button,
@@ -224,13 +225,15 @@ export default function AdminReviewsPage() {
           </div>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải đánh giá…" rows={4} />
-          </div>
-        ) : visibleReviews.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải đánh giá…"
+          skeleton={<AdminTableSkeleton rows={6} cols={7} compactBanner label="Đang tải đánh giá…" />}
+        >
+        {visibleReviews.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -301,7 +304,7 @@ export default function AdminReviewsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={page}
                 totalPages={list.data.length === 100 ? page + 2 : page + 1}
@@ -310,7 +313,7 @@ export default function AdminReviewsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="star"
               title={status === "PENDING" ? "Không có đánh giá đang chờ" : "Không có đánh giá"}
@@ -318,6 +321,7 @@ export default function AdminReviewsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <ReviewDetailModal

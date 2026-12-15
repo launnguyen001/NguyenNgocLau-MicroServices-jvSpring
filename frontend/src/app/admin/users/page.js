@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Icon from "@/components/icons";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Avatar,
@@ -12,7 +13,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   Select,
@@ -139,13 +139,15 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải người dùng…" rows={4} />
-          </div>
-        ) : rows.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải người dùng…"
+          skeleton={<AdminTableSkeleton rows={6} cols={5} avatar compactBanner label="Đang tải người dùng…" />}
+        >
+        {rows.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -231,7 +233,7 @@ export default function AdminUsersPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -240,7 +242,7 @@ export default function AdminUsersPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="users"
               title={needle ? "Không tìm thấy người dùng" : "Chưa có người dùng"}
@@ -258,6 +260,7 @@ export default function AdminUsersPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal

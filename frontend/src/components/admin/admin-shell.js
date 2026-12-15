@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Icon from "@/components/icons";
+import { AuthSessionSkeleton } from "@/components/nano-loading";
 import { Avatar, Badge, Button, Card, buttonClass, cn } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
 
@@ -140,19 +141,25 @@ export default function AdminShell({ children }) {
   const pathname = usePathname();
   const { session, ready, isAdmin, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [navigating, setNavigating] = useState(false);
 
   useEffect(() => {
     setMobileOpen(false);
+    setNavigating(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!navigating) return undefined;
+    const timer = window.setTimeout(() => setNavigating(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [navigating]);
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-sm font-medium text-slate-600 shadow-sm">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
-          Đang kiểm tra phiên đăng nhập…
-        </div>
-      </div>
+      <AuthSessionSkeleton
+        title="Đang xác thực quyền quản trị…"
+        subtitle="ADMIN SECURITY · MARK-85 CORE"
+      />
     );
   }
 
@@ -233,7 +240,12 @@ export default function AdminShell({ children }) {
   return (
     <div className="min-h-screen bg-slate-50">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 bg-slate-950 lg:block">
-        <SidebarContent pathname={pathname} session={session} logout={logout} />
+        <SidebarContent
+          pathname={pathname}
+          session={session}
+          logout={logout}
+          onNavigate={() => setNavigating(true)}
+        />
       </aside>
 
       {mobileOpen && (
@@ -249,7 +261,10 @@ export default function AdminShell({ children }) {
               pathname={pathname}
               session={session}
               logout={logout}
-              onNavigate={() => setMobileOpen(false)}
+              onNavigate={() => {
+                setMobileOpen(false);
+                setNavigating(true);
+              }}
             />
           </aside>
         </div>
@@ -257,6 +272,11 @@ export default function AdminShell({ children }) {
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur-xl">
+          {navigating && (
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-emerald-500/15">
+              <div className="nano-route-progress h-full w-1/3 bg-gradient-to-r from-emerald-400 via-sky-400 to-emerald-300 shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
+            </div>
+          )}
           <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
             <button
               type="button"

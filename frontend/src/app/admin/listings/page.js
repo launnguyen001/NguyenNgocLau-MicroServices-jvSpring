@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import ModerationRowActions from "@/components/admin/moderation-row-actions";
+import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import {
   Alert,
   Button,
@@ -11,7 +12,6 @@ import {
   ConfirmModal,
   EmptyState,
   EntityFormModal,
-  LoadingPanel,
   PageHeader,
   Pagination,
   StatusBadge,
@@ -170,19 +170,21 @@ export default function AdminListingsPage() {
             </span>{" "}
             listing
           </div>
-          <Button variant="secondary" size="sm" onClick={() => list.reload()}>
-            <Icon name="refresh" size={14} />
+          <Button variant="secondary" size="sm" loading={list.loading} onClick={() => list.reload()}>
+            {!list.loading && <Icon name="refresh" size={14} />}
             Làm mới
           </Button>
         </div>
 
-        {list.loading ? (
-          <div className="p-5">
-            <LoadingPanel label="Đang tải listing…" rows={4} />
-          </div>
-        ) : list.data?.content?.length ? (
+        <NanoReveal
+          loading={list.loading}
+          className="p-5"
+          label="Đang tải listing…"
+          skeleton={<AdminTableSkeleton rows={6} cols={6} compactBanner label="Đang tải listing…" />}
+        >
+        {list.data?.content?.length ? (
           <>
-            <div className="overflow-x-auto">
+            <div className="-m-5 overflow-x-auto">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -303,7 +305,7 @@ export default function AdminListingsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="border-t border-slate-100 px-5 py-4">
+            <div className="-mx-5 -mb-5 border-t border-slate-100 px-5 py-4">
               <Pagination
                 page={list.data.number}
                 totalPages={list.data.totalPages}
@@ -312,7 +314,7 @@ export default function AdminListingsPage() {
             </div>
           </>
         ) : (
-          <div className="p-5">
+          <div>
             <EmptyState
               icon="store"
               title="Chưa có listing"
@@ -332,6 +334,7 @@ export default function AdminListingsPage() {
             />
           </div>
         )}
+        </NanoReveal>
       </Card>
 
       <EntityFormModal
