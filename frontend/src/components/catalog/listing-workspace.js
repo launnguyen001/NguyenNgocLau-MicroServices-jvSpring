@@ -30,6 +30,7 @@ import { api } from "@/lib/api";
 import {
   formatDateTime,
   formatMoney,
+  formatNumber,
   shortId,
   valueOrDash,
 } from "@/lib/format";
@@ -284,19 +285,21 @@ export default function ListingWorkspace({
   const [highlightForm, setHighlightForm] = useState({ open: false, editing: null });
   const [skuForm, setSkuForm] = useState({ open: false, editing: null });
   const [warehouseForm, setWarehouseForm] = useState({ open: false, sku: null });
+  const [stockForm, setStockForm] = useState({ sku: null, inventory: null });
   const [specSku, setSpecSku] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [approvalInitialStatus, setApprovalInitialStatus] = useState(null);
 
   const data = useAsync(async () => {
     const listing = await api.product.get(`/listings/${id}`);
-    const [product, seller, media, highlights, skus, sellerAddresses] = await Promise.allSettled([
+    const [product, seller, media, highlights, skus, sellerAddresses, inventories] = await Promise.allSettled([
       api.product.get(`/products/${listing.productId}`),
       api.user.get(`/sellers/${listing.sellerId}`),
       api.product.get(`/listings/${id}/media`),
       api.product.get(`/listings/${id}/highlights`),
       api.product.get(`/listings/${id}/skus`),
       api.user.get(`/sellers/${listing.sellerId}/addresses`),
+      api.product.get(scope === "seller" ? "/inventories/mine" : "/inventories"),
     ]);
     return {
       listing,
@@ -309,10 +312,12 @@ export default function ListingWorkspace({
         sellerAddresses.status === "fulfilled" ? sellerAddresses.value : [],
       sellerAddressesError:
         sellerAddresses.status === "rejected" ? sellerAddresses.reason : null,
+      inventories: inventories.status === "fulfilled" ? inventories.value : [],
     };
   }, [id]);
 
   const reload = data.reload;
+  const inventoryBySku = new Map((data.data?.inventories || []).map((inventory) => [inventory.skuId, inventory]));
 
   const deleteConfig = {
     media: {
@@ -766,6 +771,7 @@ export default function ListingWorkspace({
                   <tr>
                     <th>Seller SKU</th>
                     <th>Giá</th>
+                    <th>Tồn kho</th>
                     <th>Kho xuất hàng</th>
                     <th>Trạng thái</th>
                     <th>Cập nhật</th>
@@ -777,6 +783,7 @@ export default function ListingWorkspace({
                     const warehouse = (sellerAddresses || []).find(
                       (address) => address.id === sku.warehouseAddressId,
                     );
+                    const inventory = inventoryBySku.get(sku.id);
                     return (
                     <tr key={sku.id}>
                       <td>
@@ -787,6 +794,10 @@ export default function ListingWorkspace({
                       </td>
                       <td className="font-semibold text-slate-800">
                         {formatMoney(sku.price, sku.currency)}
+                      </td>
+                      <td>
+                        {inventory ? <div className="text-sm font-semibold text-slate-800">{formatNumber(inventory.availableQuantity)} <span className="text-xs font-normal text-slate-500">khả dụng</span><div className="text-[11px] font-normal text-slate-500">{formatNumber(inventory.reservedQuantity)} đang giữ</div></div> : <span className="text-xs text-amber-700">Chưa khởi tạo</span>}
+                        {canManage && <button type="button" className="mt-1 text-xs font-semibold text-brand-700 hover:underline" onClick={() => setStockForm({ sku, inventory: inventory || null })}>{inventory ? "Nhập / xuất" : "Khởi tạo kho"}</button>}
                       </td>
                       <td className="max-w-xs text-xs">
                         {warehouse ? (
@@ -984,6 +995,7 @@ export default function ListingWorkspace({
                     ? "Chọn địa chỉ WAREHOUSE/BUSINESS của seller. Có thể đổi sau bằng nút ghim trên bảng SKU."
                     : "Seller chưa có địa chỉ WAREHOUSE/BUSINESS. Thêm tại Cài đặt seller trước khi gán kho.",
                 },
+                { name: "initialOnHand", label: "Tồn kho ban đầu", type: "number", min: 0, step: 1, defaultValue: 0, help: "Có thể để 0 và khởi tạo sau ngay trong bảng SKU." },
               ]
         }
         initialValues={{
@@ -992,6 +1004,7 @@ export default function ListingWorkspace({
           currency: skuForm.editing?.currency || "VND",
           skuStatus: skuForm.editing?.skuStatus || "ACTIVE",
           warehouseAddressId: skuForm.editing?.warehouseAddressId || "",
+          initialOnHand: 0,
         }}
         onSubmit={async (values) => {
           const payload = {
@@ -1004,15 +1017,53 @@ export default function ListingWorkspace({
             await api.product.put(`/skus/${skuForm.editing.id}`, payload);
             setNotice("Đã cập nhật SKU.");
           } else {
-            await api.product.post("/skus", {
+            const createdSku = await api.product.post("/skus", {
               listingId: id,
               ...payload,
               ...(values.warehouseAddressId
                 ? { warehouseAddressId: values.warehouseAddressId }
                 : {}),
             });
-            setNotice("Đã thêm SKU.");
+            const initialOnHand = Math.max(0, Number(values.initialOnHand || 0));
+            if (initialOnHand > 0) {
+              try {
+                await api.product.post("/inventories", { skuId: createdSku.id, initialOnHand, reason: "Tồn kho ban đầu khi tạo SKU" });
+              } catch (error) {
+                setNotice(`SKU đã tạo, nhưng chưa khởi tạo được tồn kho: ${error.message || "hãy dùng thao tác Khởi tạo kho trong bảng SKU."}`);
+                await reload();
+                return;
+              }
+            }
+            setNotice(initialOnHand > 0 ? "Đã thêm SKU và khởi tạo tồn kho." : "Đã thêm SKU.");
           }
+          await reload();
+        }}
+      />
+
+      <EntityFormModal
+        open={Boolean(stockForm.sku)}
+        onClose={() => setStockForm({ sku: null, inventory: null })}
+        title={`${stockForm.inventory ? "Điều chỉnh tồn kho" : "Khởi tạo tồn kho"} · ${stockForm.sku?.sellerSku || ""}`}
+        description={stockForm.inventory ? `Khả dụng hiện tại: ${formatNumber(stockForm.inventory.availableQuantity)} · Số lượng nhập dương, xuất âm. Không thể xuất thấp hơn lượng đang giữ.` : "Tồn kho sẽ được khởi tạo cùng movement mở sổ để lưu lịch sử."}
+        fields={stockForm.inventory ? [
+          { name: "delta", label: "Số lượng thay đổi (+ nhập / − xuất)", type: "number", required: true, step: 1, help: "Ví dụ 20 để nhập thêm, -3 để xuất." },
+          { name: "reason", label: "Lý do", required: true, fullWidth: true },
+        ] : [
+          { name: "initialOnHand", label: "Số lượng ban đầu", type: "number", min: 0, required: true, step: 1 },
+          { name: "reason", label: "Lý do", required: true, fullWidth: true, defaultValue: "Khởi tạo tồn kho SKU" },
+        ]}
+        initialValues={stockForm.inventory ? {} : { initialOnHand: 0, reason: "Khởi tạo tồn kho SKU" }}
+        submitLabel={stockForm.inventory ? "Lưu điều chỉnh" : "Tạo tồn kho"}
+        onSubmit={async (values) => {
+          if (!stockForm.inventory) {
+            await api.product.post("/inventories", { skuId: stockForm.sku.id, initialOnHand: Number(values.initialOnHand), reason: values.reason.trim() });
+          } else {
+            const delta = Number(values.delta);
+            if (!Number.isSafeInteger(delta) || delta === 0) throw new Error("Số lượng thay đổi phải là số nguyên khác 0.");
+            await api.product.post(`/inventories/${stockForm.inventory.id}/adjustments`, { onHandDelta: delta, reason: values.reason.trim(), idempotencyKey: uuid() });
+          }
+          setStockForm({ sku: null, inventory: null });
+          setNotice("Đã cập nhật tồn kho và lịch sử biến động.");
           await reload();
         }}
       />

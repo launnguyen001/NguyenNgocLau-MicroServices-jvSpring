@@ -55,6 +55,7 @@ public class ProductSecurityConfig {
       .authorizeHttpRequests(auth -> auth
         .requestMatchers("/actuator/health").permitAll()
         .requestMatchers("/api/v1/admin/moderation/**").hasAuthority("ROLE_ADMIN")
+        .requestMatchers("/api/v1/admin/kafka/**").hasAuthority("ROLE_ADMIN")
         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/*/approval", "/api/v1/products/*/active").hasAuthority("ROLE_ADMIN")
         .requestMatchers(HttpMethod.POST, "/api/v1/catalog-submissions/**").hasAuthority("ROLE_SELLER")
         .requestMatchers(HttpMethod.POST, "/api/v1/products/submissions").hasAuthority("ROLE_SELLER")

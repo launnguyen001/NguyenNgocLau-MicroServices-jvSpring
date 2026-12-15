@@ -8,7 +8,11 @@ public final class InventoryDtos {
 
   private InventoryDtos() {}
 
-  public record CreateRequest(@NotNull UUID skuId) {}
+  public record CreateRequest(
+    @NotNull UUID skuId,
+    @Min(0) Long initialOnHand,
+    @Size(max = 500) String reason
+  ) {}
 
   public record AdjustmentRequest(
     @NotNull Long onHandDelta,

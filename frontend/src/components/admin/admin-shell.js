@@ -29,6 +29,7 @@ const NAV_GROUPS = [
       { href: "/admin/reservations", label: "Reservation", icon: "calendar" },
       { href: "/admin/reviews", label: "Đánh giá", icon: "star" },
       { href: "/admin/orders", label: "Đơn hàng & vận chuyển", icon: "truck" },
+      { href: "/admin/kafka", label: "Kafka broker", icon: "database" },
     ],
   },
   {

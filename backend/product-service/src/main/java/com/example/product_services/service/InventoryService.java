@@ -41,7 +41,23 @@ public class InventoryService {
     if (inventories.findBySkuId(request.skuId()).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory already exists for this SKU");
     }
-    return mapper.toResponse(inventories.save(mapper.toEntity(request)));
+    InventoryEntity inventory = mapper.toEntity(request);
+    inventory.setOnHandQuantity(request.initialOnHand() == null ? 0 : request.initialOnHand());
+    inventory.setVersion(inventory.getOnHandQuantity() > 0 ? 1 : 0);
+    InventoryEntity saved = inventories.save(inventory);
+    if (saved.getOnHandQuantity() > 0) {
+      InventoryMovementEntity opening = new InventoryMovementEntity();
+      opening.setInventoryId(saved.getId());
+      opening.setMovementType("ADJUSTMENT");
+      opening.setOnHandDelta(saved.getOnHandQuantity());
+      opening.setReservedDelta(0);
+      opening.setReferenceType("OPENING_STOCK");
+      opening.setReason(request.reason() == null || request.reason().isBlank()
+        ? "Tồn kho ban đầu" : request.reason().trim());
+      opening.setIdempotencyKey("opening:" + saved.getId());
+      movements.save(opening);
+    }
+    return mapper.toResponse(saved);
   }
 
   @Transactional(readOnly = true)
