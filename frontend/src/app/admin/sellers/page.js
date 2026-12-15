@@ -13,6 +13,7 @@ import {
   LoadingPanel,
   PageHeader,
   Pagination,
+  Select,
   StatusBadge,
 } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
@@ -21,6 +22,7 @@ import { formatDateTime, formatNumber, shortId } from "@/lib/format";
 
 const SIZE = 10;
 const SELLER_ACCOUNT_STATUSES = ["PENDING", "ACTIVE", "SUSPENDED", "CLOSED"];
+const INLINE_SELLER_ACCOUNT_STATUSES = ["PENDING", "ACTIVE", "SUSPENDED"];
 const SELLER_VERIFICATION_STATUSES = [
   "DRAFT",
   "PENDING_REVIEW",
@@ -30,10 +32,15 @@ const SELLER_VERIFICATION_STATUSES = [
 
 export default function AdminSellersPage() {
   const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [closing, setClosing] = useState(null);
   const [notice, setNotice] = useState("");
+  const [accountFilter, setAccountFilter] = useState("");
+  const [verificationFilter, setVerificationFilter] = useState("");
+  const [statusBusy, setStatusBusy] = useState("");
+  const [statusError, setStatusError] = useState("");
 
   const list = useAsync(
     () =>
@@ -44,13 +51,40 @@ export default function AdminSellersPage() {
   );
 
   const users = useAsync(() => api.user.get("/users?size=200&sort=displayName,asc"), []);
+  const needle = search.trim().toLowerCase();
+  const rows = (list.data?.content || []).filter((seller) =>
+    (!accountFilter || seller.accountStatus === accountFilter) &&
+    (!verificationFilter || seller.verificationStatus === verificationFilter) &&
+    (!needle || `${seller.displayName || ""} ${seller.slug || ""} ${seller.id}`.toLowerCase().includes(needle)));
+
+  async function updateSellerStatus(seller, field, value) {
+    setStatusBusy(seller.id);
+    setStatusError("");
+    const next = {
+      accountStatus: field === "accountStatus" ? value : seller.accountStatus,
+      verificationStatus: field === "verificationStatus" ? value : seller.verificationStatus,
+    };
+    try {
+      await api.user.put(`/sellers/${seller.id}`, {
+        displayName: seller.displayName,
+        legalName: seller.legalName || null,
+        ...next,
+      });
+      setNotice(`Đã cập nhật trạng thái nhà bán: ${next.accountStatus} · ${next.verificationStatus}.`);
+      await list.reload();
+    } catch (error) {
+      setStatusError(error.message || "Không cập nhật được trạng thái nhà bán.");
+    } finally {
+      setStatusBusy("");
+    }
+  }
 
   return (
     <div>
       <PageHeader
         eyebrow="Tổ chức"
         title="Nhà bán"
-        description="CRUD /api/v1/sellers. Tạo seller sẽ tự tạo membership OWNER đang hoạt động cho ownerUserId."
+        description="Quản lý hồ sơ nhà bán, trạng thái xác minh và quyền hoạt động ngay trên danh sách."
         actions={
           <>
             <Button variant="secondary" onClick={() => list.reload()}>
@@ -75,6 +109,7 @@ export default function AdminSellersPage() {
           {list.error.message}
         </Alert>
       )}
+      {statusError && <Alert tone="danger" className="mt-5">{statusError}</Alert>}
       {users.error && (
         <Alert tone="warning" className="mt-5">
           Không tải được danh sách người dùng: {users.error.message}
@@ -82,7 +117,18 @@ export default function AdminSellersPage() {
       )}
 
       <Card className="mt-6 overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="input w-full sm:w-64" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tên, slug hoặc ID nhà bán" aria-label="Tìm nhà bán" />
+            <Select className="w-44" aria-label="Lọc trạng thái tài khoản nhà bán" value={accountFilter} onChange={(event) => setAccountFilter(event.target.value)}>
+              <option value="">Mọi tài khoản</option>
+              {SELLER_ACCOUNT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+            </Select>
+            <Select className="w-44" aria-label="Lọc trạng thái xác minh nhà bán" value={verificationFilter} onChange={(event) => setVerificationFilter(event.target.value)}>
+              <option value="">Mọi xác minh</option>
+              {SELLER_VERIFICATION_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+            </Select>
+          </div>
           <div className="text-sm text-slate-500">
             Tổng cộng{" "}
             <span className="font-semibold text-slate-800">
@@ -93,7 +139,7 @@ export default function AdminSellersPage() {
             nhà bán
           </div>
           <span className="text-xs text-slate-400">
-            Listing chỉ tạo được với seller ACTIVE + VERIFIED
+            Đủ điều kiện bán: ACTIVE + VERIFIED · {formatNumber(rows.length)} mục đang hiện trên trang
           </span>
         </div>
 
@@ -101,7 +147,7 @@ export default function AdminSellersPage() {
           <div className="p-5">
             <LoadingPanel label="Đang tải nhà bán…" rows={4} />
           </div>
-        ) : list.data?.content?.length ? (
+        ) : rows.length ? (
           <>
             <div className="overflow-x-auto">
               <table className="data-table">
@@ -115,7 +161,7 @@ export default function AdminSellersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.data.content.map((seller) => (
+                  {rows.map((seller) => (
                     <tr key={seller.id}>
                       <td>
                         <Link
@@ -132,11 +178,23 @@ export default function AdminSellersPage() {
                         </div>
                       </td>
                       <td>
-                        <StatusBadge status={seller.accountStatus} />
+                        <div className="space-y-1.5">
+                          <StatusBadge status={seller.accountStatus} />
+                          {seller.accountStatus !== "CLOSED" && (
+                            <Select className="h-8 w-36 text-xs" aria-label={`Đổi trạng thái tài khoản ${seller.displayName}`} value={seller.accountStatus} disabled={statusBusy === seller.id} onChange={(event) => updateSellerStatus(seller, "accountStatus", event.target.value)}>
+                              {INLINE_SELLER_ACCOUNT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                            </Select>
+                          )}
+                        </div>
                       </td>
-                        <td>
+                      <td>
+                        <div className="space-y-1.5">
                           <StatusBadge status={seller.verificationStatus} />
-                        </td>
+                          <Select className="h-8 w-40 text-xs" aria-label={`Đổi xác minh ${seller.displayName}`} value={seller.verificationStatus} disabled={statusBusy === seller.id} onChange={(event) => updateSellerStatus(seller, "verificationStatus", event.target.value)}>
+                            {SELLER_VERIFICATION_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                          </Select>
+                        </div>
+                      </td>
                         <td className="text-xs text-slate-500">
                           {formatDateTime(seller.updatedAt)}
                         </td>
@@ -202,7 +260,7 @@ export default function AdminSellersPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Thêm nhà bán"
-        description="POST /sellers yêu cầu ownerUserId là user đã tồn tại. Membership OWNER được tạo tự động."
+        description="Tạo hồ sơ nhà bán và gán một người dùng làm chủ sở hữu."
         fields={[
           { name: "displayName", label: "Tên hiển thị", required: true, fullWidth: true },
           {
@@ -253,7 +311,7 @@ export default function AdminSellersPage() {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title="Cập nhật nhà bán"
-        description="PUT /sellers/{id} — slug và owner không thay đổi qua endpoint này."
+        description="Cập nhật tên hiển thị, tên pháp lý và trạng thái nhà bán."
         fields={[
           { name: "displayName", label: "Tên hiển thị", required: true, fullWidth: true },
           { name: "legalName", label: "Tên pháp lý", fullWidth: true },

@@ -15,6 +15,7 @@ import {
   LoadingPanel,
   PageHeader,
   Pagination,
+  Select,
   StatusBadge,
 } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
@@ -24,14 +25,18 @@ import { formatDateTime, formatNumber, shortId, valueOrDash } from "@/lib/format
 const SIZE = 12;
 
 const ACCOUNT_STATUSES = ["ACTIVE", "LOCKED", "SUSPENDED", "CLOSED"];
+const INLINE_ACCOUNT_STATUSES = ["ACTIVE", "LOCKED", "SUSPENDED"];
 
 export default function AdminUsersPage() {
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [closing, setClosing] = useState(null);
   const [notice, setNotice] = useState("");
+  const [statusBusy, setStatusBusy] = useState("");
+  const [statusError, setStatusError] = useState("");
 
   const list = useAsync(
     () =>
@@ -43,6 +48,7 @@ export default function AdminUsersPage() {
 
   const needle = search.trim().toLowerCase();
   const rows = (list.data?.content || []).filter((user) => {
+    if (statusFilter && user.accountStatus !== statusFilter) return false;
     if (!needle) return true;
     return `${user.displayName || ""} ${user.email || ""} ${user.phoneE164 || ""} ${
       user.id
@@ -51,12 +57,30 @@ export default function AdminUsersPage() {
       .includes(needle);
   });
 
+  async function updateAccountStatus(user, accountStatus) {
+    setStatusBusy(user.id);
+    setStatusError("");
+    try {
+      await api.user.put(`/users/${user.id}`, {
+        email: user.email || null,
+        phoneE164: user.phoneE164 || null,
+        accountStatus,
+      });
+      setNotice(`Đã chuyển trạng thái tài khoản sang ${accountStatus}.`);
+      await list.reload();
+    } catch (error) {
+      setStatusError(error.message || "Không cập nhật được trạng thái tài khoản.");
+    } finally {
+      setStatusBusy("");
+    }
+  }
+
   return (
     <div>
       <PageHeader
         eyebrow="Tổ chức"
         title="Người dùng"
-        description="CRUD /api/v1/users. DELETE là soft-close: trạng thái chuyển sang CLOSED, không xoá dữ liệu."
+        description="Quản lý tài khoản, cập nhật trạng thái trực tiếp trên danh sách và xem hồ sơ chi tiết khi cần."
         actions={
           <>
             <Button variant="secondary" onClick={() => list.reload()}>
@@ -81,9 +105,11 @@ export default function AdminUsersPage() {
           {list.error.message}
         </Alert>
       )}
+      {statusError && <Alert tone="danger" className="mt-5">{statusError}</Alert>}
 
       <Card className="mt-6 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative w-full max-w-sm">
             <Icon
               name="search"
@@ -96,6 +122,11 @@ export default function AdminUsersPage() {
               className="input pl-9"
               placeholder="Lọc theo tên, email, điện thoại, ID…"
             />
+          </div>
+          <Select className="w-full sm:w-44" aria-label="Lọc trạng thái tài khoản" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Mọi trạng thái</option>
+            {ACCOUNT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+          </Select>
           </div>
           <div className="text-sm text-slate-500">
             Tổng cộng{" "}
@@ -155,7 +186,14 @@ export default function AdminUsersPage() {
                         </div>
                       </td>
                       <td>
-                        <StatusBadge status={user.accountStatus} />
+                        <div className="space-y-1.5">
+                          <StatusBadge status={user.accountStatus} />
+                          {user.accountStatus !== "CLOSED" && (
+                            <Select className="h-8 w-36 text-xs" aria-label={`Đổi trạng thái ${user.displayName || user.email}`} value={user.accountStatus} disabled={statusBusy === user.id} onChange={(event) => updateAccountStatus(user, event.target.value)}>
+                              {INLINE_ACCOUNT_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                            </Select>
+                          )}
+                        </div>
                       </td>
                       <td className="text-xs text-slate-500">
                         {formatDateTime(user.createdAt)}
@@ -226,7 +264,7 @@ export default function AdminUsersPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Thêm người dùng"
-        description="POST /users tạo user và profile ban đầu. API này không đặt mật khẩu đăng nhập."
+        description="Tạo hồ sơ người dùng. Thông tin đăng nhập được thiết lập riêng theo quy trình tài khoản."
         fields={[
           { name: "displayName", label: "Tên hiển thị", required: true, fullWidth: true },
           { name: "email", label: "Email", type: "email" },
@@ -255,7 +293,7 @@ export default function AdminUsersPage() {
         open={Boolean(editing)}
         onClose={() => setEditing(null)}
         title="Cập nhật tài khoản"
-        description="PUT /users/{id} chỉ cho phép email, số điện thoại và trạng thái tài khoản."
+        description="Cập nhật thông tin liên hệ hoặc trạng thái tài khoản."
         fields={[
           { name: "email", label: "Email", type: "email" },
           {
@@ -311,7 +349,7 @@ export default function AdminUsersPage() {
 
       <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
         <Badge tone="slate">Soft-delete</Badge>
-        DELETE /users/&#123;id&#125; chuyển trạng thái sang CLOSED.
+        Đóng tài khoản sẽ chuyển trạng thái sang CLOSED và giữ lại dữ liệu.
       </div>
     </div>
   );

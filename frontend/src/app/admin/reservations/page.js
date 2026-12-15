@@ -179,7 +179,7 @@ export default function AdminReservationsPage() {
       <PageHeader
         eyebrow="Vận hành"
         title="Reservation"
-        description="Giữ hàng theo order bằng POST /inventory-reservations. Reserve khóa inventory, kiểm tra available và dùng idempotency key duy nhất."
+        description="Theo dõi lượng hàng đang giữ cho đơn; xác nhận hoặc giải phóng reservation đang hoạt động ngay trên danh sách."
         actions={
           <>
             <Button variant="secondary" onClick={() => list.reload()}>
@@ -347,7 +347,7 @@ export default function AdminReservationsPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Tạo reservation"
-        description="POST /inventory-reservations sẽ trả 409 nếu không đủ available hoặc idempotency key đã dùng."
+        description="Chỉ có thể giữ số lượng đang khả dụng; mỗi yêu cầu cần một mã chống tạo trùng."
         fields={fields}
         initialValues={createDefaults}
         size="lg"

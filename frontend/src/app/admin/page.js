@@ -29,14 +29,14 @@ const QUICK_ACTIONS = [
   {
     href: "/admin/products",
     label: "Sản phẩm & duyệt",
-    description: "Tạo, duyệt hoặc từ chối sản phẩm",
+    description: "Duyệt và quản lý catalog sản phẩm",
     icon: "box",
     tone: "bg-emerald-50 text-emerald-700",
   },
   {
     href: "/admin/listings",
     label: "Listing & duyệt",
-    description: "Duyệt listing, SKU, media, highlight",
+    description: "Duyệt và theo dõi listing của nhà bán",
     icon: "store",
     tone: "bg-sky-50 text-sky-700",
   },
@@ -50,7 +50,7 @@ const QUICK_ACTIONS = [
   {
     href: "/admin/moderation",
     label: "Hàng chờ kiểm duyệt",
-    description: "Duyệt Brand, Category và Review",
+    description: "Xử lý đề xuất catalog và đánh giá",
     icon: "shield",
     tone: "bg-amber-50 text-amber-700",
   },
@@ -85,6 +85,7 @@ export default function AdminDashboardPage() {
       reservations,
       recentProducts,
       recentUsers,
+      moderation,
     ] = await Promise.all([
       safe(api.product.get("/products?size=1")),
       safe(api.product.get("/brands?size=1")),
@@ -97,6 +98,7 @@ export default function AdminDashboardPage() {
       safe(api.product.get("/inventory-reservations?size=1")),
       safe(api.product.get("/products?size=5&sort=createdAt,desc")),
       safe(api.user.get("/users?size=5&sort=createdAt,desc")),
+      safe(api.product.get("/admin/moderation/pending-counts")),
     ]);
     return {
       counts: {
@@ -112,6 +114,7 @@ export default function AdminDashboardPage() {
       },
       recentProducts: recentProducts?.content || [],
       recentUsers: recentUsers?.content || [],
+      moderationCounts: moderation || {},
     };
   }, []);
 
@@ -185,19 +188,27 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          <Alert tone="info" className="mt-5" title="Duyệt catalog ngay trong trang quản trị">
-            Duyệt sản phẩm tại{" "}
-            <Link href="/admin/products" className="font-semibold underline">
-              Sản phẩm
-            </Link>{" "}
-            và duyệt listing tại{" "}
-            <Link href="/admin/listings" className="font-semibold underline">
-              Listing
-            </Link>
-            . Thương hiệu, danh mục và đánh giá được duyệt tại
-            <Link href="/admin/moderation" className="font-semibold underline">hàng chờ kiểm duyệt</Link>;
-            từ chối yêu cầu nhập lý do và được ghi nhận admin thực hiện.
-          </Alert>
+          <Card className="mt-5 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-slate-900">Hàng chờ kiểm duyệt</h2>
+                <p className="mt-0.5 text-sm text-slate-500">Mở danh sách tương ứng để duyệt, từ chối hoặc tạm ngưng ngay trên từng dòng.</p>
+              </div>
+              <Link href="/admin/moderation" className="text-sm font-semibold text-brand-700 hover:underline">Mở hàng chờ</Link>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+              {[
+                ["Thương hiệu", "brands"], ["Danh mục", "categories"], ["Sản phẩm", "products"],
+                ["Listing", "listings"], ["Đánh giá", "reviews"],
+              ].map(([label, key]) => (
+                <Link key={key} href={key === "products" ? "/admin/products" : key === "listings" ? "/admin/listings" : key === "reviews" ? "/admin/reviews" : "/admin/moderation"}
+                  className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 transition hover:border-brand-200 hover:bg-brand-50/50">
+                  <span className="text-sm text-slate-600">{label}</span>
+                  <Badge tone={data.moderationCounts?.[key] ? "amber" : "slate"}>{data.moderationCounts?.[key] ?? "—"}</Badge>
+                </Link>
+              ))}
+            </div>
+          </Card>
 
           <div className="mt-6 grid gap-5 xl:grid-cols-[1.3fr_0.7fr]">
             <Card className="p-5">
@@ -205,10 +216,10 @@ export default function AdminDashboardPage() {
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Thao tác nhanh</h2>
                   <p className="mt-0.5 text-sm text-slate-500">
-                    Đi thẳng tới các nhóm endpoint đang có.
+                    Mở các khu vực quản trị thường dùng.
                   </p>
                 </div>
-                <Badge tone="green">Live APIs</Badge>
+                <Badge tone="slate">Lối tắt</Badge>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {QUICK_ACTIONS.map((action) => (
@@ -241,29 +252,18 @@ export default function AdminDashboardPage() {
             </Card>
 
             <Card className="p-5">
-              <h2 className="text-lg font-bold text-slate-900">Backend routes</h2>
-              <p className="mt-0.5 text-sm text-slate-500">
-                Các route proxy được cấu hình trong Next.js; đây không phải health check runtime.
-              </p>
-              <div className="mt-4 space-y-2.5 text-sm">
+              <h2 className="text-lg font-bold text-slate-900">Trình tự xử lý</h2>
+              <p className="mt-0.5 text-sm text-slate-500">Các bước giúp nội dung đủ điều kiện hiển thị và bán hàng.</p>
+              <div className="mt-4 space-y-3">
                 {[
-                  ["Product Service", "8081", "/api/product/*"],
-                  ["User Service", "8082", "/api/user/*"],
-                  ["Order Service", "8085", "/api/order/*"],
-                  ["Shipping Service", "8083", "/api/shipping/*"],
-                ].map(([name, port, path]) => (
-                  <div key={name} className="rounded-xl border border-slate-200 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800">{name}</span>
-                      <Badge tone="green" dot>:{port}</Badge>
-                    </div>
-                    <code className="mt-1 block text-xs text-slate-500">{path}</code>
-                  </div>
-                ))}
-                {["Admin Service :8084", "Chat Service :8086"].map((name) => (
-                  <div key={name} className="flex items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-xs text-slate-400">
-                    {name}<span>Chưa tích hợp</span>
-                  </div>
+                  ["01", "Duyệt catalog", "Brand, danh mục và sản phẩm phải được duyệt trước.", "/admin/moderation"],
+                  ["02", "Xác minh nhà bán", "Nhà bán cần trạng thái ACTIVE và VERIFIED.", "/admin/sellers"],
+                  ["03", "Duyệt listing", "Listing được duyệt mới xuất hiện trên cửa hàng.", "/admin/listings"],
+                ].map(([step, title, description, href]) => (
+                  <Link key={step} href={href} className="flex gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-brand-200 hover:bg-brand-50/40">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600">{step}</span>
+                    <span><span className="block text-sm font-semibold text-slate-800">{title}</span><span className="mt-0.5 block text-xs leading-5 text-slate-500">{description}</span></span>
+                  </Link>
                 ))}
               </div>
             </Card>
@@ -281,7 +281,7 @@ export default function AdminDashboardPage() {
                 {(data?.recentProducts || []).map((product) => (
                   <div key={product.id} className="flex items-center gap-3 px-5 py-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-500 to-teal-700 text-xs font-bold text-white">
-                      {product.name.slice(0, 2).toUpperCase()}
+                      {(product.name || "SP").slice(0, 2).toUpperCase()}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold text-slate-800">

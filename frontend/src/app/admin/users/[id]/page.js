@@ -320,7 +320,7 @@ export default function AdminUserDetailPage() {
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
         title="Cập nhật tài khoản"
-        description="PUT /users/{id} — email, số điện thoại và trạng thái."
+        description="Cập nhật thông tin liên hệ và trạng thái tài khoản."
         fields={[
           { name: "email", label: "Email", type: "email" },
           {
@@ -358,7 +358,7 @@ export default function AdminUserDetailPage() {
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
         title="Cập nhật hồ sơ"
-        description="PUT /users/{id}/profile — tên hiển thị và ảnh đại diện."
+        description="Cập nhật tên hiển thị và ảnh đại diện."
         fields={[
           { name: "displayName", label: "Tên hiển thị", required: true, fullWidth: true },
           { name: "avatarUrl", label: "URL ảnh đại diện", placeholder: "https://…", fullWidth: true },

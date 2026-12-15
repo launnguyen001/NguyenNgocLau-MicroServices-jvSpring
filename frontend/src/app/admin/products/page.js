@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import {
   Alert,
   Button,
@@ -143,7 +144,7 @@ export default function AdminProductsPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Sản phẩm"
-        description="CRUD và duyệt sản phẩm qua /api/v1/products. Sản phẩm mới ở trạng thái PENDING_REVIEW; admin dùng Duyệt/Từ chối để chuyển trạng thái trước khi tạo listing."
+        description="Quản lý sản phẩm catalog và xử lý trạng thái duyệt trực tiếp trên danh sách."
         actions={
           <>
             <Link href="/admin/brands" className="btn btn-secondary">
@@ -250,6 +251,9 @@ export default function AdminProductsPage() {
                       </td>
                       <td>
                         <StatusBadge status={product.approvalStatus} />
+                        {product.approvalStatus === "APPROVED" && (
+                          <div className="mt-1"><ModerationRowActions resource="products" item={{ id: product.id, name: product.name, status: product.approvalStatus }} onUpdated={list.reload} /></div>
+                        )}
                         {product.submittedBySellerId && (
                           <div className="mt-1 text-[10px] text-slate-400">
                             {sellerMap.get(product.submittedBySellerId)?.displayName || `Seller ${shortId(product.submittedBySellerId, 8)}`} đề xuất
@@ -281,7 +285,7 @@ export default function AdminProductsPage() {
                             <Icon name="edit" size={15} />
                           </button>
 
-                          {product.approvalStatus !== "APPROVED" && (
+                          {["PENDING_REVIEW", "REJECTED", "SUSPENDED"].includes(product.approvalStatus) && (
                             <Button
                               size="sm"
                               onClick={() =>
@@ -298,7 +302,7 @@ export default function AdminProductsPage() {
                             </Button>
                           )}
 
-                          {product.approvalStatus !== "REJECTED" && (
+                          {["PENDING_REVIEW", "REJECTED", "SUSPENDED"].includes(product.approvalStatus) && (
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
@@ -412,7 +416,11 @@ export default function AdminProductsPage() {
         entityLabel="sản phẩm"
         currentStatus={approval?.item?.approvalStatus}
         initialStatus={approval?.initialStatus || "APPROVED"}
-        help="Product Service cập nhật qua PATCH /products/{id}/approval. Sản phẩm được duyệt và đang hoạt động mới có thể tạo listing."
+        options={[
+          { value: "APPROVED", label: "Duyệt — hiển thị công khai" },
+          { value: "REJECTED", label: "Từ chối — yêu cầu chỉnh sửa" },
+        ]}
+        help="Chỉ sản phẩm đã duyệt và đang hoạt động mới có thể dùng để tạo listing."
         onSubmit={async ({ status, reason }) => {
           await api.product.patch(`/products/${approval.item.id}/approval`, {
             approvalStatus: status,

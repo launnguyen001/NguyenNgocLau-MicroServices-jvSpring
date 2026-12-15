@@ -321,7 +321,7 @@ export default function AdminSellerDetailPage() {
         open={sellerOpen}
         onClose={() => setSellerOpen(false)}
         title="Cập nhật nhà bán"
-        description="PUT /sellers/{id} — slug và owner không đổi được qua endpoint này."
+        description="Cập nhật tên hiển thị, thông tin pháp lý và trạng thái nhà bán."
         fields={[
           { name: "displayName", label: "Tên hiển thị", required: true, fullWidth: true },
           { name: "legalName", label: "Tên pháp lý", fullWidth: true },

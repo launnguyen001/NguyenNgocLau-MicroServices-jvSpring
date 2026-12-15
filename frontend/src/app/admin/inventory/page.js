@@ -211,7 +211,7 @@ export default function AdminInventoryPage() {
       <PageHeader
         eyebrow="Vận hành"
         title="Tồn kho"
-        description="Inventory không có PUT/DELETE. Mọi thay đổi phải đi qua POST /inventories/{id}/adjustments và được ghi thành movement. Kho xuất hàng được gán trên SKU."
+        description="Theo dõi lượng hàng khả dụng và lịch sử điều chỉnh. Mọi thay đổi tồn kho đều cần ghi rõ lý do."
         actions={
           <>
             <Button variant="secondary" onClick={() => list.reload()}>
@@ -419,7 +419,7 @@ export default function AdminInventoryPage() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Tạo inventory"
-        description="POST /inventories chỉ nhận skuId. Mỗi SKU chỉ có một bản ghi tồn kho."
+        description="Tạo bản ghi tồn kho cho một SKU chưa có kho quản lý."
         fields={[
           {
             name: "skuId",

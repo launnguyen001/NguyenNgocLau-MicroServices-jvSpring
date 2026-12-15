@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import {
   Alert,
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -14,7 +13,9 @@ import {
   PageHeader,
   Pagination,
   Select,
+  StatusBadge,
 } from "@/components/ui";
+import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import { useAsync } from "@/lib/hooks";
 import { api, qs } from "@/lib/api";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
@@ -64,7 +65,7 @@ function ReviewDetailModal({ review, open, onClose }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <Stars rating={review.rating} />
-            <Badge tone="green">APPROVED</Badge>
+            <StatusBadge status={review.status} />
           </div>
           <p className="whitespace-pre-line text-sm leading-7 text-slate-600">
             {review.body || "Đánh giá không có nội dung."}
@@ -137,6 +138,7 @@ function ReviewDetailModal({ review, open, onClose }) {
 export default function AdminReviewsPage() {
   const [page, setPage] = useState(0);
   const [productId, setProductId] = useState("");
+  const [status, setStatus] = useState("PENDING");
   const [detail, setDetail] = useState(null);
 
   const products = useAsync(
@@ -153,22 +155,22 @@ export default function AdminReviewsPage() {
   const list = useAsync(
     () =>
       api.product.get(
-        qs("/reviews", {
+        qs("/admin/moderation/reviews", {
           page,
-          size: SIZE,
-          sort: "createdAt,desc",
-          productId: productId || undefined,
+          size: 100,
+          status,
         }),
       ),
-    [page, productId],
+    [page, status],
   );
+  const visibleReviews = (list.data || []).filter((review) => !productId || review.productId === productId);
 
   return (
     <div>
       <PageHeader
         eyebrow="Vận hành"
         title="Đánh giá"
-        description="GET /reviews chỉ trả về đánh giá APPROVED. API hiện chưa có endpoint liệt kê PENDING/REJECTED hay duyệt đánh giá."
+        description="Kiểm duyệt đánh giá trực tiếp trong danh sách. Mở chi tiết để xem nội dung và ảnh trước khi quyết định."
         actions={
           <Button variant="secondary" onClick={() => list.reload()}>
             <Icon name="refresh" size={16} />
@@ -176,13 +178,6 @@ export default function AdminReviewsPage() {
           </Button>
         }
       />
-
-      <Alert tone="warning" className="mt-5" title="Giới hạn của API hiện tại">
-        Đánh giá mới tạo luôn ở trạng thái <code>PENDING</code>. Endpoint public
-        chỉ trả về <code>APPROVED</code>, và CRUD chỉ cho sửa/xoá{" "}
-        <code>PENDING</code>/<code>REJECTED</code>. Vì vậy trang này chỉ xem được
-        đánh giá đã duyệt; chưa thể kiểm duyệt trong giao diện.
-      </Alert>
 
       {list.error && (
         <Alert tone="danger" className="mt-5">
@@ -197,7 +192,7 @@ export default function AdminReviewsPage() {
 
       <Card className="mt-6 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Icon name="filter" size={16} className="text-slate-400" />
             <Select
               value={productId}
@@ -214,13 +209,16 @@ export default function AdminReviewsPage() {
                 </option>
               ))}
             </Select>
+            <Select value={status} onChange={(event) => { setStatus(event.target.value); setPage(0); }} className="w-full max-w-48" aria-label="Lọc trạng thái đánh giá">
+              <option value="PENDING">Chờ duyệt</option>
+              <option value="REJECTED">Đã từ chối</option>
+              <option value="APPROVED">Đã duyệt</option>
+            </Select>
           </div>
           <div className="text-sm text-slate-500">
-            Tổng cộng{" "}
+            Đang hiển thị{" "}
             <span className="font-semibold text-slate-800">
-              {list.data?.totalElements === undefined
-                ? "—"
-                : formatNumber(list.data.totalElements)}
+              {formatNumber(visibleReviews.length)}
             </span>{" "}
             đánh giá
           </div>
@@ -230,7 +228,7 @@ export default function AdminReviewsPage() {
           <div className="p-5">
             <LoadingPanel label="Đang tải đánh giá…" rows={4} />
           </div>
-        ) : list.data?.content?.length ? (
+        ) : visibleReviews.length ? (
           <>
             <div className="overflow-x-auto">
               <table className="data-table">
@@ -241,11 +239,12 @@ export default function AdminReviewsPage() {
                     <th>Khách hàng</th>
                     <th>Order</th>
                     <th>Thời điểm</th>
+                    <th>Trạng thái</th>
                     <th className="text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {list.data.content.map((review) => {
+                  {visibleReviews.map((review) => {
                     const product = productMap.get(review.productId);
                     return (
                       <tr key={review.id}>
@@ -282,8 +281,10 @@ export default function AdminReviewsPage() {
                         <td className="text-xs text-slate-500">
                           {formatDateTime(review.createdAt)}
                         </td>
+                        <td><StatusBadge status={review.status} /></td>
                         <td>
-                          <div className="flex justify-end">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <ModerationRowActions resource="reviews" item={{ id: review.id, title: review.title, status: review.status }} onUpdated={list.reload} />
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2"
@@ -302,8 +303,8 @@ export default function AdminReviewsPage() {
             </div>
             <div className="border-t border-slate-100 px-5 py-4">
               <Pagination
-                page={list.data.number}
-                totalPages={list.data.totalPages}
+                page={page}
+                totalPages={list.data.length === 100 ? page + 2 : page + 1}
                 onPageChange={setPage}
               />
             </div>
@@ -312,8 +313,8 @@ export default function AdminReviewsPage() {
           <div className="p-5">
             <EmptyState
               icon="star"
-              title="Chưa có đánh giá đã duyệt"
-              description="Đánh giá mới ở PENDING và chưa có endpoint duyệt, nên sẽ chưa xuất hiện ở đây."
+              title={status === "PENDING" ? "Không có đánh giá đang chờ" : "Không có đánh giá"}
+              description="Thử chọn trạng thái khác hoặc bỏ lọc sản phẩm."
             />
           </div>
         )}

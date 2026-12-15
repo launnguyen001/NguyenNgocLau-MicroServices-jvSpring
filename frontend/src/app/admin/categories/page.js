@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import {
   Alert,
   Badge,
@@ -86,7 +87,7 @@ export default function AdminCategoriesPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Danh mục"
-        description="Quản lý cây danh mục. Danh mục cha phải tồn tại và không được tự tham chiếu chính nó."
+        description="Quản lý cây danh mục, trạng thái hiển thị và các đề xuất cần kiểm duyệt."
         actions={
           <Button
             onClick={() => {
@@ -111,7 +112,7 @@ export default function AdminCategoriesPage() {
         </Alert>
       )}
 
-      <Alert tone="info" className="mt-5" title="Quy trình duyệt danh mục">
+      <Alert tone="info" className="mt-5" title="Kiểm duyệt ngay tại danh sách">
         Danh mục mới được tạo ở trạng thái PENDING_REVIEW. Admin có thể phê duyệt hoặc từ chối tại mục Hàng chờ kiểm duyệt.
       </Alert>
 
@@ -179,7 +180,11 @@ export default function AdminCategoriesPage() {
                       <td>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={category.approvalStatus} />
-                          
+                          <ModerationRowActions
+                            resource="categories"
+                            item={{ id: category.id, name: category.name, status: category.approvalStatus }}
+                            onUpdated={list.reload}
+                          />
                         </div>
                       </td>
                       <td>
@@ -262,7 +267,7 @@ export default function AdminCategoriesPage() {
           setEditing(null);
         }}
         title={editing ? "Sửa danh mục" : "Thêm danh mục"}
-        description="POST/PUT /categories. Thứ tự hiển thị dùng để sắp xếp danh mục trên storefront."
+        description="Chọn danh mục cha nếu đây là danh mục con. Thứ tự hiển thị dùng để sắp xếp trên cửa hàng."
         fields={fields}
         initialValues={{
           name: editing?.name || "",

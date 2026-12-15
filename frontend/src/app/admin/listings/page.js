@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Icon from "@/components/icons";
+import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import {
   Alert,
   Button,
@@ -223,6 +224,9 @@ export default function AdminListingsPage() {
                       </td>
                       <td>
                         <StatusBadge status={listing.listingStatus} />
+                        {listing.listingStatus === "APPROVED" && (
+                          <div className="mt-1"><ModerationRowActions resource="listings" item={{ id: listing.id, title: listing.title, status: listing.listingStatus }} onUpdated={list.reload} /></div>
+                        )}
                       </td>
                       <td className="text-xs text-slate-500">
                         {formatDateTime(listing.updatedAt)}
@@ -248,7 +252,7 @@ export default function AdminListingsPage() {
                             <Icon name="edit" size={15} />
                           </button>
 
-                          {listing.listingStatus !== "APPROVED" && (
+                          {["PENDING_REVIEW", "REJECTED", "SUSPENDED", "PAUSED"].includes(listing.listingStatus) && (
                             <Button
                               size="sm"
                               onClick={() =>
@@ -265,7 +269,7 @@ export default function AdminListingsPage() {
                             </Button>
                           )}
 
-                          {listing.listingStatus !== "REJECTED" && (
+                          {["PENDING_REVIEW", "REJECTED", "SUSPENDED"].includes(listing.listingStatus) && (
                             <button
                               type="button"
                               className="btn btn-ghost btn-sm px-2 text-rose-600 hover:bg-rose-50"
@@ -339,8 +343,8 @@ export default function AdminListingsPage() {
         title={editing ? "Sửa listing" : "Tạo listing"}
         description={
           editing
-            ? "PUT /listings/{id} chỉ cho phép title và description."
-            : "POST /listings kiểm tra sản phẩm APPROVED, seller ACTIVE/VERIFIED, quyền membership và tính duy nhất theo product+seller."
+            ? "Cập nhật tiêu đề và mô tả hiển thị của listing."
+            : "Listing cần sản phẩm đã duyệt và nhà bán đủ điều kiện hoạt động."
         }
         fields={fields}
         initialValues={{
@@ -384,7 +388,13 @@ export default function AdminListingsPage() {
         entityLabel="listing"
         currentStatus={approval?.item?.listingStatus}
         initialStatus={approval?.initialStatus || "APPROVED"}
-        help="Product Service cập nhật qua PATCH /listings/{id}/status. Admin có thể đặt mọi trạng thái hợp lệ; seller chỉ được gửi duyệt listing DRAFT/REJECTED."
+        options={approval?.item?.listingStatus === "PAUSED"
+          ? [{ value: "APPROVED", label: "Mở lại listing" }]
+          : [
+              { value: "APPROVED", label: "Duyệt — hiển thị công khai" },
+              { value: "REJECTED", label: "Từ chối — yêu cầu chỉnh sửa" },
+            ]}
+        help="Listing chỉ hiển thị trên cửa hàng khi được duyệt và sản phẩm liên kết đang hoạt động."
         onSubmit={async ({ status, reason }) => {
           await api.product.patch(`/listings/${approval.item.id}/status`, {
             listingStatus: status,

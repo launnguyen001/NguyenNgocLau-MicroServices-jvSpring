@@ -29,6 +29,7 @@ const DEFAULT_OPTIONS = [
 const ACTION_LABELS = {
   APPROVED: "Duyệt",
   REJECTED: "Từ chối",
+  SUSPENDED: "Tạm ngưng",
   PENDING_REVIEW: "Chuyển về chờ duyệt",
 };
 
@@ -60,12 +61,12 @@ export default function ApprovalModal({
     setError("");
   }, [open, initialStatus]);
 
-  const rejecting = status === "REJECTED";
+  const requiresReason = status === "REJECTED" || status === "SUSPENDED";
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (rejecting && !reason.trim()) {
-      setError("Vui lòng nhập lý do từ chối để người gửi biết cần sửa gì.");
+    if (requiresReason && !reason.trim()) {
+      setError("Vui lòng nhập phản hồi để người gửi biết cần sửa gì.");
       return;
     }
     setSaving(true);
@@ -96,7 +97,7 @@ export default function ApprovalModal({
             type="submit"
             form={formId}
             loading={saving}
-            variant={rejecting ? "danger" : "primary"}
+            variant={requiresReason ? "danger" : "primary"}
           >
             {approvalActionLabel(status)}
           </Button>
@@ -127,9 +128,9 @@ export default function ApprovalModal({
           </Select>
         </Field>
 
-        {rejecting ? (
+        {requiresReason ? (
           <Field
-            label="Lý do từ chối"
+            label={status === "SUSPENDED" ? "Lý do tạm ngưng" : "Lý do từ chối"}
             htmlFor={`${formId}-reason`}
             required
             help="Nội dung này sẽ được lưu cùng bản ghi để người gửi biết cần chỉnh sửa gì."

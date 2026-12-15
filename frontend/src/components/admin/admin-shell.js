@@ -275,10 +275,6 @@ export default function AdminShell({ children }) {
               </span>
             </div>
             <div className="ml-auto flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 sm:flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Backend :8081 / :8082
-              </span>
               <Link href="/" className="btn btn-secondary btn-sm">
                 <Icon name="external" size={14} />
                 <span className="hidden sm:inline">Xem cửa hàng</span>

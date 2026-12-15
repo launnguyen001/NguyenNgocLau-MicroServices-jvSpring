@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Icon from "@/components/icons";
+import ModerationRowActions from "@/components/admin/moderation-row-actions";
 import {
   Alert,
   Badge,
@@ -60,7 +61,7 @@ export default function AdminBrandsPage() {
       <PageHeader
         eyebrow="Catalog"
         title="Thương hiệu"
-        description="CRUD trực tiếp trên /api/v1/brands. Mỗi thương hiệu mới bắt đầu ở trạng thái PENDING_REVIEW."
+        description="Theo dõi thương hiệu trong catalog và duyệt đề xuất ngay trên danh sách."
         actions={
           <Button
             onClick={() => {
@@ -85,8 +86,8 @@ export default function AdminBrandsPage() {
         </Alert>
       )}
 
-      <Alert tone="info" className="mt-5" title="Quy trình duyệt thương hiệu">
-        Thương hiệu mới được tạo ở trạng thái PENDING_REVIEW. Admin có thể phê duyệt hoặc từ chối tại mục Hàng chờ kiểm duyệt.
+      <Alert tone="info" className="mt-5" title="Kiểm duyệt ngay tại danh sách">
+        Duyệt trực tiếp mục đang chờ; từ chối hoặc tạm ngưng sẽ yêu cầu nhập phản hồi cho người gửi.
       </Alert>
 
       <Card className="mt-6 overflow-hidden">
@@ -141,7 +142,11 @@ export default function AdminBrandsPage() {
                       <td>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={brand.approvalStatus} />
-                          
+                          <ModerationRowActions
+                            resource="brands"
+                            item={{ id: brand.id, name: brand.name, status: brand.approvalStatus }}
+                            onUpdated={reload}
+                          />
                         </div>
                       </td>
                       <td>
@@ -229,8 +234,8 @@ export default function AdminBrandsPage() {
         title={editing ? "Sửa thương hiệu" : "Thêm thương hiệu"}
         description={
           editing
-            ? "PUT /brands/{id} yêu cầu name, slug và active."
-            : "POST /brands yêu cầu name, slug; mô tả là tùy chọn."
+          ? "Cập nhật thông tin hiển thị và trạng thái hoạt động của thương hiệu."
+            : "Tạo thương hiệu mới trong catalog."
         }
         fields={fields}
         initialValues={{
