@@ -1,5 +1,7 @@
 package com.example.order_service.event.consumer;
 
+import com.example.order_service.integration.OrderEmailSender;
+
 import com.example.order_service.repository.OrderRepository;
 import java.util.UUID;
 import org.springframework.kafka.annotation.KafkaListener;
