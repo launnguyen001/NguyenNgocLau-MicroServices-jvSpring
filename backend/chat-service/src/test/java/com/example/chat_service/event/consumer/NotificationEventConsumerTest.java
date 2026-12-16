@@ -1,4 +1,4 @@
-package com.example.chat_service.notification.consumer;
+package com.example.chat_service.event.consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;

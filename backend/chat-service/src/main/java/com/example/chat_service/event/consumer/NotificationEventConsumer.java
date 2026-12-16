@@ -1,4 +1,4 @@
-package com.example.chat_service.notification.consumer;
+package com.example.chat_service.event.consumer;
 
 import com.example.chat_service.client.UserDirectoryClient;
 import com.example.chat_service.client.UserDirectoryClient.UserSnapshot;
