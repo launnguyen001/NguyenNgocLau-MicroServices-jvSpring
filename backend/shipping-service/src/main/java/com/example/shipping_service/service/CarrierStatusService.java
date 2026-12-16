@@ -1,8 +1,7 @@
 package com.example.shipping_service.service;
 
-
-
 import com.example.shipping_service.entity.ShipmentEntity;
+import com.example.shipping_service.event.EventEnvelope;
 import com.example.shipping_service.repository.ShipmentRepository;
 import tools.jackson.databind.*;
 import java.time.Instant;
@@ -58,16 +57,15 @@ public class CarrierStatusService {
       jdbc.update("INSERT INTO shipment_tracking_events(id,shipment_id,provider,provider_status,shipment_status,occurred_at,payload) VALUES (?,?,?,?,?,?,?)",
         UUID.randomUUID(),shipmentId,provider,providerStatus,next,now,payload==null?"{}":json.writeValueAsString(payload));
       Map<String,Object> eventPayload = new LinkedHashMap<>();
-      eventPayload.put("eventId", UUID.randomUUID());
-      eventPayload.put("eventType", "ShipmentStatusChanged");
       eventPayload.put("orderId", shipment.getOrderId());
       eventPayload.put("shipmentId", shipmentId);
       eventPayload.put("sellerId", shipment.getSellerId());
       if (shipment.getCustomerId() != null) eventPayload.put("customerId", shipment.getCustomerId());
       eventPayload.put("status", next);
-      eventPayload.put("occurredAt", now);
-      String event=json.writeValueAsString(eventPayload);
-      jdbc.update("INSERT INTO shipping_outbox(aggregate_id,event_key,payload,created_at) VALUES (?,?,?,?)",shipment.getId(),statusTopic,event,now);
+      EventEnvelope<Map<String,Object>> envelope = EventEnvelope.of(
+          statusTopic, "shipping-service", "SHIPMENT", shipmentId, eventPayload);
+      jdbc.update("INSERT INTO shipping_outbox(aggregate_id,event_key,payload,created_at) VALUES (?,?,?,?)",
+        shipment.getId(),statusTopic,json.writeValueAsString(envelope),now);
     } catch(Exception ex){throw new IllegalStateException("Could not persist shipment tracking event.",ex);}
   }
 }
