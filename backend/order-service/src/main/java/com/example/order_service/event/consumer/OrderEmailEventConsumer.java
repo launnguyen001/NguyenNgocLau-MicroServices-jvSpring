@@ -50,7 +50,7 @@ public class OrderEmailEventConsumer {
   }
 
   private JsonNode read(String payload) {
-    try { return json.readTree(payload); }
+    try { return json.readTree(payload).path("payload"); }
     catch (Exception ex) { throw new IllegalArgumentException("Invalid order notification event.", ex); }
   }
 
