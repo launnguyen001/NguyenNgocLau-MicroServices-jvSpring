@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Read-only operational snapshot of this service's transactional outbox. */
 @RestController
-@RequestMapping("/api/v1/admin/kafka/outbox")
+@RequestMapping("/api/v1/admin/outbox")
 @PreAuthorize("hasAuthority('ROLE_ADMIN')")
 public class AdminOutboxTelemetryController {
   private final JdbcTemplate jdbc;

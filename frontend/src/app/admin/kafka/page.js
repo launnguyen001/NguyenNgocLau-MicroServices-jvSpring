@@ -65,6 +65,7 @@ export default function AdminKafkaPage() {
   const refreshAll = useCallback(() => {
     refresh();
     reloadEvents().catch(() => {});
+    reloadOutbox().catch(() => {});
   }, [reloadEvents, reloadOutbox, refresh]);
   const totalRetainedOffsets = (data?.topics || []).reduce((sum, topic) => sum + Number(topic.retainedOffsetCount || 0), 0);
   const totalConsumerLag = (data?.consumerGroups || []).reduce((sum, group) => sum + Number(group.lag || 0), 0);

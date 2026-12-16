@@ -14,7 +14,8 @@ public class OrderOperationsSecurityConfig {
   return http.securityMatcher("/api/v1/orders/operations/**", "/api/v1/admin/outbox/**")
    .csrf(AbstractHttpConfigurer::disable)
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.requestMatchers("/api/v1/admin/outbox/**").hasAuthority("ROLE_ADMIN")\n    .anyRequest().hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER"))
+   .authorizeHttpRequests(a->a.requestMatchers("/api/v1/admin/outbox/**").hasAuthority("ROLE_ADMIN")
+    .anyRequest().hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER"))
    .oauth2ResourceServer(o->o.jwt(j->j.jwtAuthenticationConverter(orderJwtConverter))).build();
  }
 }
