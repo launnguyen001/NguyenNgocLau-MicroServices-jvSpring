@@ -35,7 +35,7 @@ public class AdminKafkaEventPageController {
       @RequestParam(defaultValue = "25") int size,
       @RequestParam(required = false) String producerService,
       @RequestParam(required = false) String status) {
-    if (page < 0 || page > 49) throw badRequest("page must be between 0 and 100");
+    if (page < 0 || page > 49) throw badRequest("page must be between 0 and 49");
     if (size < 1 || size > 100) throw badRequest("size must be between 1 and 100");
     String normalizedStatus = status == null ? "ALL" : status.trim().toUpperCase(Locale.ROOT);
     if (!Set.of("ALL", "WAITING", "DONE", "FAILED", "UNTRACKED").contains(normalizedStatus))
@@ -178,9 +178,19 @@ public class AdminKafkaEventPageController {
           return response;
         }
       }
-      return Map.of("status", "READ_ONLY_SNAPSHOT", "page", page, "size", size,
-          "returned", 0, "sampledMatching", 0, "hasNext", false, "events", List.of(),
-          "pendingCount", 0, "completedCount", 0, "failedCount", 0, "sampledAt", Instant.now().toString());
+      Map<String, Object> empty = new LinkedHashMap<>();
+      empty.put("status", "READ_ONLY_SNAPSHOT");
+      empty.put("page", page);
+      empty.put("size", size);
+      empty.put("returned", 0);
+      empty.put("sampledMatching", 0);
+      empty.put("hasNext", false);
+      empty.put("events", List.of());
+      empty.put("pendingCount", 0);
+      empty.put("completedCount", 0);
+      empty.put("failedCount", 0);
+      empty.put("sampledAt", Instant.now().toString());
+      return empty;
     } catch (ResponseStatusException ex) {
       throw ex;
     } catch (Exception ex) {
