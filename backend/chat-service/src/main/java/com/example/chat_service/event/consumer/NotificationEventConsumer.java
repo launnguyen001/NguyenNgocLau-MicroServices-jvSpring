@@ -76,11 +76,14 @@ public class NotificationEventConsumer {
       groupId = "${app.kafka.order-notification-group-id:chat-order-notifications}")
   public void consumeOrderShipping(ConsumerRecord<String, String> record) {
     try {
-      JsonNode event = mapper.readTree(record.value());
-      String topic = record.topic();
-      String eventId = text(event, "eventId");
-      if (eventId == null) {
-        eventId = topic + ":" + record.partition() + ":" + record.offset();
+      JsonNode envelope = mapper.readTree(record.value());
+      JsonNode event = envelope.path("payload");
+      String topic = text(envelope, "eventType");
+      String eventId = text(envelope, "eventId");
+      String aggregateType = text(envelope, "aggregateType");
+      String aggregateId = text(envelope, "aggregateId");
+      if (eventId == null || topic == null || event.isMissingNode()) {
+        throw new IllegalArgumentException("Invalid canonical event envelope.");
       }
 
       String orderId = text(event, "orderId");
@@ -92,7 +95,8 @@ public class NotificationEventConsumer {
       if (customerId != null) {
         UserSnapshot customer = directory.getUser(UUID.fromString(customerId));
         if (customer != null) {
-          persistAndPush(eventId, topic, "ORDER", orderId, event, customer);
+          persistAndPush(eventId, topic, aggregateType == null ? "ORDER" : aggregateType,
+              aggregateId == null ? orderId : aggregateId, event, customer);
         }
       }
 
