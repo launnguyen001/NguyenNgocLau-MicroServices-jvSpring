@@ -1,4 +1,4 @@
-package com.example.shipping_service.integration;
+package com.example.shipping_service.event.publisher;
 
 import java.util.UUID;
 import org.slf4j.Logger;

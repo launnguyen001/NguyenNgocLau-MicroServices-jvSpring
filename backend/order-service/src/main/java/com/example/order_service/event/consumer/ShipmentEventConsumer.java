@@ -1,4 +1,4 @@
-package com.example.order_service.integration;
+package com.example.order_service.event.consumer;
 
 
 

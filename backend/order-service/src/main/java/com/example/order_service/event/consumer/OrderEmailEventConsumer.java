@@ -1,4 +1,4 @@
-package com.example.order_service.integration;
+package com.example.order_service.event.consumer;
 
 import com.example.order_service.repository.OrderRepository;
 import java.util.UUID;
