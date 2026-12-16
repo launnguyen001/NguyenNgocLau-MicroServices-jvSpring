@@ -15,6 +15,19 @@ export default function AdminKafkaPage() {
   const [eventStatusFilter, setEventStatusFilter] = useState("ALL");
   const [peakConsumerLag, setPeakConsumerLag] = useState(0);
   const overview = useAsync(() => api.product.get("/admin/kafka/overview"), []);
+  const outbox = useAsync(async () => {
+    const services = [
+      ["user-service", () => api.user.get("/admin/outbox/telemetry")],
+      ["product-service", () => api.product.get("/admin/outbox/telemetry")],
+      ["order-service", () => api.order.get("/admin/outbox/telemetry")],
+      ["shipping-service", () => api.shipping.get("/admin/outbox/telemetry")],
+    ];
+    return Promise.all(services.map(async ([service, load]) => {
+      try { return await load(); }
+      catch (error) { return { service, status: "UNAVAILABLE", error: error.message }; }
+    }));
+  }, []);
+  const outboxServices = outbox.data || [];
   const reload = overview.reload;
   const refresh = useCallback(() => reload().catch(() => {}), [reload]);
   useEffect(() => {
@@ -52,7 +65,7 @@ export default function AdminKafkaPage() {
   const refreshAll = useCallback(() => {
     refresh();
     reloadEvents().catch(() => {});
-  }, [reloadEvents, refresh]);
+  }, [reloadEvents, reloadOutbox, refresh]);
   const totalRetainedOffsets = (data?.topics || []).reduce((sum, topic) => sum + Number(topic.retainedOffsetCount || 0), 0);
   const totalConsumerLag = (data?.consumerGroups || []).reduce((sum, group) => sum + Number(group.lag || 0), 0);
   const topics = useMemo(() => (data?.topics || []).filter((topic) => topic.name.toLowerCase().includes(query.toLowerCase())), [data, query]);
@@ -96,6 +109,24 @@ export default function AdminKafkaPage() {
       </label>
       <div className="ml-auto flex items-center gap-2"><Button variant="secondary" disabled={eventPageIndex===0} onClick={() => setEventPageIndex((value) => Math.max(0,value-1))}>Trước</Button><span className="text-xs text-slate-500">Trang {eventPageIndex+1}</span><Button variant="secondary" disabled={!eventPage.data?.hasNext} onClick={() => setEventPageIndex((value) => value+1)}>Sau</Button></div>
     </div>
+    <section className="space-y-3">
+      <div><h2 className="text-lg font-bold text-slate-900">Transactional Outbox · trước khi publish</h2>
+        <p className="text-sm text-slate-500">Đối chiếu số event trong database từng producer với event đã xuất hiện trên Kafka. Pending gồm cả event đang retry; Failed là pending đã có ít nhất một lần publish lỗi.</p></div>
+      {outbox.error && <Alert tone="warning">Không tải được Outbox telemetry: {outbox.error.message}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {outboxServices.map((item) => <Card key={item.service} className="space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2"><span className="font-mono text-xs font-bold">{item.service}</span>
+            <Badge tone={item.status === "AVAILABLE" ? (Number(item.failed || 0) ? "red" : Number(item.pending || 0) ? "amber" : "green") : "slate"}>{item.status === "AVAILABLE" ? (Number(item.failed || 0) ? "Publish lỗi" : Number(item.pending || 0) ? "Pending" : "Healthy") : "Không truy cập"}</Badge></div>
+          {item.status === "AVAILABLE" ? <div className="grid grid-cols-2 gap-3 text-xs">
+            <div><div className="text-slate-500">Tổng event</div><div className="text-lg font-bold">{formatNumber(item.total)}</div></div>
+            <div><div className="text-slate-500">Đã publish</div><div className="text-lg font-bold text-emerald-700">{formatNumber(item.published)}</div></div>
+            <div><div className="text-slate-500">Pending</div><div className="text-lg font-bold text-amber-700">{formatNumber(item.pending)}</div></div>
+            <div><div className="text-slate-500">Đã retry lỗi</div><div className="text-lg font-bold text-rose-700">{formatNumber(item.failed)}</div></div>
+          </div> : <p className="text-xs text-slate-500">{item.error || "Endpoint chưa phản hồi."}</p>}
+          {item.status === "AVAILABLE" && <div className="border-t border-slate-100 pt-2 text-[10px] text-slate-500">Pending lâu nhất: {item.oldestPendingAt ? formatDateTime(item.oldestPendingAt) : "—"}<br/>Publish gần nhất: {item.lastPublishedAt ? formatDateTime(item.lastPublishedAt) : "—"}</div>}
+        </Card>)}
+      </div>
+    </section>
     {data?.status !== "UNAVAILABLE" && <Card className="overflow-hidden border-brand-200 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-brand-50/60 px-5 py-4"><div><h2 className="text-lg font-extrabold text-slate-900">Tiến trình event trên broker</h2><p className="mt-1 text-sm text-slate-600">Số liệu theo trang hiện tại. Event đã ghi Kafka được đối chiếu với committed offset của các consumer group.</p></div><div className="flex flex-wrap gap-2"><Badge tone="green">{formatNumber(eventPage.data?.completedCount || 0)} đã xử lý</Badge><Badge tone="amber">{formatNumber(eventPage.data?.pendingCount || 0)} đang chờ</Badge>{Boolean(eventPage.data?.failedCount) && <Badge tone="red">{formatNumber(eventPage.data.failedCount)} lỗi / DLT</Badge>}</div></div>{eventPage.error ? <Alert tone="danger" className="m-4" title="Không tải được danh sách event">{eventPage.error.message}</Alert> : eventPage.loading && !eventPage.data ? <div className="p-5"><AdminTableSkeleton rows={4} cols={6} compactBanner label="Đang nạp event stream…" /></div> : eventPage.data?.events?.length ? <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Trạng thái</th><th>Thời điểm</th><th>Topic / event</th><th>Producer</th><th>Consumer progress</th><th>Partition / offset</th></tr></thead><tbody>{eventPage.data.events.map((event) => <tr key={`${event.topic}-${event.partition}-${event.offset}`}><td><EventStatus status={event.status} /></td><td className="whitespace-nowrap text-xs">{event.kafkaTimestamp >= 0 ? formatDateTime(new Date(event.kafkaTimestamp).toISOString()) : "—"}</td><td><div className="font-mono text-xs font-semibold">{event.topic}</div><div className="mt-1 text-[11px] text-slate-500">{event.eventType}</div></td><td className="text-xs">{event.producerService || event.producer || "—"}</td><td><div className="flex flex-wrap gap-1">{event.consumerProgress?.length ? event.consumerProgress.map((consumer) => <span key={consumer.groupId} className={`rounded px-1.5 py-1 text-[10px] ${consumer.status === "DONE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`} title={`committed offset ${consumer.committedOffset}; lag từ event ${consumer.lag}`}>{consumer.groupId}: {consumer.status === "DONE" ? "xong" : `đợi · lag ${formatNumber(consumer.lag)}`}</span>) : <span className="text-xs text-slate-500">Chưa xác định consumer</span>}</div></td><td className="whitespace-nowrap font-mono text-xs">p{event.partition} · {formatNumber(event.offset)}</td></tr>)}</tbody></table></div> : <EmptyState icon="database" title="Chưa có event trên broker" description="Event sẽ xuất hiện tại đây sau khi publisher ghi vào Kafka." />}<div className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-500">Trang {eventPageIndex+1} · {formatNumber(eventPage.data?.returned || 0)} event trong cửa sổ lấy mẫu · cập nhật mỗi 30 giây. Đã xử lý = committed offset vượt qua offset event; đang chờ = chưa có commit vượt qua event (có thể đang nằm trong queue hoặc đang thực thi). Đây là snapshot chỉ đọc, không phải trạng thái xử lý nghiệp vụ được xác nhận riêng từng message.</div></Card>}
     {data?.status === "UNAVAILABLE" ? <Alert tone="danger" title="Broker không khả dụng">{data.error || "Không kết nối được Kafka."}<div className="mt-1 text-xs">Bootstrap servers: {data.bootstrapServers}</div></Alert> : <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
