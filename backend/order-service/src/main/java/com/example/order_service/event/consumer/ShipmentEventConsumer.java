@@ -15,7 +15,8 @@ public class ShipmentEventConsumer {
   public ShipmentEventConsumer(ObjectMapper json,OrderPersistence persistence){this.json=json;this.persistence=persistence;}
   @KafkaListener(topics="${app.events.shipment-status-topic:shipment.status.v1}", groupId="${app.kafka.shipment-status-group-id:order-shipment-status}")
   public void shipmentStatusChanged(String payload) throws Exception {
-    var event = json.readTree(payload);
+    var envelope = json.readTree(payload);
+    var event = envelope.path("payload");
     UUID orderId=UUID.fromString(event.path("orderId").asText());
     persistence.markShippingStatus(orderId, event.path("status").asText());
   }
