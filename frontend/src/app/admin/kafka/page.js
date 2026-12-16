@@ -18,7 +18,7 @@ export default function AdminKafkaPage() {
   const outbox = useAsync(async () => {
     const services = [
       ["user-service", () => api.user.get("/admin/outbox/telemetry")],
-      ["product-service", () => api.product.get("/admin/kafka/outbox/telemetry")],
+      ["product-service", () => api.product.get("/admin/outbox/telemetry")],
       ["order-service", () => api.order.get("/admin/outbox/telemetry")],
       ["shipping-service", () => api.shipping.get("/admin/outbox/telemetry")],
     ];

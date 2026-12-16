@@ -1,11 +1,9 @@
 package com.example.order_service.service;
-
 import com.example.order_service.client.CheckoutClients;
 import com.example.order_service.dto.CartDtos;
 import com.example.order_service.entity.CartItemEntity;
 import com.example.order_service.repository.CartItemRepository;
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

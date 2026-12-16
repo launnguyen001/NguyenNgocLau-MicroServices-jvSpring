@@ -1,9 +1,5 @@
 package com.example.order_service.repository;
-
-
-
 import com.example.order_service.entity.OrderEntity;
-import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
