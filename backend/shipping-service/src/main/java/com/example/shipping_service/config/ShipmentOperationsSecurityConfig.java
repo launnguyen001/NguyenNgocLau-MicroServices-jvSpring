@@ -12,11 +12,10 @@ import org.springframework.security.web.SecurityFilterChain;
 public class ShipmentOperationsSecurityConfig {
  @Bean @Order(1)
  SecurityFilterChain shipmentOperationsSecurity(HttpSecurity http,JwtDecoder shippingJwtDecoder,JwtAuthenticationConverter shippingJwtConverter)throws Exception{
-  return http.securityMatcher("/api/v1/shipments/operations/**", "/api/v1/shipments/orders/*/picked-up", "/api/v1/admin/outbox/**")
+  return http.securityMatcher("/api/v1/shipments/operations/**", "/api/v1/shipments/orders/*/picked-up")
    .csrf(AbstractHttpConfigurer::disable)
    .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-   .authorizeHttpRequests(a->a.requestMatchers("/api/v1/admin/outbox/**").hasAuthority("ROLE_ADMIN")
-    .requestMatchers("/api/v1/shipments/operations/**").hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER")
+   .authorizeHttpRequests(a->a.requestMatchers("/api/v1/shipments/operations/**").hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER")
     .requestMatchers("/api/v1/shipments/orders/*/picked-up").hasAnyAuthority("ROLE_ADMIN","ROLE_SELLER","ROLE_CUSTOMER"))
    .oauth2ResourceServer(o->o.jwt(j->j.decoder(shippingJwtDecoder).jwtAuthenticationConverter(shippingJwtConverter))).build();
  }

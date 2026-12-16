@@ -1,6 +1,8 @@
 package com.example.shipping_service.integration;
 
-import java.util.UUID;\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,7 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class ShippingOutboxPublisher {\n  private static final Logger log = LoggerFactory.getLogger(ShippingOutboxPublisher.class);
+public class ShippingOutboxPublisher {
+  private static final Logger log = LoggerFactory.getLogger(ShippingOutboxPublisher.class);
   private final JdbcTemplate jdbc;private final KafkaTemplate<String,String> kafka;private final String topic;
   public ShippingOutboxPublisher(JdbcTemplate jdbc,KafkaTemplate<String,String> kafka,@Value("${app.events.shipment-picked-up-topic}") String topic){this.jdbc=jdbc;this.kafka=kafka;this.topic=topic;}
   @Scheduled(fixedDelayString="${SHIPPING_OUTBOX_POLL_MILLIS:500}") @Transactional
