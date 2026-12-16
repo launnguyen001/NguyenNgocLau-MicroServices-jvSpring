@@ -95,8 +95,7 @@ public class NotificationEventConsumer {
       if (customerId != null) {
         UserSnapshot customer = directory.getUser(UUID.fromString(customerId));
         if (customer != null) {
-          persistAndPush(eventId, topic, aggregateType == null ? "ORDER" : aggregateType,
-              aggregateId == null ? orderId : aggregateId, event, customer);
+          persistAndPush(eventId, topic, "ORDER", orderId, event, customer);
         }
       }
 
