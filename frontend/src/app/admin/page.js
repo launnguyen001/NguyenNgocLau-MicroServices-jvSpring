@@ -179,6 +179,7 @@ export default function AdminDashboardPage() {
   }, []);
 
   const counts = data?.counts || {};
+  const moderationCounts = data?.moderationCounts || {};
   const number = (value) => (value === undefined ? "—" : formatNumber(value));
 
   const sellerNameById = useMemo(() => {
@@ -348,7 +349,7 @@ export default function AdminDashboardPage() {
                 <Link key={key} href={key === "products" ? "/admin/products" : key === "listings" ? "/admin/listings" : key === "reviews" ? "/admin/reviews" : "/admin/moderation"}
                   className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 transition hover:border-brand-200 hover:bg-brand-50/50">
                   <span className="text-sm text-slate-600">{label}</span>
-                  <Badge tone={data.moderationCounts?.[key] ? "amber" : "slate"}>{data.moderationCounts?.[key] ?? "—"}</Badge>
+                  <Badge tone={moderationCounts[key] ? "amber" : "slate"}>{moderationCounts[key] ?? "—"}</Badge>
                 </Link>
               ))}
             </div>

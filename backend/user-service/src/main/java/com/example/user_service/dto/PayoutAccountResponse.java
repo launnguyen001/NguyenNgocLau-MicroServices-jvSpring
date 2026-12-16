@@ -11,6 +11,9 @@ public record PayoutAccountResponse(
   String accountHolderName,
   String accountReferenceLast4,
   PayoutVerificationStatus verificationStatus,
+  String verificationNote,
+  Instant reviewedAt,
+  UUID reviewedBy,
   boolean defaultAccount,
   Instant createdAt,
   Instant updatedAt

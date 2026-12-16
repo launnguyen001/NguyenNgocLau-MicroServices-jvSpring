@@ -294,6 +294,16 @@ public class NotificationEventConsumer {
           new MessageParts(
               "Hồ sơ nhà bán bị từ chối",
               "Hồ sơ xác minh cửa hàng " + name + " chưa được chấp thuận.");
+      case "seller.payout.verified.v1" ->
+          new MessageParts(
+              "Tài khoản nhận tiền đã xác nhận",
+              "Tài khoản " + text(payload, "providerCode") + " •••• "
+                  + text(payload, "accountReferenceLast4") + " đã được xác nhận.");
+      case "seller.payout.rejected.v1" ->
+          new MessageParts(
+              "Tài khoản nhận tiền cần cập nhật",
+              "Tài khoản " + text(payload, "providerCode") + " •••• "
+                  + text(payload, "accountReferenceLast4") + " bị từ chối. Lý do: " + reason);
       case "seller.suspended.v1" ->
           new MessageParts(
               "Cửa hàng bị tạm ngưng", "Hoạt động của cửa hàng " + name + " đã bị tạm ngưng.");

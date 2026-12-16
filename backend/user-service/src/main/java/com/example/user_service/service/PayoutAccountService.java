@@ -9,8 +9,11 @@ import com.example.user_service.repository.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
@@ -18,6 +21,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Transactional
@@ -26,6 +31,7 @@ public class PayoutAccountService {
   private final SellerProfileRepository sellers;
   private final SellerPayoutAccountRepository accounts;
   private final PayoutAccountMapper mapper;
+  private final UserDomainEventOutbox eventOutbox;
   private final String encodedKey, keyVersion;
   private final SecureRandom random = new SecureRandom();
 
@@ -33,12 +39,14 @@ public class PayoutAccountService {
     SellerProfileRepository s,
     SellerPayoutAccountRepository a,
     PayoutAccountMapper m,
+    UserDomainEventOutbox eventOutbox,
     @Value("${USER_PAYOUT_ENCRYPTION_KEY_BASE64:}") String k,
     @Value("${USER_PAYOUT_ENCRYPTION_KEY_VERSION:v1}") String v
   ) {
     sellers = s;
     accounts = a;
     mapper = m;
+    this.eventOutbox = eventOutbox;
     encodedKey = k;
     keyVersion = v;
   }
@@ -72,6 +80,7 @@ public class PayoutAccountService {
     e.setAccountReferenceLast4(last4(r.accountReference()));
     e.setEncryptionKeyVersion(keyVersion);
     e.setVerificationStatus(PayoutVerificationStatus.PENDING);
+    clearReview(e);
     e.setDefaultAccount(false);
     return mapper.toResponse(accounts.save(e));
   }
@@ -92,6 +101,7 @@ public class PayoutAccountService {
     e.setAccountReferenceLast4(last4(r.accountReference()));
     e.setEncryptionKeyVersion(keyVersion);
     e.setVerificationStatus(PayoutVerificationStatus.PENDING);
+    clearReview(e);
     e.setDefaultAccount(false);
     return mapper.toResponse(accounts.save(e));
   }
@@ -104,6 +114,54 @@ public class PayoutAccountService {
           new ResourceNotFoundException("Payout account not found: " + id)
         )
     );
+  }
+
+  @Transactional(readOnly = true)
+  public List<PayoutAccountResponse> listForAdmin(PayoutVerificationStatus status) {
+    return accounts.findAllByVerificationStatusOrderByCreatedAtAsc(status)
+      .stream().map(mapper::toResponse).toList();
+  }
+
+  public PayoutAccountResponse review(UUID id, PayoutVerificationStatus status,
+      String note, UUID reviewerId) {
+    if (status != PayoutVerificationStatus.VERIFIED && status != PayoutVerificationStatus.REJECTED) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "Payout review status must be VERIFIED or REJECTED.");
+    }
+    if (status == PayoutVerificationStatus.REJECTED && (note == null || note.isBlank())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "A rejection reason is required.");
+    }
+    var account = accounts.findById(id).orElseThrow(() ->
+      new ResourceNotFoundException("Payout account not found: " + id));
+    account.setVerificationStatus(status);
+    account.setVerificationNote(note == null || note.isBlank() ? null : note.trim());
+    account.setReviewedAt(Instant.now());
+    account.setReviewedBy(reviewerId);
+    SellerPayoutAccountEntity saved = accounts.save(account);
+    String eventType = status == PayoutVerificationStatus.VERIFIED
+      ? "seller.payout.verified.v1" : "seller.payout.rejected.v1";
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("sellerId", saved.getSellerId());
+    payload.put("payoutAccountId", saved.getId());
+    payload.put("providerCode", saved.getProviderCode());
+    payload.put("accountHolderName", saved.getAccountHolderName());
+    payload.put("accountReferenceLast4", saved.getAccountReferenceLast4());
+    payload.put("verificationStatus", status.name());
+    payload.put("reviewedAt", saved.getReviewedAt());
+    if (saved.getVerificationNote() != null) {
+      payload.put("note", saved.getVerificationNote());
+      payload.put("reason", saved.getVerificationNote());
+    }
+    eventOutbox.enqueue(eventType, "SELLER", saved.getSellerId(), payload,
+      Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSellerId()));
+    return mapper.toResponse(saved);
+  }
+
+  private void clearReview(SellerPayoutAccountEntity account) {
+    account.setVerificationNote(null);
+    account.setReviewedAt(null);
+    account.setReviewedBy(null);
   }
 
   private com.example.user_service.entity.SellerProfileEntity requireSeller(

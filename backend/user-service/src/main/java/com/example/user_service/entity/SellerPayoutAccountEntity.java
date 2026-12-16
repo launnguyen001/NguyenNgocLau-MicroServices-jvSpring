@@ -47,6 +47,15 @@ public class SellerPayoutAccountEntity {
   private PayoutVerificationStatus verificationStatus =
     PayoutVerificationStatus.PENDING;
 
+  @Column(name = "verification_note", columnDefinition = "text")
+  private String verificationNote;
+
+  @Column(name = "reviewed_at")
+  private Instant reviewedAt;
+
+  @Column(name = "reviewed_by")
+  private UUID reviewedBy;
+
   @Column(name = "is_default", nullable = false)
   private Boolean defaultAccount = false;
 
@@ -129,6 +138,13 @@ public class SellerPayoutAccountEntity {
   ) {
     this.verificationStatus = verificationStatus;
   }
+
+  public String getVerificationNote() { return verificationNote; }
+  public void setVerificationNote(String verificationNote) { this.verificationNote = verificationNote; }
+  public Instant getReviewedAt() { return reviewedAt; }
+  public void setReviewedAt(Instant reviewedAt) { this.reviewedAt = reviewedAt; }
+  public UUID getReviewedBy() { return reviewedBy; }
+  public void setReviewedBy(UUID reviewedBy) { this.reviewedBy = reviewedBy; }
 
   public Boolean getDefaultAccount() {
     return defaultAccount;

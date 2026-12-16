@@ -407,6 +407,11 @@ export default function SellerSettingsPage() {
                     <div className="font-mono text-xs text-slate-500">
                       •••• {payout.accountReferenceLast4}
                     </div>
+                    {payout.verificationStatus === "REJECTED" && payout.verificationNote && (
+                      <div className="mt-2 text-xs text-rose-700">
+                        Lý do từ chối: {payout.verificationNote}
+                      </div>
+                    )}
                     {payout.defaultAccount && (
                       <div className="mt-1.5">
                         <Badge tone="green">Mặc định</Badge>

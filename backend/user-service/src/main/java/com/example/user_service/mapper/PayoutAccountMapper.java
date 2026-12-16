@@ -15,6 +15,9 @@ public class PayoutAccountMapper {
       e.getAccountHolderName(),
       e.getAccountReferenceLast4(),
       e.getVerificationStatus(),
+      e.getVerificationNote(),
+      e.getReviewedAt(),
+      e.getReviewedBy(),
       Boolean.TRUE.equals(e.getDefaultAccount()),
       e.getCreatedAt(),
       e.getUpdatedAt()

@@ -45,6 +45,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/admin/users", label: "Người dùng", icon: "users" },
       { href: "/admin/sellers", label: "Nhà bán", icon: "shield" },
+      { href: "/admin/payout-accounts", label: "Tài khoản nhận tiền", icon: "wallet" },
     ],
   },
 ];
