@@ -205,8 +205,6 @@ function ProductsContent() {
     router.push(pathname);
   };
 
-  const activeCategory = categoryMap.get(categoryId);
-  const activeBrand = brandMap.get(brandId);
   const hasFilter = Boolean(q || categoryId || brandId || minPrice || maxPrice || onSale || (sort && sort !== "newest"));
 
   const products = (result.data?.content || []).filter((item) => (onSale ? item.isDiscounted : true));
@@ -248,28 +246,16 @@ function ProductsContent() {
         </form>
       </div>
 
-      <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-sm font-bold text-slate-900">Bộ lọc sản phẩm</div>
-            <p className="mt-0.5 text-xs text-slate-500">Chọn thương hiệu trước, danh mục sẽ tự lọc theo brand đang có sản phẩm.</p>
-          </div>
-          {hasFilter && (
-            <button type="button" onClick={clearFilters} className="text-xs font-semibold text-rose-600 hover:text-rose-700">
-              Xoá bộ lọc
-            </button>
-          )}
-        </div>
-
-        {/* Tier 1: Brand */}
-        <div className="mt-3">
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Thương hiệu</div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="mt-5 space-y-1.5">
+        {/* Brand strip */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="w-[4.5rem] shrink-0 text-[11px] font-semibold text-slate-500">Thương hiệu</div>
+          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-0.5">
             <button
               type="button"
               onClick={() => updateParams({ brand: null, category: null })}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                !brandId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50"
+              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                !brandId ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
               }`}
             >
               Tất cả
@@ -281,8 +267,8 @@ function ProductsContent() {
                   key={brand.id}
                   type="button"
                   onClick={() => updateParams({ brand: active ? null : brand.id, category: null })}
-                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                    active ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50"
+                  className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                    active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {brand.name}
@@ -292,18 +278,15 @@ function ProductsContent() {
           </div>
         </div>
 
-        {/* Tier 2: Category (dynamic by brand) */}
-        <div className="mt-2 border-t border-slate-100 pt-2.5">
-          <div className="mb-1.5 flex items-center gap-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">2. Danh mục</div>
-            {brandId && <span className="text-[11px] text-slate-400">(theo thương hiệu đã chọn)</span>}
-          </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {/* Category strip */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="w-[4.5rem] shrink-0 text-[11px] font-semibold text-slate-500">Danh mục</div>
+          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-0.5">
             <button
               type="button"
               onClick={() => updateParams({ category: null })}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                !categoryId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+              className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                !categoryId ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
               }`}
             >
               Tất cả danh mục
@@ -315,8 +298,8 @@ function ProductsContent() {
                   key={category.id}
                   type="button"
                   onClick={() => updateParams({ category: active ? null : category.id })}
-                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                    active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                  className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                    active ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {category.name}
@@ -324,16 +307,16 @@ function ProductsContent() {
               );
             })}
             {brandId && visibleCategories.length === 0 && (
-              <span className="px-1 py-1.5 text-sm text-slate-400">Không có danh mục có sản phẩm cho brand này.</span>
+              <span className="shrink-0 px-1 py-1 text-xs text-slate-400">Không có danh mục phù hợp.</span>
             )}
           </div>
         </div>
 
         {/* Extra filters */}
-        <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+        <div className="mt-2 flex flex-col gap-2 border-t border-slate-200 pt-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Sắp xếp</div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1 text-[11px] font-semibold text-slate-500">Lọc</span>
               {SORT_OPTIONS.map((option) => {
                 const active = (sort || "newest") === option.value;
                 return (
@@ -341,8 +324,8 @@ function ProductsContent() {
                     key={option.value}
                     type="button"
                     onClick={() => updateParams({ sort: option.value })}
-                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                      active ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      active ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
                     }`}
                   >
                     {option.label}
@@ -352,8 +335,8 @@ function ProductsContent() {
               <button
                 type="button"
                 onClick={() => updateParams({ onSale: !onSale })}
-                className={`rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                  onSale ? "border-rose-500 bg-rose-50 text-rose-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                  onSale ? "bg-rose-50 text-rose-700" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -364,16 +347,16 @@ function ProductsContent() {
             </div>
           </div>
 
-          <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Khoảng giá (VND)</div>
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[11px] font-semibold text-slate-500">Giá</span>
+            <div className="flex items-center gap-1.5">
               <input
                 type="number"
                 min="0"
                 inputMode="numeric"
                 value={priceDraft.min}
                 onChange={(event) => setPriceDraft((prev) => ({ ...prev, min: event.target.value }))}
-                className="input"
+                className="input h-8 w-28 px-2.5 py-1 text-xs"
                 placeholder="Từ"
                 aria-label="Giá tối thiểu"
               />
@@ -384,55 +367,19 @@ function ProductsContent() {
                 inputMode="numeric"
                 value={priceDraft.max}
                 onChange={(event) => setPriceDraft((prev) => ({ ...prev, max: event.target.value }))}
-                className="input"
+                className="input h-8 w-28 px-2.5 py-1 text-xs"
                 placeholder="Đến"
                 aria-label="Giá tối đa"
               />
             </div>
           </div>
 
-          <div className="flex gap-2">
-            <Button type="button" variant="secondary" onClick={applyPriceFilter}>Áp dụng giá</Button>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={applyPriceFilter}>Áp dụng</Button>
+            {hasFilter && <button type="button" onClick={clearFilters} className="whitespace-nowrap text-xs font-medium text-slate-500 hover:text-rose-600">Xoá lọc</button>}
           </div>
         </div>
       </div>
-
-      {(activeCategory || activeBrand || minPrice || maxPrice || onSale) && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {activeBrand && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-600/15">
-              Thương hiệu: {activeBrand.name}
-              <button type="button" onClick={() => updateParams({ brand: null, category: null })} aria-label="Bỏ lọc thương hiệu">
-                <Icon name="close" size={13} />
-              </button>
-            </span>
-          )}
-          {activeCategory && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-300">
-              Danh mục: {activeCategory.name}
-              <button type="button" onClick={() => updateParams({ category: null })} aria-label="Bỏ lọc danh mục">
-                <Icon name="close" size={13} />
-              </button>
-            </span>
-          )}
-          {(minPrice || maxPrice) && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/15">
-              Giá: {minPrice ? formatMoney(Number(minPrice), "VND") : "0"} - {maxPrice ? formatMoney(Number(maxPrice), "VND") : "∞"}
-              <button type="button" onClick={() => { setPriceDraft({ min: "", max: "" }); updateParams({ minPrice: null, maxPrice: null }); }} aria-label="Bỏ lọc giá">
-                <Icon name="close" size={13} />
-              </button>
-            </span>
-          )}
-          {onSale && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 ring-1 ring-rose-600/15">
-              Đang giảm giá
-              <button type="button" onClick={() => updateParams({ onSale: null })} aria-label="Bỏ lọc giảm giá">
-                <Icon name="close" size={13} />
-              </button>
-            </span>
-          )}
-        </div>
-      )}
 
       {result.error && (
         <Alert tone="danger" title="Không tải được sản phẩm" className="mt-5">
