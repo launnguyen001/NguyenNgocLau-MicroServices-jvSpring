@@ -1,5 +1,7 @@
 package com.example.user_service.service;
 
+import com.example.user_service.event.outbox.UserDomainEventOutbox;
+
 import com.example.user_service.dto.AuthDtos;
 import com.example.user_service.entity.UserCredentialEntity;
 import com.example.user_service.entity.UserEntity;

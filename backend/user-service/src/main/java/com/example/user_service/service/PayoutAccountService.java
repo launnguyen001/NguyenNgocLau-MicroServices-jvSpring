@@ -1,5 +1,7 @@
 package com.example.user_service.service;
 
+import com.example.user_service.event.outbox.UserDomainEventOutbox;
+
 import com.example.user_service.dto.*;
 import com.example.user_service.entity.SellerPayoutAccountEntity;
 import com.example.user_service.enums.PayoutVerificationStatus;

@@ -1,4 +1,4 @@
-package com.example.user_service.integration;
+package com.example.user_service.event.publisher;
 
 import java.util.List;
 import java.util.Map;
