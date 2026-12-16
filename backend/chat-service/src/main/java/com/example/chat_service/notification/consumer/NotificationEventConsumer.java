@@ -361,6 +361,8 @@ public class NotificationEventConsumer {
           new MessageParts("Listing đã tạm dừng", "Listing " + name + " đã bị tạm dừng.");
       case "listing.archived.v1" ->
           new MessageParts("Listing đã lưu trữ", "Listing " + name + " đã được lưu trữ.");
+      case "listing.deleted.v1" ->
+          new MessageParts("Listing đã xóa", "Listing " + name + " đã được xóa khỏi cửa hàng.");
       default ->
           new MessageParts(
               "Cập nhật marketplace",

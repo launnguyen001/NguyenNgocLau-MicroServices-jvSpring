@@ -217,6 +217,10 @@ public class ProductListingService {
         "Approved listings cannot be deleted"
       );
     }
+    eventOutbox.enqueue("listing.deleted.v1", "LISTING", id,
+      Map.of("listingId", id, "productId", entity.getProductId(),
+        "sellerId", entity.getSellerId(), "title", entity.getTitle() == null ? "" : entity.getTitle()),
+      Map.of("type", "SELLER_MEMBERS", "sellerId", entity.getSellerId()));
     listings.delete(entity);
     afterCommit(() -> listingSearch.delete(id));
   }
