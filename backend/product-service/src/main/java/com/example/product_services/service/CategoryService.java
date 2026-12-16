@@ -1,5 +1,7 @@
 package com.example.product_services.service;
 
+import com.example.product_services.event.outbox.ProductDomainEventOutbox;
+
 import com.example.product_services.config.RedisCacheConfig;
 import com.example.product_services.dto.CategoryDtos;
 import com.example.product_services.entity.CategoryEntity;

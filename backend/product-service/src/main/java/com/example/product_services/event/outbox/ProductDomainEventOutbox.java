@@ -1,4 +1,4 @@
-package com.example.product_services.service;
+package com.example.product_services.event.outbox;
 
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;

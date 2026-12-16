@@ -1,5 +1,7 @@
 package com.example.product_services.service;
 
+import com.example.product_services.event.outbox.ProductDomainEventOutbox;
+
 import com.example.product_services.dto.ProductDtos;
 import com.example.product_services.dto.ProductListingDtos;
 import java.util.List;
