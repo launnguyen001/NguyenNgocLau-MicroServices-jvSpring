@@ -1,8 +1,7 @@
 package com.example.order_service.repository;
 
-
-
 import com.example.order_service.entity.OrderEntity;
+import com.example.order_service.event.EventEnvelope;
 import com.example.order_service.event.OrderEvent;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -49,7 +48,9 @@ public class OrderPersistence {
   }
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {
-      String payload = json.writeValueAsString(OrderEvent.from(order, eventType));
+      EventEnvelope<OrderEvent> envelope = EventEnvelope.of(
+          topic, "order-service", "ORDER", order.getId(), OrderEvent.from(order, eventType));
+      String payload = json.writeValueAsString(envelope);
       jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",
         uuidBytes(order.getId()), eventType, topic, payload, Instant.now());
     } catch (JacksonException ex) { throw new IllegalStateException("Could not serialize order event", ex); }
