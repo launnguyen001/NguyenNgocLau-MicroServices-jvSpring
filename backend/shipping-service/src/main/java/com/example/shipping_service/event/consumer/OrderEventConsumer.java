@@ -25,7 +25,7 @@ public class OrderEventConsumer {
   @KafkaListener(topics="${app.events.order-created-topic}")
   @Transactional
   public void orderCreated(String payload) throws Exception {
-    JsonNode event=json.readTree(payload); UUID orderId=UUID.fromString(event.path("orderId").asText());
+    JsonNode envelope=json.readTree(payload); JsonNode event=envelope.path("payload"); UUID orderId=UUID.fromString(event.path("orderId").asText());
     if(!"PENDING".equals(event.path("status").asText()))return;
     JsonNode address=event.path("address"); JsonNode items=event.path("items");
     Map<UUID,List<JsonNode>> bySeller=new LinkedHashMap<>();
@@ -46,7 +46,7 @@ public class OrderEventConsumer {
   @KafkaListener(topics="${app.events.order-cancelled-topic}")
   @Transactional
   public void orderCancelled(String payload) throws Exception {
-    UUID orderId=UUID.fromString(json.readTree(payload).path("orderId").asText());
+    JsonNode envelope=json.readTree(payload); UUID orderId=UUID.fromString(envelope.path("payload").path("orderId").asText());
     for(ShipmentEntity shipment:shipments.findByOrderId(orderId)){
       if(!Set.of("PICKED_UP","IN_TRANSIT","DELIVERED").contains(shipment.getStatus())){
         shipment.setStatus("CANCELLED");shipment.setUpdatedAt(Instant.now());shipments.save(shipment);
