@@ -61,9 +61,10 @@ class NotificationEventConsumerTest {
     when(preferences.findByUserId(recipient.toString())).thenReturn(Optional.empty());
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
     String payload="""
-      {"eventId":"%s","orderId":"%s","customerId":"%s","status":"PENDING",
-       "items":[],"subtotal":100000,"currency":"VND"}
-      """.formatted(eventId,orderId,recipient);
+      {"eventId":"%s","eventType":"order.created.v1","eventVersion":1,"occurredAt":"2026-12-16T00:00:00Z",
+       "producer":"order-service","aggregateType":"ORDER","aggregateId":"%s",
+       "payload":{"orderId":"%s","customerId":"%s","status":"PENDING","items":[],"subtotal":100000,"currency":"VND"}}
+      """.formatted(eventId,orderId,orderId,recipient);
     consumer.consumeOrderShipping(new ConsumerRecord<>("order.created.v1",0,7L,orderId,payload));
     ArgumentCaptor<NotificationDocument> captor=ArgumentCaptor.forClass(NotificationDocument.class);
     verify(notifications).save(captor.capture());
@@ -83,8 +84,10 @@ class NotificationEventConsumerTest {
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
     String orderId=UUID.randomUUID().toString();
     String payload="""
-      {"eventId":"%s","orderId":"%s","customerId":"%s","sellerId":"%s","status":"DELIVERED"}
-      """.formatted(eventId,orderId,recipient,sellerId);
+      {"eventId":"%s","eventType":"shipment.status.v1","eventVersion":1,"occurredAt":"2026-12-16T00:00:00Z",
+       "producer":"shipping-service","aggregateType":"SHIPMENT","aggregateId":"%s",
+       "payload":{"orderId":"%s","customerId":"%s","sellerId":"%s","status":"DELIVERED"}}
+      """.formatted(eventId,UUID.randomUUID(),orderId,recipient,sellerId);
 
     consumer.consumeOrderShipping(new ConsumerRecord<>("shipment.status.v1",0,8L,orderId,payload));
 
