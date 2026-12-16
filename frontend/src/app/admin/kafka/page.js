@@ -18,7 +18,7 @@ export default function AdminKafkaPage() {
   const outbox = useAsync(async () => {
     const services = [
       ["user-service", () => api.user.get("/admin/outbox/telemetry")],
-      ["product-service", () => api.product.get("/admin/outbox/telemetry")],
+      ["product-service", () => api.product.get("/admin/kafka/outbox/telemetry")],
       ["order-service", () => api.order.get("/admin/outbox/telemetry")],
       ["shipping-service", () => api.shipping.get("/admin/outbox/telemetry")],
     ];
@@ -28,6 +28,7 @@ export default function AdminKafkaPage() {
     }));
   }, []);
   const outboxServices = outbox.data || [];
+  const reloadOutbox = outbox.reload;
   const reload = overview.reload;
   const refresh = useCallback(() => reload().catch(() => {}), [reload]);
   useEffect(() => {
@@ -59,12 +60,17 @@ export default function AdminKafkaPage() {
   );
   const reloadEvents = eventPage.reload;
   useEffect(() => {
+    const timer = window.setInterval(() => reloadOutbox().catch(() => {}), 5000);
+    return () => window.clearInterval(timer);
+  }, [reloadOutbox]);
+  useEffect(() => {
     const timer = window.setInterval(() => reloadEvents().catch(() => {}), 30000);
     return () => window.clearInterval(timer);
   }, [reloadEvents]);
   const refreshAll = useCallback(() => {
     refresh();
     reloadEvents().catch(() => {});
+    reloadOutbox().catch(() => {});
   }, [reloadEvents, reloadOutbox, refresh]);
   const totalRetainedOffsets = (data?.topics || []).reduce((sum, topic) => sum + Number(topic.retainedOffsetCount || 0), 0);
   const totalConsumerLag = (data?.consumerGroups || []).reduce((sum, group) => sum + Number(group.lag || 0), 0);
