@@ -39,7 +39,8 @@ export default function ChatPage() {
     try {
       const result = await api.chat.get("/chat/conversations");
       setConversations(Array.isArray(result) ? result : []);
-      setSelectedId((current) => current || result?.[0]?.id || "");
+      const requestedRoom = new URLSearchParams(window.location.search).get("room");
+      setSelectedId((current) => requestedRoom || current || result?.[0]?.id || "");
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }, []);

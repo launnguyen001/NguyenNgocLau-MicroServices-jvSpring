@@ -41,6 +41,11 @@ public class SellerController {
     return SellerPublicResponse.from(service.get(id));
   }
 
+  @GetMapping("/{id}/contact")
+  public SellerContactResponse contact(@PathVariable UUID id) {
+    return service.getContact(id);
+  }
+
   @PutMapping("/{id}")
   public SellerResponse update(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt,
       @Valid @RequestBody SellerUpdateRequest r) {

@@ -73,6 +73,21 @@ public class SellerService {
   public SellerResponse get(UUID id) { return mapper.toResponse(find(id)); }
 
   @Transactional(readOnly = true)
+  public SellerContactResponse getContact(UUID id) {
+    SellerProfileEntity seller = find(id);
+    if (seller.getAccountStatus() != SellerAccountStatus.ACTIVE) {
+      throw new ResourceNotFoundException("Shop is not available for contact.");
+    }
+    SellerMembershipEntity owner = memberships
+      .findFirstBySellerProfile_IdAndMemberRoleAndMembershipStatus(
+        id, MembershipRole.OWNER, MembershipStatus.ACTIVE
+      )
+      .filter(member -> member.getUser().getAccountStatus() == AccountStatus.ACTIVE)
+      .orElseThrow(() -> new ResourceNotFoundException("Shop contact is unavailable."));
+    return new SellerContactResponse(owner.getUser().getId());
+  }
+
+  @Transactional(readOnly = true)
   public Page<SellerResponse> list(Pageable p) { return sellers.findAll(p).map(mapper::toResponse); }
 
   public SellerResponse update(UUID id, SellerUpdateRequest r) {

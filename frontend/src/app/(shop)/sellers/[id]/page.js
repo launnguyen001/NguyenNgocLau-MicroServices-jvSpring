@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import ProductCard from "@/components/shop/product-card";
@@ -20,6 +20,7 @@ import {
   cn,
 } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import {
   formatDate,
   formatNumber,
@@ -40,8 +41,9 @@ const PAGE_SIZE = 12;
 
 export default function SellerStorefrontPage() {
   const params = useParams();
+  const router = useRouter();
+  const { isAuthenticated } = useAuth();
   const idParam = params?.id ? decodeURIComponent(String(params.id)) : "";
-  const [statusTab, setStatusTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [brandId, setBrandId] = useState("");
@@ -52,6 +54,8 @@ export default function SellerStorefrontPage() {
   const [onSale, setOnSale] = useState(false);
   const [page, setPage] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   const paramIsUuid = isUuid(idParam);
 
@@ -99,13 +103,15 @@ export default function SellerStorefrontPage() {
           fetchAllPages(api.product, "/listings", {
             size: 100,
             sort: "createdAt,desc",
+            requestOptions: { auth: false },
           }),
           fetchAllPages(api.product, "/products", {
             size: 100,
             sort: "createdAt,desc",
+            requestOptions: { auth: false },
           }),
-          api.product.get("/categories?size=200&sort=displayOrder,asc"),
-          api.product.get("/brands?size=200&sort=name,asc"),
+          api.product.get("/categories?size=200&sort=displayOrder,asc", { auth: false }),
+          api.product.get("/brands?size=200&sort=name,asc", { auth: false }),
         ]);
 
       const sellerListings = allListings.filter(
@@ -126,7 +132,7 @@ export default function SellerStorefrontPage() {
 
       if (missingProductIds.length > 0) {
         const fetched = await mapLimit(missingProductIds, 6, (productId) =>
-          api.product.get(`/products/${productId}`),
+          api.product.get(`/products/${productId}`, { auth: false }),
         );
         fetched.forEach((product) => {
           if (product?.id) productMap.set(product.id, product);
@@ -135,8 +141,8 @@ export default function SellerStorefrontPage() {
 
       const enriched = await mapLimit(sellerListings, 8, async (listing) => {
         const [mediaRes, skusRes] = await Promise.allSettled([
-          api.product.get(`/listings/${listing.id}/media`),
-          api.product.get(`/listings/${listing.id}/skus`),
+          api.product.get(`/listings/${listing.id}/media`, { auth: false }),
+          api.product.get(`/listings/${listing.id}/skus`, { auth: false }),
         ]);
         const media =
           mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)
@@ -181,7 +187,7 @@ export default function SellerStorefrontPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [statusTab, search, categoryId, brandId, sort, minPrice, maxPrice, onSale, resolvedSellerId]);
+  }, [search, categoryId, brandId, sort, minPrice, maxPrice, onSale, resolvedSellerId]);
 
   useEffect(() => {
     setPriceDraft({ min: minPrice, max: maxPrice });
@@ -204,6 +210,7 @@ export default function SellerStorefrontPage() {
   const sellerCategories = useMemo(() => {
     const ids = new Set(
       items
+        .filter((item) => item.isApproved)
         .filter((item) => !brandId || item.product.brandId === brandId)
         .filter((item) => !search.trim() || `${item.product.name} ${item.listing.title || ""} ${item.listing.description || ""} ${item.skus.map((sku) => sku.sellerSku).join(" ")}`.toLowerCase().includes(search.trim().toLowerCase()))
         .filter((item) => !minPrice || (item.maxPrice != null && item.maxPrice >= Number(minPrice)))
@@ -217,7 +224,7 @@ export default function SellerStorefrontPage() {
 
   const sellerBrands = useMemo(() => {
     const ids = new Set(
-      items.map((item) => item.product.brandId).filter(Boolean),
+      items.filter((item) => item.isApproved).map((item) => item.product.brandId).filter(Boolean),
     );
     return (catalog.data?.brands || []).filter((item) => ids.has(item.id));
   }, [items, catalog.data]);
@@ -225,18 +232,16 @@ export default function SellerStorefrontPage() {
   const counts = useMemo(() => {
     const selling = items.filter((item) => item.isApproved).length;
     return {
-      all: items.length,
+      all: selling,
       selling,
-      other: items.length - selling,
-      skus: items.reduce((sum, item) => sum + item.skus.length, 0),
+      skus: items.filter((item) => item.isApproved).reduce((sum, item) => sum + item.skus.length, 0),
     };
   }, [items]);
 
   const filteredItems = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const list = items.filter((item) => {
-      if (statusTab === "SELLING" && !item.isApproved) return false;
-      if (statusTab === "OTHER" && item.isApproved) return false;
+      if (!item.isApproved) return false;
       if (categoryId && item.product.categoryId !== categoryId) return false;
       if (brandId && item.product.brandId !== brandId) return false;
       if (minPrice && (item.maxPrice == null || item.maxPrice < Number(minPrice))) return false;
@@ -271,7 +276,7 @@ export default function SellerStorefrontPage() {
       );
     });
     return sorted;
-  }, [items, statusTab, categoryId, brandId, search, sort]);
+  }, [items, categoryId, brandId, search, sort]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages - 1);
@@ -290,6 +295,26 @@ export default function SellerStorefrontPage() {
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // Ignore clipboard failures.
+    }
+  };
+
+  const handleMessageShop = async () => {
+    if (!isAuthenticated) {
+      router.push(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      return;
+    }
+    if (!resolvedSellerId || openingChat) return;
+    setOpeningChat(true);
+    setChatError("");
+    try {
+      const contact = await api.user.get(`/sellers/${resolvedSellerId}/contact`, { auth: false });
+      const room = await api.chat.post("/chat/conversations/direct", { participantId: contact.userId });
+      if (room?.id) router.push(`/chat?room=${encodeURIComponent(room.id)}`);
+      else throw new Error("Không tạo được cuộc trò chuyện với shop.");
+    } catch (error) {
+      setChatError(error?.message || "Không thể mở chat với shop lúc này.");
+    } finally {
+      setOpeningChat(false);
     }
   };
 
@@ -321,11 +346,10 @@ export default function SellerStorefrontPage() {
   }
 
   const hasActiveFilter = Boolean(
-    search.trim() || categoryId || brandId || minPrice || maxPrice || onSale || statusTab !== "ALL",
+    search.trim() || categoryId || brandId || minPrice || maxPrice || onSale,
   );
 
   const clearFilters = () => {
-    setStatusTab("ALL");
     setSearch("");
     setCategoryId("");
     setBrandId("");
@@ -361,9 +385,19 @@ export default function SellerStorefrontPage() {
       </nav>
 
       <Card className="mt-5 overflow-hidden">
-        <div className="gradient-mesh relative h-32 sm:h-40">
-          <div className="absolute inset-0 opacity-[0.14] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:36px_36px]" />
-          <div className="relative flex h-full items-start justify-end p-4 sm:p-6">
+        <div className="gradient-mesh relative z-0 h-32 sm:h-40">
+          <div className="absolute inset-0 z-0 opacity-[0.14] [background-image:linear-gradient(white_1px,transparent_1px),linear-gradient(90deg,white_1px,transparent_1px)] [background-size:36px_36px]" />
+          <div className="relative z-10 flex h-full items-start justify-end gap-2 p-4 sm:p-6">
+            <Button
+              variant="light"
+              size="sm"
+              onClick={handleMessageShop}
+              loading={openingChat}
+              className="backdrop-blur"
+            >
+              <Icon name="message-circle" size={14} />
+              {isAuthenticated ? "Nhắn shop" : "Đăng nhập để nhắn"}
+            </Button>
             <Button
               variant="light"
               size="sm"
@@ -376,7 +410,7 @@ export default function SellerStorefrontPage() {
           </div>
         </div>
 
-        <div className="px-5 pb-6 sm:px-8">
+        <div className="relative z-10 px-5 pb-6 sm:px-8">
           <div className="-mt-11 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
               <Avatar
@@ -460,6 +494,7 @@ export default function SellerStorefrontPage() {
           )}
         </div>
       </Card>
+      {chatError && <Alert tone="danger" className="mt-4">{chatError}</Alert>}
 
       <section className="mt-8">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -472,108 +507,70 @@ export default function SellerStorefrontPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-            {[
-              { id: "ALL", label: `Tất cả (${counts.all})` },
-              { id: "SELLING", label: `Đã duyệt (${counts.selling})` },
-              { id: "OTHER", label: `Chờ duyệt / Nháp (${counts.other})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusTab(tab.id)}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-xs font-semibold transition",
-                  statusTab === tab.id
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-bold text-slate-900">Bộ lọc sản phẩm</div>
-              <p className="mt-0.5 text-xs text-slate-500">Chọn thương hiệu trước để thu hẹp danh mục; giá được tính theo khoảng giá SKU của gian hàng.</p>
-            </div>
-            {hasActiveFilter && (
-              <button type="button" onClick={clearFilters} className="text-xs font-semibold text-rose-600 hover:text-rose-700">
-                Xoá tất cả bộ lọc
-              </button>
-            )}
-          </div>
-
-          <div className="mt-3">
-            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">1. Thương hiệu</div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              <button type="button" onClick={() => { setBrandId(""); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", !brandId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50")}>Tất cả</button>
+        <div className="mt-4 space-y-1.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="w-[4.5rem] shrink-0 text-[11px] font-semibold text-slate-500">Thương hiệu</div>
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-0.5">
+              <button type="button" onClick={() => { setBrandId(""); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition", !brandId ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100")}>Tất cả</button>
               {sellerBrands.map((brand) => {
                 const active = brandId === brand.id;
-                return <button key={brand.id} type="button" onClick={() => { setBrandId(active ? "" : brand.id); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-brand-200 hover:bg-brand-50")}>{brand.name}</button>;
+                return <button key={brand.id} type="button" onClick={() => { setBrandId(active ? "" : brand.id); setCategoryId(""); }} className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition", active ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100")}>{brand.name}</button>;
               })}
             </div>
           </div>
 
-          <div className="mt-2 border-t border-slate-100 pt-2.5">
-            <div className="mb-1.5 flex items-center gap-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">2. Danh mục</div>
-              {brandId && <span className="text-[11px] text-slate-400">(theo thương hiệu đã chọn)</span>}
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              <button type="button" onClick={() => setCategoryId("")} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", !categoryId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>Tất cả danh mục</button>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="w-[4.5rem] shrink-0 text-[11px] font-semibold text-slate-500">Danh mục</div>
+            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto py-0.5">
+              <button type="button" onClick={() => setCategoryId("")} className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition", !categoryId ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100")}>Tất cả</button>
               {sellerCategories.map((category) => {
                 const active = categoryId === category.id;
-                return <button key={category.id} type="button" onClick={() => setCategoryId(active ? "" : category.id)} className={cn("shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition", active ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50")}>{category.name}</button>;
+                return <button key={category.id} type="button" onClick={() => setCategoryId(active ? "" : category.id)} className={cn("shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition", active ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100")}>{category.name}</button>;
               })}
-              {brandId && sellerCategories.length === 0 && <span className="px-1 py-1.5 text-sm text-slate-400">Không có danh mục phù hợp.</span>}
+              {brandId && sellerCategories.length === 0 && <span className="shrink-0 px-1 py-1 text-xs text-slate-400">Không có danh mục phù hợp.</span>}
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
+          <div className="mt-2 flex flex-col gap-2 border-t border-slate-200 pt-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Sắp xếp</div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="input h-8 w-full px-2.5 py-1 text-xs sm:w-44"
+                  placeholder="Tìm sản phẩm…"
+                  aria-label="Tìm sản phẩm trong shop"
+                />
+                <span className="mr-1 text-[11px] font-semibold text-slate-500">Lọc</span>
                 {[
                   { value: "newest", label: "Mới cập nhật" },
                   { value: "price_asc", label: "Giá thấp đến cao" },
                   { value: "price_desc", label: "Giá cao đến thấp" },
                   { value: "name_asc", label: "Tên A → Z" },
-                ].map((option) => <button key={option.value} type="button" onClick={() => setSort(option.value)} className={cn("rounded-lg border px-3 py-2 text-sm font-medium transition", sort === option.value ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>{option.label}</button>)}
-                <button type="button" onClick={() => setOnSale((value) => !value)} className={cn("rounded-lg border px-3 py-2 text-sm font-medium transition", onSale ? "border-rose-500 bg-rose-50 text-rose-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50")}>
+                ].map((option) => <button key={option.value} type="button" onClick={() => setSort(option.value)} className={cn("rounded-full px-2.5 py-1 text-xs font-medium transition", sort === option.value ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100")}>{option.label}</button>)}
+                <button type="button" onClick={() => setOnSale((value) => !value)} className={cn("rounded-full px-2.5 py-1 text-xs font-medium transition", onSale ? "bg-rose-50 text-rose-700" : "text-slate-600 hover:bg-slate-100")}>
                   <span className="inline-flex items-center gap-1.5"><Icon name="tag" size={14} />Đang giảm giá</span>
                 </button>
               </div>
             </div>
 
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Khoảng giá (VND)</div>
-              <div className="flex items-center gap-2">
-                <input type="number" min="0" inputMode="numeric" value={priceDraft.min} onChange={(event) => setPriceDraft((prev) => ({ ...prev, min: event.target.value }))} className="input" placeholder="Từ" aria-label="Giá tối thiểu" />
+            <div className="flex items-center gap-1.5">
+              <span className="shrink-0 text-[11px] font-semibold text-slate-500">Giá</span>
+              <div className="flex items-center gap-1.5">
+                <input type="number" min="0" inputMode="numeric" value={priceDraft.min} onChange={(event) => setPriceDraft((prev) => ({ ...prev, min: event.target.value }))} className="input h-8 w-28 px-2.5 py-1 text-xs" placeholder="Từ" aria-label="Giá tối thiểu" />
                 <span className="text-slate-400">—</span>
-                <input type="number" min="0" inputMode="numeric" value={priceDraft.max} onChange={(event) => setPriceDraft((prev) => ({ ...prev, max: event.target.value }))} className="input" placeholder="Đến" aria-label="Giá tối đa" />
+                <input type="number" min="0" inputMode="numeric" value={priceDraft.max} onChange={(event) => setPriceDraft((prev) => ({ ...prev, max: event.target.value }))} className="input h-8 w-28 px-2.5 py-1 text-xs" placeholder="Đến" aria-label="Giá tối đa" />
               </div>
-              {priceDraft.min && priceDraft.max && Number(priceDraft.min) > Number(priceDraft.max) && <p className="mt-1 text-xs text-rose-600">Giá tối thiểu không được lớn hơn giá tối đa.</p>}
             </div>
 
-            <div className="flex gap-2">
-              <Button type="button" variant="secondary" onClick={applyPriceFilter} disabled={Boolean(priceDraft.min && priceDraft.max && Number(priceDraft.min) > Number(priceDraft.max))}>Áp dụng giá</Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={applyPriceFilter} disabled={Boolean(priceDraft.min && priceDraft.max && Number(priceDraft.min) > Number(priceDraft.max))}>Áp dụng</Button>
+              {hasActiveFilter && <button type="button" onClick={clearFilters} className="whitespace-nowrap text-xs font-medium text-slate-500 hover:text-rose-600">Xoá lọc</button>}
             </div>
           </div>
         </div>
-
-        {(brandId || categoryId || minPrice || maxPrice || onSale) && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {brandId && <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-600/15">Thương hiệu: {brandMap.get(brandId)?.name || "Đã chọn"}<button type="button" onClick={() => { setBrandId(""); setCategoryId(""); }} aria-label="Bỏ lọc thương hiệu"><Icon name="close" size={13} /></button></span>}
-            {categoryId && <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 ring-1 ring-slate-300">Danh mục: {categoryMap.get(categoryId)?.name || "Đã chọn"}<button type="button" onClick={() => setCategoryId("")} aria-label="Bỏ lọc danh mục"><Icon name="close" size={13} /></button></span>}
-            {(minPrice || maxPrice) && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/15">Giá: {minPrice ? Number(minPrice).toLocaleString("vi-VN") : "0"} - {maxPrice ? Number(maxPrice).toLocaleString("vi-VN") : "∞"} VND<button type="button" onClick={() => { setMinPrice(""); setMaxPrice(""); setPriceDraft({ min: "", max: "" }); }} aria-label="Bỏ lọc giá"><Icon name="close" size={13} /></button></span>}
-            {onSale && <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 ring-1 ring-rose-600/15">Đang giảm giá<button type="button" onClick={() => setOnSale(false)} aria-label="Bỏ lọc giảm giá"><Icon name="close" size={13} /></button></span>}
-          </div>
-        )}
 
         {catalog.error && (
           <Alert tone="danger" title="Không tải được sản phẩm" className="mt-5">

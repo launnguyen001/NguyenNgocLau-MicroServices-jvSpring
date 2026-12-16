@@ -137,6 +137,8 @@ function ProductsContent() {
         size: response.size ?? PAGE_SIZE,
         totalElements: response.total ?? content.length,
         totalPages: Math.ceil((response.total ?? content.length) / PAGE_SIZE),
+        searchMode: response.searchMode || (response.degraded ? "DATABASE_FALLBACK" : "UNKNOWN"),
+        degraded: Boolean(response.degraded),
       };
     },
     [q, categoryId, brandId, minPrice, maxPrice, onSale, page, sort],
@@ -212,38 +214,23 @@ function ProductsContent() {
     result.data?.totalElements === undefined
       ? "—"
       : formatNumber(result.data.totalElements);
+  const sourceLabel = result.data?.searchMode === "OPENSEARCH"
+    ? "OpenSearch"
+    : result.data?.searchMode === "DATABASE_FALLBACK"
+      ? "CSDL dự phòng"
+      : "nguồn tìm kiếm";
 
   return (
     <div className="shop-container py-10">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="text-xs font-bold uppercase tracking-[0.16em] text-brand-700">
-            Catalog
-          </div>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
             {q ? `Kết quả cho “${q}”` : "Tất cả sản phẩm"}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">
-            {totalLabel} listing đang bán · kết quả từ OpenSearch
-          </p>
+          <span className="text-sm text-slate-500">
+            {totalLabel} listing đang bán · tìm bằng {sourceLabel}
+          </span>
         </div>
-        <form onSubmit={submitSearch} className="flex w-full max-w-lg gap-2">
-          <div className="relative flex-1">
-            <Icon
-              name="search"
-              size={17}
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              className="input pl-10"
-              placeholder="Tìm theo tên hoặc mô tả…"
-              aria-label="Tìm kiếm sản phẩm"
-            />
-          </div>
-          <Button type="submit">Tìm</Button>
-        </form>
       </div>
 
       <div className="mt-5 space-y-1.5">

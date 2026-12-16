@@ -11,10 +11,8 @@ import {
   EmptyState,
   LoadingPanel,
   StatusBadge,
-  buttonClass,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth-context";
 import { formatDate, formatNumber, shortId } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import {
@@ -24,7 +22,6 @@ import {
 } from "@/lib/marketplace";
 
 export default function SellersDirectoryPage() {
-  const { session, ready } = useAuth();
   const [search, setSearch] = useState("");
 
   const listings = useAsync(
@@ -32,6 +29,7 @@ export default function SellersDirectoryPage() {
       fetchAllPages(api.product, "/listings", {
         size: 100,
         sort: "createdAt,desc",
+        requestOptions: { auth: false },
       }),
     [],
   );
@@ -41,9 +39,9 @@ export default function SellersDirectoryPage() {
       fetchAllPages(api.user, "/sellers", {
         size: 200,
         sort: "displayName,asc",
+        requestOptions: { auth: false },
       }),
-    [Boolean(session)],
-    ready && Boolean(session),
+    [],
   );
 
   const listingStatsBySeller = useMemo(() => {
@@ -53,8 +51,8 @@ export default function SellersDirectoryPage() {
         total: 0,
         approved: 0,
       };
-      current.total += 1;
       if (isApprovedOrActiveListing(listing.listingStatus)) {
+        current.total += 1;
         current.approved += 1;
       }
       map.set(listing.sellerId, current);
@@ -98,7 +96,7 @@ export default function SellersDirectoryPage() {
       .sort((a, b) => b.stats.total - a.stats.total);
   }, [sellers.data, listingStatsBySeller, search]);
 
-  const loading = listings.loading || (Boolean(session) && sellers.loading);
+  const loading = listings.loading || sellers.loading;
 
   return (
     <div className="shop-container py-10">
@@ -131,23 +129,6 @@ export default function SellersDirectoryPage() {
           />
         </div>
       </div>
-
-      {!session && ready && (
-        <Alert tone="info" className="mt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              Đăng nhập để hiển thị đầy đủ tên gian hàng, slug và trạng thái xác
-              minh từ User Service.
-            </span>
-            <Link
-              href={`/login?next=${encodeURIComponent("/sellers")}`}
-              className={buttonClass("dark", "sm")}
-            >
-              Đăng nhập
-            </Link>
-          </div>
-        </Alert>
-      )}
 
       {listings.error && (
         <Alert tone="danger" className="mt-6">

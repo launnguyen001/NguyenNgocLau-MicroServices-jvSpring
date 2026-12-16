@@ -254,10 +254,14 @@ public class ListingSearchService {
     String sort, int page, int size
   ) {
     long now = System.nanoTime();
-    if (now < retryOpenSearchAtNanos.get()) {
+    long retryAt = retryOpenSearchAtNanos.get();
+    if (now < retryAt) {
       return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     }
-    if (!openSearchProbeInProgress.compareAndSet(false, true)) {
+    // Serialize only the half-open health probe. While the circuit is closed,
+    // independent searches (for example results + facets) should both use OpenSearch.
+    boolean halfOpenProbe = retryAt > 0;
+    if (halfOpenProbe && !openSearchProbeInProgress.compareAndSet(false, true)) {
       return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     }
 
@@ -322,7 +326,7 @@ public class ListingSearchService {
       log.warn("OpenSearch unavailable; opening search circuit for {} ms and using PostgreSQL", circuitOpenMillis, ex);
       return fallbackSearch(q, brandId, categoryId, sellerId, minPrice, maxPrice, onSale, currency, sort, page, size);
     } finally {
-      openSearchProbeInProgress.set(false);
+      if (halfOpenProbe) openSearchProbeInProgress.set(false);
     }
   }
 
