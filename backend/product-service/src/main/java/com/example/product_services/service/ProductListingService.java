@@ -196,6 +196,13 @@ public class ProductListingService {
           "reason", ("REJECTED".equals(status) || "SUSPENDED".equals(status)) && request.rejectionReason() != null
             ? request.rejectionReason().trim() : ""),
         Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSellerId()));
+    } else if (!sellerOwnershipGuard.isAdministrator() &&
+        java.util.Set.of("APPROVED", "PAUSED", "ARCHIVED").contains(status)) {
+      eventOutbox.enqueue("listing." + status.toLowerCase(java.util.Locale.ROOT) + ".v1",
+        "LISTING", saved.getId(),
+        Map.of("listingId", saved.getId(), "productId", saved.getProductId(),
+          "sellerId", saved.getSellerId(), "status", status),
+        Map.of("type", "SELLER_MEMBERS", "sellerId", saved.getSellerId()));
     }
     afterCommit(() -> listingSearch.index(id));
     return response;

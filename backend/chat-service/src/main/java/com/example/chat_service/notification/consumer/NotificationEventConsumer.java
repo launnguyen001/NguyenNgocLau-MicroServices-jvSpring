@@ -316,6 +316,14 @@ public class NotificationEventConsumer {
           new MessageParts("Đã gửi thương hiệu", "Thương hiệu " + name + " đang chờ admin duyệt.");
       case "brand.approved.v1" ->
           new MessageParts("Thương hiệu được duyệt", "Thương hiệu " + name + " đã được phê duyệt.");
+      case "brand.suspended.v1" ->
+          new MessageParts("Thương hiệu bị tạm ngưng", "Thương hiệu " + name + " đã bị tạm ngưng.");
+      case "brand.created.v1" ->
+          new MessageParts("Thương hiệu mới", "Thương hiệu " + name + " đã được thêm vào catalog.");
+      case "brand.updated.v1" ->
+          new MessageParts("Thương hiệu được cập nhật", "Thông tin thương hiệu " + name + " đã thay đổi.");
+      case "brand.deleted.v1" ->
+          new MessageParts("Thương hiệu đã xóa", "Thương hiệu " + name + " đã được xóa khỏi catalog.");
       case "brand.rejected.v1" ->
           new MessageParts(
               "Thương hiệu bị từ chối", "Thương hiệu " + name + " bị từ chối. " + reason);
@@ -323,6 +331,14 @@ public class NotificationEventConsumer {
           new MessageParts("Đã gửi danh mục", "Danh mục " + name + " đang chờ admin duyệt.");
       case "category.approved.v1" ->
           new MessageParts("Danh mục được duyệt", "Danh mục " + name + " đã được phê duyệt.");
+      case "category.suspended.v1" ->
+          new MessageParts("Danh mục bị tạm ngưng", "Danh mục " + name + " đã bị tạm ngưng.");
+      case "category.created.v1" ->
+          new MessageParts("Danh mục mới", "Danh mục " + name + " đã được thêm vào catalog.");
+      case "category.updated.v1" ->
+          new MessageParts("Danh mục được cập nhật", "Thông tin danh mục " + name + " đã thay đổi.");
+      case "category.deleted.v1" ->
+          new MessageParts("Danh mục đã xóa", "Danh mục " + name + " đã được xóa khỏi catalog.");
       case "category.rejected.v1" ->
           new MessageParts("Danh mục bị từ chối", "Danh mục " + name + " bị từ chối. " + reason);
       case "product.submitted.v1" ->
@@ -339,6 +355,8 @@ public class NotificationEventConsumer {
           new MessageParts("Listing được duyệt", "Listing " + name + " đã được phép hiển thị.");
       case "listing.rejected.v1" ->
           new MessageParts("Listing bị từ chối", "Listing " + name + " bị từ chối. " + reason);
+      case "listing.suspended.v1" ->
+          new MessageParts("Listing bị tạm ngưng", "Listing " + name + " đã bị tạm ngưng.");
       case "listing.paused.v1" ->
           new MessageParts("Listing đã tạm dừng", "Listing " + name + " đã bị tạm dừng.");
       case "listing.archived.v1" ->
