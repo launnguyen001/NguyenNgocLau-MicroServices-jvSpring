@@ -37,7 +37,7 @@ The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippi
 - `GET /api/v1/orders?page=0&size=20` returns the authenticated customer's orders.
 - Customers can cancel only while an order is `PENDING` or `CONFIRMED` and before carrier pickup.
 - Cancellation checks each Product inventory reservation's actual state and releases active reservations or restocks committed reservations.
-- GHN/GHTK webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
+- GHN webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
 
 ## Seller and Admin order operations
 

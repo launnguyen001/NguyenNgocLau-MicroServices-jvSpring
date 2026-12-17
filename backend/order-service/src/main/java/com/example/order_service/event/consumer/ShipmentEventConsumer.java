@@ -17,7 +17,7 @@ public class ShipmentEventConsumer {
   public void shipmentStatusChanged(String payload) throws Exception {
     var envelope = json.readTree(payload);
     var event = envelope.path("payload");
-    UUID orderId=UUID.fromString(event.path("orderId").asText());
-    persistence.markShippingStatus(orderId, event.path("status").asText());
+    UUID orderId=UUID.fromString(event.path("orderId").asString());
+    persistence.markShippingStatus(orderId, event.path("status").asString());
   }
 }

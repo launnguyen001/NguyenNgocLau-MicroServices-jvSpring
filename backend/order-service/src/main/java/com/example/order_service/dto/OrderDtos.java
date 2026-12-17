@@ -12,7 +12,7 @@ public final class OrderDtos {
   public record CreateRequest(@NotNull UUID addressId, @NotNull UUID shippingQuoteId,
     @NotEmpty @Size(max=50) List<@Valid LineRequest> items,
     @NotNull @Valid ShippingRequest shipping) {}
-  public record ShippingRequest(@NotBlank @Pattern(regexp="GHN|GHTK") String provider,
+  public record ShippingRequest(@NotBlank @Pattern(regexp="GHN") String provider,
     String pickupProvince, String pickupDistrict, String pickupWard, String pickupAddress,
     String destinationProvince, String destinationDistrict, String destinationWard,
     String destinationAddress, @Positive int weightGrams, @PositiveOrZero Long declaredValueVnd,

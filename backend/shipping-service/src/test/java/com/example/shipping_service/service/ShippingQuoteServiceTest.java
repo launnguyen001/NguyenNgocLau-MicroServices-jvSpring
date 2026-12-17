@@ -34,7 +34,7 @@ class ShippingQuoteServiceTest {
   void storesQuoteForTheAuthenticatedCustomer() throws Exception {
     UUID customerId = UUID.randomUUID();
     var request = validRequest();
-    var result = new CarrierQuoteClient.QuoteResult(25000, true, "GHTK standard", json.readTree("{}"));
+    var result = new CarrierQuoteClient.QuoteResult(25000, true, "GHN standard", json.readTree("{}"));
     when(carrier.quote(request)).thenReturn(result);
     when(quotes.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -45,7 +45,7 @@ class ShippingQuoteServiceTest {
     assertEquals(customerId, saved.getValue().getCustomerId());
     assertEquals(request, json.readValue(saved.getValue().getRequestSnapshot(), ShippingQuoteDtos.Request.class));
     assertEquals(25000, response.amount());
-    assertEquals("GHTK", response.provider());
+    assertEquals("GHN", response.provider());
   }
 
   @Test
@@ -87,7 +87,7 @@ class ShippingQuoteServiceTest {
   }
 
   private ShippingQuoteDtos.Request validRequest() {
-    return new ShippingQuoteDtos.Request("GHTK", "Hà Nội", "Cầu Giấy", "Dịch Vọng", "12 Phố Kho",
+    return new ShippingQuoteDtos.Request("GHN", "Hà Nội", "Cầu Giấy", "Dịch Vọng", "12 Phố Kho",
       "Hà Nội", "Ba Đình", "Phúc Xá", "1 Phố Nhận", 500, 150000, 20, 15, 10, null, null, null, null);
   }
 
@@ -96,7 +96,7 @@ class ShippingQuoteServiceTest {
     var entity = new ShippingQuoteEntity();
     entity.setId(id);
     entity.setCustomerId(customerId);
-    entity.setProvider("GHTK");
+    entity.setProvider("GHN");
     entity.setAmount(25000);
     entity.setCurrency("VND");
     entity.setDeliveryAvailable(true);

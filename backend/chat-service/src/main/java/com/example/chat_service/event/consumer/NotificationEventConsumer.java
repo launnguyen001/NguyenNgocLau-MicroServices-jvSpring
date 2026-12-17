@@ -80,8 +80,6 @@ public class NotificationEventConsumer {
       JsonNode event = envelope.path("payload");
       String topic = text(envelope, "eventType");
       String eventId = text(envelope, "eventId");
-      String aggregateType = text(envelope, "aggregateType");
-      String aggregateId = text(envelope, "aggregateId");
       if (eventId == null || topic == null || event.isMissingNode()) {
         throw new IllegalArgumentException("Invalid canonical event envelope.");
       }
@@ -391,7 +389,7 @@ public class NotificationEventConsumer {
 
   private String text(JsonNode node, String field) {
     JsonNode value = node == null ? null : node.get(field);
-    return value == null || value.isNull() ? null : value.asText();
+    return value == null || value.isNull() ? null : value.asString();
   }
 
   private record MessageParts(String title, String message) {}

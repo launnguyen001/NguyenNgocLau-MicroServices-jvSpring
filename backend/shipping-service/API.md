@@ -1,10 +1,10 @@
 # Shipping Service API
 
-Base path: /api/v1. The service stores shipping quotes, creates seller-specific shipments from OrderCreated events, and consumes authenticated GHN/GHTK webhook updates.
+Base path: /api/v1. The service stores shipping quotes, creates seller-specific shipments from OrderCreated events, and consumes authenticated GHN webhook updates.
 
 ## Customer checkout
 
-- POST /shipping/quotes creates a live GHN or GHTK quote for the authenticated customer and persists a short-lived quote snapshot. For GHN, Shipping Service uses the configured GHN environment and resolves current province/ward IDs from the new two-level address catalogue.
+- POST /shipping/quotes creates a live GHN quote for the authenticated customer and persists a short-lived quote snapshot. For GHN, Shipping Service uses the configured GHN environment and resolves current province/ward IDs from the new two-level address catalogue.
 - GET /shipping/quotes/{quoteId} returns the unexpired quote and its request snapshot to the customer who created it. Order Service uses this to verify the checkout against the exact quote before saving an order.
 - GET /shipments/orders/{orderId}/picked-up returns whether a shipment has been picked up. This check is used by Order Service to prevent cancellation after carrier handoff.
 
@@ -17,7 +17,6 @@ Base path: /api/v1. The service stores shipping quotes, creates seller-specific 
 ## Carrier webhooks
 
 - POST /shipping/webhooks/ghn requires X-Webhook-Secret.
-- POST /shipping/webhooks/ghtk requires hash and partner_id/status_id query parameters.
 - Accepted carrier updates move shipment status through PICKED_UP, IN_TRANSIT, DELIVERED, RETURNED, or CANCELLED. Status changes are persisted to shipment_tracking_events and shipping_outbox; Order Service consumes shipment status events to update the customer order.
 
 Carrier webhook secrets must be configured independently from API JWT secrets. Do not expose webhook endpoints to the browser.

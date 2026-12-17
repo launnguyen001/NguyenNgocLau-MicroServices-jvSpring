@@ -16,18 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/shipping/webhooks")
 public class CarrierWebhookController {
   private final CarrierStatusService service;
-  private final String ghnSecret,ghtkSecret;
-  public CarrierWebhookController(CarrierStatusService service,@Value("${services.ghn.webhook-secret}") String ghnSecret,
-      @Value("${services.ghtk.webhook-secret}") String ghtkSecret){this.service=service;this.ghnSecret=ghnSecret;this.ghtkSecret=ghtkSecret;}
+  private final String ghnSecret;
+  public CarrierWebhookController(CarrierStatusService service,@Value("${services.ghn.webhook-secret}") String ghnSecret){this.service=service;this.ghnSecret=ghnSecret;}
   @PostMapping("/ghn") public ResponseEntity<Void> ghn(@RequestHeader(value="X-Webhook-Secret",required=false) String secret,@RequestBody JsonNode payload){
-    verify(secret,ghnSecret);String local=payload.path("ClientOrderCode").asText();String status=payload.path("Status").asText();
+    verify(secret,ghnSecret);String local=payload.path("ClientOrderCode").asString();String status=payload.path("Status").asString();
     try{service.ghn(UUID.fromString(local),status,payload);}catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"ClientOrderCode must contain the local shipment UUID.");}
-    return ResponseEntity.ok().build();
-  }
-  @PostMapping("/ghtk") public ResponseEntity<Void> ghtk(@RequestParam String hash,@RequestParam("partner_id") String partnerId,@RequestParam("status_id") int statusId){
-    verify(hash,ghtkSecret);
-    try{service.ghtk(UUID.fromString(partnerId),statusId,tools.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("partner_id",partnerId).put("status_id",statusId));}
-    catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"partner_id must contain the local shipment UUID.");}
     return ResponseEntity.ok().build();
   }
   private void verify(String supplied,String expected){

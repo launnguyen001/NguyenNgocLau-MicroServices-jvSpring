@@ -79,7 +79,7 @@ public class ProductSearchService {
       JsonNode hits = response == null ? null : response.path("hits").path("hits");
       if (hits != null && hits.isArray()) {
         hits.forEach(hit -> {
-          String id = hit.path("_id").asText();
+          String id = hit.path("_id").asString();
           if (!currentIds.contains(id)) {
             try {
               client.delete().uri("/{index}/_doc/{id}", index, id)
@@ -118,20 +118,20 @@ public class ProductSearchService {
         hits.path("hits").forEach(hit -> {
           JsonNode source = hit.path("_source");
           matches.add(new ProductDtos.Response(
-            UUID.fromString(source.path("id").asText()),
-            UUID.fromString(source.path("brandId").asText()),
-            UUID.fromString(source.path("categoryId").asText()),
-            source.path("name").asText(),
-            source.path("slug").asText(),
-            source.path("description").isNull() ? null : source.path("description").asText(),
-            source.path("approvalStatus").asText(),
+            UUID.fromString(source.path("id").asString()),
+            UUID.fromString(source.path("brandId").asString()),
+            UUID.fromString(source.path("categoryId").asString()),
+            source.path("name").asString(),
+            source.path("slug").asString(),
+            source.path("description").isNull() ? null : source.path("description").asString(),
+            source.path("approvalStatus").asString(),
             source.path("active").asBoolean(false),
             source.hasNonNull("submittedBySellerId")
-              ? UUID.fromString(source.path("submittedBySellerId").asText())
+              ? UUID.fromString(source.path("submittedBySellerId").asString())
               : null,
-            source.hasNonNull("rejectionReason") ? source.path("rejectionReason").asText() : null,
-            java.time.Instant.parse(source.path("createdAt").asText()),
-            java.time.Instant.parse(source.path("updatedAt").asText())
+            source.hasNonNull("rejectionReason") ? source.path("rejectionReason").asString() : null,
+            java.time.Instant.parse(source.path("createdAt").asString()),
+            java.time.Instant.parse(source.path("updatedAt").asString())
           ));
         });
       }

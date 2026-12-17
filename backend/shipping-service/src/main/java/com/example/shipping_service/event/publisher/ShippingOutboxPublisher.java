@@ -4,7 +4,6 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.util.concurrent.TimeUnit;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class ShippingOutboxPublisher {
   private static final Logger log = LoggerFactory.getLogger(ShippingOutboxPublisher.class);
-  private final JdbcTemplate jdbc;private final KafkaTemplate<String,String> kafka;private final String topic;
-  public ShippingOutboxPublisher(JdbcTemplate jdbc,KafkaTemplate<String,String> kafka,@Value("${app.events.shipment-picked-up-topic}") String topic){this.jdbc=jdbc;this.kafka=kafka;this.topic=topic;}
+  private final JdbcTemplate jdbc;private final KafkaTemplate<String,String> kafka;
+  public ShippingOutboxPublisher(JdbcTemplate jdbc,KafkaTemplate<String,String> kafka){this.jdbc=jdbc;this.kafka=kafka;}
   @Scheduled(fixedDelayString="${SHIPPING_OUTBOX_POLL_MILLIS:500}") @Transactional
   public void publish(){
     var rows=jdbc.queryForList("SELECT id,aggregate_id,event_key,payload FROM shipping_outbox WHERE published_at IS NULL ORDER BY id LIMIT 50");

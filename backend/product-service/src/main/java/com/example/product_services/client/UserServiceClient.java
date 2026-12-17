@@ -100,7 +100,7 @@ public class UserServiceClient {
 
   private <T> T withCallerToken(java.util.function.Supplier<T> request) {
     var authentication = SecurityContextHolder.getContext().getAuthentication();
-    if (!(authentication instanceof JwtAuthenticationToken jwtAuthentication)) {
+    if (!(authentication instanceof JwtAuthenticationToken)) {
       throw new ResponseStatusException(
         HttpStatus.UNAUTHORIZED,
         "A valid user access token is required for User Service calls."

@@ -6,7 +6,6 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,14 +17,8 @@ public class OrderOutboxPublisher {
   private static final Logger log = LoggerFactory.getLogger(OrderOutboxPublisher.class);
   private final JdbcTemplate jdbc;
   private final KafkaTemplate<String, String> kafka;
-  private final String createdTopic;
-  private final String cancelledTopic;
-  private final String pickedUpTopic;
-  public OrderOutboxPublisher(JdbcTemplate jdbc, KafkaTemplate<String,String> kafka,
-    @Value("${app.events.order-created-topic}") String createdTopic,
-    @Value("${app.events.order-cancelled-topic}") String cancelledTopic,
-    @Value("${app.events.shipment-picked-up-topic:shipment.picked-up.v1}") String pickedUpTopic) {
-    this.jdbc = jdbc; this.kafka = kafka; this.createdTopic = createdTopic; this.cancelledTopic = cancelledTopic; this.pickedUpTopic = pickedUpTopic;
+  public OrderOutboxPublisher(JdbcTemplate jdbc, KafkaTemplate<String,String> kafka) {
+    this.jdbc = jdbc; this.kafka = kafka;
   }
   @Scheduled(fixedDelayString = "${ORDER_OUTBOX_POLL_MILLIS:500}")
   @Transactional

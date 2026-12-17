@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 
 import com.example.order_service.client.CheckoutClients;
 import com.example.order_service.dto.OrderDtos;
-import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.repository.OrderPersistence;
 import com.example.order_service.repository.OrderRepository;
 import java.math.BigDecimal;
@@ -105,7 +104,7 @@ class OrderApplicationServiceTest {
     var error = assertThrows(ResponseStatusException.class,
       () -> service.create(createRequest(requestShipping()), "checkout:blank-ward"));
 
-    assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, error.getStatusCode());
+    assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, error.getStatusCode());
     verify(clients, never()).shippingQuote(any());
     verify(persistence, never()).saveCreated(any());
     verify(clients).release(any());

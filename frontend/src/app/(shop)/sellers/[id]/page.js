@@ -276,7 +276,7 @@ export default function SellerStorefrontPage() {
       );
     });
     return sorted;
-  }, [items, categoryId, brandId, search, sort]);
+  }, [items, categoryId, brandId, search, sort, minPrice, maxPrice, onSale]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages - 1);

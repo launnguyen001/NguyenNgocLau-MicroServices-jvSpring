@@ -52,7 +52,7 @@ export default function AdminOrdersPage() {
   return (
     <div>
       <PageHeader eyebrow="Quản trị marketplace" title="Đơn hàng & vận chuyển"
-        description="Theo dõi toàn bộ đơn hàng, hỗ trợ xác nhận/hủy ở cấp quản trị. Trạng thái vận chuyển vẫn do GHN/GHTK webhook và Shipping Service quyết định." />
+        description="Theo dõi toàn bộ đơn hàng, hỗ trợ xác nhận/hủy ở cấp quản trị. Trạng thái vận chuyển vẫn do GHN webhook và Shipping Service quyết định." />
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {(orders.error || shipping.error) && <Alert tone="danger" className="mt-5">{orders.error?.message || shipping.error?.message}</Alert>}
       <div className="mt-5 grid gap-3 sm:grid-cols-3">

@@ -23,26 +23,26 @@ public class OrderEmailEventConsumer {
   @KafkaListener(topics = "${app.events.order-created-topic}", groupId = "${app.kafka.email-group-id:order-email-notifications}")
   public void orderCreated(String payload) {
     JsonNode event = read(payload);
-    UUID orderId = UUID.fromString(event.path("orderId").asText());
-    String email = event.path("customerEmail").asText("");
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    String email = event.path("customerEmail").asString("");
     sender.send(email, "Xác nhận đơn hàng " + orderId,
-      "Đơn hàng " + orderId + " đã được tiếp nhận. Tạm tính: " + event.path("subtotal").asText()
-        + " " + event.path("currency").asText() + ". Phí vận chuyển: " + event.path("shippingFee").asText() + " VND.");
+      "Đơn hàng " + orderId + " đã được tiếp nhận. Tạm tính: " + event.path("subtotal").asString()
+        + " " + event.path("currency").asString() + ". Phí vận chuyển: " + event.path("shippingFee").asString() + " VND.");
   }
 
   @KafkaListener(topics = "${app.events.order-cancelled-topic}", groupId = "${app.kafka.email-group-id:order-email-notifications}")
   public void orderCancelled(String payload) {
     JsonNode event = read(payload);
-    UUID orderId = UUID.fromString(event.path("orderId").asText());
-    sender.send(event.path("customerEmail").asText(""), "Đơn hàng " + orderId + " đã hủy",
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    sender.send(event.path("customerEmail").asString(""), "Đơn hàng " + orderId + " đã hủy",
       "Đơn hàng " + orderId + " đã được hủy thành công.");
   }
 
   @KafkaListener(topics = "${app.events.shipment-status-topic:shipment.status.v1}", groupId = "${app.kafka.email-group-id:order-email-notifications}")
   public void shipmentStatusChanged(String payload) {
     JsonNode event = read(payload);
-    UUID orderId = UUID.fromString(event.path("orderId").asText());
-    String status = event.path("status").asText();
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    String status = event.path("status").asString();
     var order = orders.findById(orderId).orElse(null);
     if (order == null) return;
     sender.send(order.getCustomerEmail(), "Cập nhật đơn hàng " + orderId,

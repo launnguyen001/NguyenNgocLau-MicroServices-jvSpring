@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public final class ShippingQuoteDtos {
   private ShippingQuoteDtos() {}
-  public record Request(@NotBlank @Pattern(regexp="GHN|GHTK") String provider,
+  public record Request(@NotBlank @Pattern(regexp="GHN") String provider,
     @NotBlank String pickupProvince, String pickupDistrict, String pickupWard, String pickupAddress,
     @NotBlank String destinationProvince, String destinationDistrict, @NotBlank String destinationWard,
     @NotBlank String destinationAddress, @Positive int weightGrams, @PositiveOrZero long declaredValueVnd,

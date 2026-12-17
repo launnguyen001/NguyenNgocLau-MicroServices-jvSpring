@@ -211,7 +211,7 @@ highlight, specification và review được giới hạn theo seller đang ch�
 - `POST /shipping/quotes`
 - `GET /shipments/operations` (Seller/Admin)
 - `GET /shipments/orders/{orderId}/picked-up`
-- `POST /shipping/webhooks/ghn`, `POST /shipping/webhooks/ghtk`
+- `POST /shipping/webhooks/ghn`
 
 ### Product Service
 

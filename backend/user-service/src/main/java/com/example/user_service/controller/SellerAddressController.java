@@ -4,7 +4,6 @@ import com.example.user_service.dto.*;
 import com.example.user_service.service.SellerAccessGuard;
 import com.example.user_service.service.SellerAddressService;
 import jakarta.validation.Valid;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.*;

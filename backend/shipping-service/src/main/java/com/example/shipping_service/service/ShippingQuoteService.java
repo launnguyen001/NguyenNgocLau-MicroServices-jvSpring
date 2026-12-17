@@ -26,7 +26,7 @@ public class ShippingQuoteService {
   @Transactional
   public ShippingQuoteDtos.Response quote(ShippingQuoteDtos.Request request, UUID customerId) {
     var result=carrier.quote(request);
-    if(!result.available()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Carrier does not deliver to this destination.");
+    if(!result.available()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"Carrier does not deliver to this destination.");
     try {
       var entity=new ShippingQuoteEntity(); entity.setId(UUID.randomUUID()); entity.setProvider(request.provider());
       entity.setCustomerId(customerId);

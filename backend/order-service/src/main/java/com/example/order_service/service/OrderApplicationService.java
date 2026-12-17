@@ -49,7 +49,7 @@ public class OrderApplicationService {
     if (existing.isPresent()) return response(existing.get());
     String customerEmail = callerEmail();
     if (customerEmail == null)
-      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Add an email address to your account before placing an order.");
+      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Add an email address to your account before placing an order.");
 
     UUID orderId = UUID.nameUUIDFromBytes((customerId + ":" + idempotencyKey).getBytes(StandardCharsets.UTF_8));
     Address address = clients.address(request.addressId());
@@ -57,7 +57,7 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Delivery address does not belong to the authenticated customer.");
     if (!hasText(address.city()) || !hasText(address.addressLine1()) || !hasText(address.recipientName())
         || !hasText(address.recipientPhoneE164()) || !hasText(address.district()) || !hasText(address.ward()))
-      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Delivery address is missing required snapshot fields.");
+      throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Delivery address is missing required snapshot fields.");
     ShippingQuoteDetails shippingQuote;
 
     Map<UUID, Long> quantities = new TreeMap<>();
@@ -80,7 +80,7 @@ public class OrderApplicationService {
         if (currency != null && !currency.equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order cannot mix currencies.");
         if (!"VND".equals(sku.currency())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Carrier checkout currently supports VND orders only.");
         if (sku.warehouseAddressId() == null)
-          throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "SKU has no assigned seller warehouse: " + sku.id());
+          throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "SKU has no assigned seller warehouse: " + sku.id());
         warehouseIds.add(sku.warehouseAddressId());
         currency = sku.currency();
         Inventory inventory = clients.inventoryForSku(sku.id());
@@ -102,12 +102,12 @@ public class OrderApplicationService {
       UUID sellerId = orderSellerIds.iterator().next();
       UUID warehouseId = warehouseIds.iterator().next();
       SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId, warehouseId);
-      if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller has no warehouse/business address.");
+      if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Seller has no warehouse/business address.");
       String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
       String destinationProvince = address.city() == null ? address.region() : address.city();
       if (!hasText(pickupProvince) || !hasText(warehouse.ward()) || !hasText(warehouse.addressLine1())
           || !hasText(destinationProvince) || !hasText(address.ward()) || !hasText(address.addressLine1()))
-        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Seller pickup or customer delivery address is incomplete.");
+        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Seller pickup or customer delivery address is incomplete.");
       int minimumWeight = Math.toIntExact(totalQuantity * 500L);
       int weightGrams = Math.max(request.shipping().weightGrams(), minimumWeight);
       OrderDtos.ShippingRequest serverShipping = new OrderDtos.ShippingRequest(

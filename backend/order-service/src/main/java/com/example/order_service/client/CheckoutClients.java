@@ -148,7 +148,7 @@ public class CheckoutClients {
       case 403 -> HttpStatus.FORBIDDEN;
       case 404 -> HttpStatus.NOT_FOUND;
       case 409, 410 -> HttpStatus.CONFLICT;
-      case 422 -> HttpStatus.UNPROCESSABLE_ENTITY;
+      case 422 -> HttpStatus.UNPROCESSABLE_CONTENT;
       default -> HttpStatus.BAD_GATEWAY;
     };
     return new ResponseStatusException(status, "Upstream service rejected checkout (HTTP " + ex.getStatusCode().value() + ").", ex);

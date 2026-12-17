@@ -74,11 +74,11 @@ public class AdminKafkaEventPageController {
       Map<String, Map<TopicPartition, Long>> committedByGroup = new HashMap<>();
       Map<String, String> groupStates = new HashMap<>();
       Map<String, Integer> groupMembers = new HashMap<>();
-      for (ConsumerGroupListing listing : admin.listConsumerGroups().all().get(8, TimeUnit.SECONDS)) {
+      for (GroupListing listing : admin.listGroups(ListGroupsOptions.forConsumerGroups()).all().get(8, TimeUnit.SECONDS)) {
         String groupId = listing.groupId();
         ConsumerGroupDescription description = admin.describeConsumerGroups(List.of(groupId))
             .describedGroups().get(groupId).get(8, TimeUnit.SECONDS);
-        groupStates.put(groupId, description.state() == null ? "UNKNOWN" : description.state().toString());
+        groupStates.put(groupId, description.groupState() == null ? "UNKNOWN" : description.groupState().toString());
         groupMembers.put(groupId, description.members().size());
         Map<TopicPartition, OffsetAndMetadata> offsets = admin.listConsumerGroupOffsets(groupId)
             .partitionsToOffsetAndMetadata().get(8, TimeUnit.SECONDS);
@@ -212,7 +212,7 @@ public class AdminKafkaEventPageController {
         var json = mapper.readTree(record.value());
         for (String key : List.of("eventId", "eventType", "producer", "aggregateType", "aggregateId", "occurredAt")) {
           var value = json.get(key);
-          if (value != null && !value.isNull() && value.isValueNode()) event.put(key, value.asText());
+          if (value != null && !value.isNull() && value.isValueNode()) event.put(key, value.asString());
         }
       } catch (Exception ignored) { }
     }

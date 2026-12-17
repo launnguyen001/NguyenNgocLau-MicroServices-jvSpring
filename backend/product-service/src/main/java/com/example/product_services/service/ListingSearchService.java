@@ -381,7 +381,7 @@ public class ListingSearchService {
       JsonNode hits = response == null ? null : response.path("hits").path("hits");
       if (hits != null && hits.isArray()) {
         hits.forEach(hit -> {
-          String indexedId = hit.path("_id").asText();
+          String indexedId = hit.path("_id").asString();
           if (!currentIds.contains(indexedId)) delete(UUID.fromString(indexedId));
         });
       }

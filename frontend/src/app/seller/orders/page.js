@@ -73,7 +73,7 @@ export default function SellerOrdersPage() {
   return (
     <div>
       <PageHeader eyebrow="Vận hành nhà bán" title="Đơn hàng & vận chuyển"
-        description="Quản lý đơn thuộc gian hàng đang chọn. Seller chỉ được xác nhận hoặc hủy đơn trước khi carrier nhận hàng; trạng thái giao hàng do GHN/GHTK đồng bộ." />
+        description="Quản lý đơn thuộc gian hàng đang chọn. Seller chỉ được xác nhận hoặc hủy đơn trước khi carrier nhận hàng; trạng thái giao hàng do GHN đồng bộ." />
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {(orders.error || shipping.error) && <Alert tone="danger" className="mt-5">{orders.error?.message || shipping.error?.message}</Alert>}
 

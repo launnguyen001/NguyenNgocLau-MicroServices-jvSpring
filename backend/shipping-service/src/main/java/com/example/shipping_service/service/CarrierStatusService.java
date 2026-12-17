@@ -36,14 +36,6 @@ public class CarrierStatusService {
     else if("returned".equals(value)) apply(shipmentId,"GHN",carrierStatus,"RETURNED",payload);
     else if("cancel".equals(value)) apply(shipmentId,"GHN",carrierStatus,"CANCELLED",payload);
   }
-  @Transactional
-  public void ghtk(UUID shipmentId,int code,JsonNode payload){
-    if(code==3) apply(shipmentId,"GHTK",Integer.toString(code),"PICKED_UP",payload);
-    else if(code==4||code==9||code==10||code==20) apply(shipmentId,"GHTK",Integer.toString(code),"IN_TRANSIT",payload);
-    else if(code==5||code==6) apply(shipmentId,"GHTK",Integer.toString(code),"DELIVERED",payload);
-    else if(code==21) apply(shipmentId,"GHTK",Integer.toString(code),"RETURNED",payload);
-    else if(code==-1) apply(shipmentId,"GHTK",Integer.toString(code),"CANCELLED",payload);
-  }
   private void apply(UUID shipmentId,String provider,String providerStatus,String next,JsonNode payload){
     ShipmentEntity shipment=shipments.findById(shipmentId).orElse(null); if(shipment==null)return;
     if(!provider.equals(shipment.getProvider()))return;

@@ -94,17 +94,17 @@ public class AdminKafkaController {
       events.sort(Comparator.comparingLong((Map<String, Object> event) -> ((Number) event.get("kafkaTimestamp")).longValue())
         .thenComparingInt(event -> ((Number) event.get("partition")).intValue())
         .thenComparingLong(event -> ((Number) event.get("offset")).longValue()).reversed());
-      List<ConsumerGroupListing> listings = admin.listConsumerGroups().all().get(8, TimeUnit.SECONDS).stream().toList();
+      List<GroupListing> listings = admin.listGroups(ListGroupsOptions.forConsumerGroups()).all().get(8, TimeUnit.SECONDS).stream().toList();
       Map<String, Map<TopicPartition, Long>> committedByGroup = new HashMap<>();
       Map<String, String> groupStates = new HashMap<>();
       Map<String, Integer> groupMembers = new HashMap<>();
       Map<String, Set<String>> assignedGroupsByTopic = new HashMap<>();
       Map<String, Set<String>> committedGroupsByTopic = new HashMap<>();
-      for (ConsumerGroupListing listing : listings) {
+      for (GroupListing listing : listings) {
         String groupId = listing.groupId();
         ConsumerGroupDescription group = admin.describeConsumerGroups(List.of(groupId))
           .describedGroups().get(groupId).get(8, TimeUnit.SECONDS);
-        groupStates.put(groupId, group.state() == null ? "UNKNOWN" : group.state().toString());
+        groupStates.put(groupId, group.groupState() == null ? "UNKNOWN" : group.groupState().toString());
         groupMembers.put(groupId, group.members().size());
         for (var member : group.members()) {
           member.assignment().topicPartitions().forEach(partition ->
@@ -231,7 +231,7 @@ public class AdminKafkaController {
 
   private void copyText(tools.jackson.databind.JsonNode json, Map<String, Object> target, String key) {
     var value = json.get(key);
-    if (value != null && !value.isNull() && value.isValueNode()) target.put(key, value.asText());
+    if (value != null && !value.isNull() && value.isValueNode()) target.put(key, value.asString());
   }
 
   private Properties adminProperties(String clientId) {
@@ -307,9 +307,9 @@ public class AdminKafkaController {
       }
       topics.sort(Comparator.comparing(t -> (String) t.get("name")));
 
-      List<ConsumerGroupListing> listings = admin.listConsumerGroups().all().get(8, TimeUnit.SECONDS).stream().toList();
+      List<GroupListing> listings = admin.listGroups(ListGroupsOptions.forConsumerGroups()).all().get(8, TimeUnit.SECONDS).stream().toList();
       List<Map<String, Object>> groups = new ArrayList<>();
-      for (ConsumerGroupListing listing : listings) {
+      for (GroupListing listing : listings) {
         String groupId = listing.groupId();
         ConsumerGroupDescription group = admin.describeConsumerGroups(List.of(groupId)).describedGroups().get(groupId).get(8, TimeUnit.SECONDS);
         Map<TopicPartition, OffsetAndMetadata> committed = admin.listConsumerGroupOffsets(groupId).partitionsToOffsetAndMetadata().get(8, TimeUnit.SECONDS);
@@ -347,13 +347,12 @@ public class AdminKafkaController {
             + Math.max(0, Math.min(partitionSpan, offset.getValue().offset() - first)));
           consumerProgress.put("committedPartitions", ((Number) consumerProgress.get("committedPartitions")).intValue() + 1);
         }
-        groups.add(Map.of("groupId", groupId, "state", group.state() == null ? "UNKNOWN" : group.state().toString(), "members", group.members().size(),
+        groups.add(Map.of("groupId", groupId, "state", group.groupState() == null ? "UNKNOWN" : group.groupState().toString(), "members", group.members().size(),
           "lag", lag, "progressPercent", progressTotal == 0 ? 0 : Math.round(progressCommitted * 100.0 / progressTotal),
           "partitions", offsets));
       }
       groups.sort(Comparator.comparing(g -> (String) g.get("groupId")));
       for (Map<String, Object> topic : topics) {
-        @SuppressWarnings("unchecked")
         List<Map<String, Object>> consumers = topicConsumers.getOrDefault((String) topic.get("name"), List.of());
         topic.put("consumerGroups", consumers.stream()
           .sorted(Comparator.comparing(progress -> (String) progress.get("groupId"))).toList());
