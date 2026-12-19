@@ -45,10 +45,10 @@ public class OrderPersistence {
     };
     if (next == null) return;
     String eligible = switch (next) {
-      case "PACKING" -> "('CONFIRMED','PACKING')";
+      case "PACKING" -> "('CONFIRMED','PACKING','CANT_DELIVER')";
       case "PICKUP" -> "('READY','PICKUP')";
       case "COMPLETED", "RETURN" -> "('PICKUP')";
-      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','CANT_DELIVER')";
+      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY')";
       default -> "()";
     };
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
