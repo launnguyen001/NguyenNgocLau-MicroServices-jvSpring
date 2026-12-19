@@ -137,7 +137,7 @@ export default function SellerOrdersPage() {
                 <div className="text-sm"><span className="text-slate-500">Tổng phần hàng của shop: </span><b>{formatMoney(order.sellerSubtotal, order.currency)}</b></div>
                 <div className="flex gap-2">
                   {order.status === "PENDING" && <>
-                    <button className="btn btn-secondary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Từ chối</button>
+                    <button className="btn btn-secondary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANT_DELIVER")}>Từ chối</button>
                     <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CONFIRMED")}>{busy === order.id ? "Đang xử lý..." : "Xác nhận đơn"}</button>
                   </>}
                   {order.status === "CONFIRMED" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "PACKING")}>Bắt đầu đóng gói</button>}

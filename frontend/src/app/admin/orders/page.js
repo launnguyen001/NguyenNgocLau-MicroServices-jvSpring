@@ -150,7 +150,7 @@ export default function AdminOrdersPage() {
               <div className="text-sm"><span className="text-slate-500">Giá trị đơn: </span><b>{formatMoney(order.subtotal, order.currency)}</b><span className="text-slate-500"> + ship {formatMoney(order.shippingFee, "VND")}</span></div>
               <div className="flex gap-2">
                 {order.status === "PENDING" && <>
-                  <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>
+                  <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANT_DELIVER")}>Hủy đơn</button>
                   <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CONFIRMED")}>{busy === order.id ? "Đang xử lý..." : "Xác nhận đơn"}</button>
                 </>}
                 {order.status === "PACKING" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "READY")}>Sẵn sàng bàn giao</button>}
