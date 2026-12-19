@@ -64,6 +64,8 @@ public class OrderOperationsService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown order status.");
     }
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (order.getCancelRequestedStatus() != null)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cancellation is already being processed.");
     if (!"CUSTOMER".equals(actorType) && target == OrderStatus.CANCELLED)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seller/Admin cancellation must use CANT_DELIVER.");
     if (target == current) return response(order);
