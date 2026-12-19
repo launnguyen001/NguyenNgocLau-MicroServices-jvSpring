@@ -131,6 +131,9 @@ public class ShipmentCreationService {
     }
 
     List<Map<String, Object>> items = new ArrayList<>();
+    long totalQuantity = 0;
+    for (JsonNode line : lines) totalQuantity += Math.max(0, line.path("quantity").asLong());
+    long perUnitWeight = totalQuantity == 0 ? 500 : Math.max(1, (weight + totalQuantity - 1) / totalQuantity);
     BigDecimal orderValue = BigDecimal.ZERO;
     StringBuilder content = new StringBuilder();
     for (JsonNode line : lines) {
@@ -146,7 +149,7 @@ public class ShipmentCreationService {
       item.put("price", unitPrice.setScale(0, RoundingMode.CEILING).longValue());
       if (serviceType == 5) {
         item.put("length", length); item.put("width", width); item.put("height", height);
-        item.put("weight", 500);
+        item.put("weight", Math.toIntExact(perUnitWeight));
       }
       items.add(item);
       if (content.length() > 0) content.append(", ");
