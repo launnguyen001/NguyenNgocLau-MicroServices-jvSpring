@@ -30,6 +30,17 @@ class SagaStateTransitionServiceTest {
     assertEquals(SagaStatus.COMPENSATING.name(), saga.getStatus());
   }
 
+  @Test
+  void checkoutCancellationCompletesAfterCompensation() {
+    SagaInstanceEntity saga = saga(SagaStatus.RUNNING);
+    transitions.transition(saga, SagaStatus.CANCEL_REQUESTED);
+    transitions.transition(saga, SagaStatus.COMPENSATING);
+    transitions.transition(saga, SagaStatus.CANCELLED);
+    assertEquals(SagaStatus.CANCELLED.name(), saga.getStatus());
+    assertNotNull(saga.getCompletedAt());
+    assertTrue(SagaStatus.CANCELLED.isTerminal());
+  }
+
   private SagaInstanceEntity saga(SagaStatus status) {
     SagaInstanceEntity saga = new SagaInstanceEntity();
     saga.setId(UUID.randomUUID());
