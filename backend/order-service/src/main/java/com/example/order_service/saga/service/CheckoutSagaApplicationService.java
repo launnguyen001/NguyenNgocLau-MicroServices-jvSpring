@@ -6,7 +6,6 @@ import com.example.order_service.dto.CheckoutDtos;
 import com.example.order_service.entity.MasterOrderEntity;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
-import com.example.order_service.event.EventEnvelope;
 import com.example.order_service.repository.MasterOrderRepository;
 import com.example.order_service.repository.OrderRepository;
 import com.example.order_service.saga.entity.SagaInstanceEntity;
@@ -14,21 +13,15 @@ import com.example.order_service.saga.entity.SagaStepEntity;
 import com.example.order_service.saga.model.SagaStatus;
 import com.example.order_service.saga.model.SagaStepStatus;
 import com.example.order_service.saga.model.SagaStepType;
-import com.example.order_service.saga.repository.SagaInstanceRepository;
-import com.example.order_service.saga.repository.SagaStepRepository;
-import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -37,30 +30,22 @@ public class CheckoutSagaApplicationService {
 
   private final MasterOrderRepository masterOrders;
   private final OrderRepository orders;
-  private final SagaInstanceRepository sagas;
-  private final SagaStepRepository steps;
   private final CheckoutClients clients;
-  private final JdbcTemplate jdbc;
-  private final ObjectMapper json;
   private final long reservationTtlSeconds;
   private final CheckoutSagaResultService sagaResults;
+  private final CheckoutSagaPersistenceService persistence;
 
   public CheckoutSagaApplicationService(MasterOrderRepository masterOrders, OrderRepository orders,
-      SagaInstanceRepository sagas, SagaStepRepository steps, CheckoutClients clients,
-      JdbcTemplate jdbc, ObjectMapper json, CheckoutSagaResultService sagaResults,
+      CheckoutClients clients, CheckoutSagaResultService sagaResults, CheckoutSagaPersistenceService persistence,
       @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
     this.masterOrders = masterOrders;
     this.orders = orders;
-    this.sagas = sagas;
-    this.steps = steps;
     this.clients = clients;
-    this.jdbc = jdbc;
-    this.json = json;
     this.sagaResults = sagaResults;
+    this.persistence = persistence;
     this.reservationTtlSeconds = reservationTtlSeconds;
   }
 
-  @Transactional
   public CheckoutDtos.Response create(CheckoutDtos.CreateRequest request, String idempotencyKey) {
     UUID customerId = callerId();
     if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 160) {
@@ -185,9 +170,8 @@ public class CheckoutSagaApplicationService {
 
     masterOrders.saveAndFlush(master);
     orders.saveAllAndFlush(sellerOrders);
-    sagas.saveAndFlush(saga);
-
     List<SagaStepEntity> sagaSteps = new ArrayList<>();
+    List<CheckoutSagaPersistenceService.PendingCommand> commands = new ArrayList<>();
     for (OrderEntity sellerOrder : sellerOrders) {
       for (OrderItemEntity item : sellerOrder.getItems()) {
         String stepKey = sellerOrder.getId() + ":" + item.getSkuId();
@@ -214,15 +198,20 @@ public class CheckoutSagaApplicationService {
         command.put("quantity", item.getQuantity());
         command.put("idempotencyKey", "saga-reserve:" + commandId);
         command.put("expiresAt", expiresAt);
-        enqueueCommand(sellerOrder.getId(), commandId, command);
+        commands.add(new CheckoutSagaPersistenceService.PendingCommand(sellerOrder.getId(), commandId, command));
       }
     }
-    steps.saveAllAndFlush(sagaSteps);
+    try {
+      persistence.persist(master, sellerOrders, saga, sagaSteps, commands);
+    } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+      var concurrent = masterOrders.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
+      if (concurrent.isPresent()) return response(concurrent.get());
+      throw ex;
+    }
 
     return response(master);
   }
 
-  @Transactional
   public CheckoutDtos.Response cancel(UUID masterOrderId) {
     UUID customerId = callerId();
     sagaResults.cancelCheckout(masterOrderId, customerId);
@@ -248,18 +237,6 @@ public class CheckoutSagaApplicationService {
             order.getStatus(), order.getSubtotal(), order.getShippingFee(), order.getCurrency())).toList();
     return new CheckoutDtos.Response(master.getId(), master.getStatus(), master.getSubtotal(),
         master.getShippingTotal(), master.getTotalAmount(), master.getCurrency(), summaries, master.getCreatedAt(), master.getUpdatedAt());
-  }
-
-  private void enqueueCommand(UUID aggregateId, UUID commandId, Map<String, Object> command) {
-    try {
-      EventEnvelope<Map<String, Object>> envelope = EventEnvelope.of(
-          RESERVE_TOPIC, "order-service", "CHECKOUT_SAGA", aggregateId, command);
-      String payload = json.writeValueAsString(envelope);
-      jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",
-          uuidBytes(aggregateId), "InventoryReserveCommand", RESERVE_TOPIC, payload, Instant.now());
-    } catch (Exception ex) {
-      throw new IllegalStateException("Could not persist inventory reservation command " + commandId, ex);
-    }
   }
 
   private void validateQuote(ShippingQuoteDetails quote, Address address, SellerGroup group, SellerPickupAddress warehouse) {
@@ -329,9 +306,7 @@ public class CheckoutSagaApplicationService {
     }
     return null;
   }
-  private byte[] uuidBytes(UUID id) {
-    return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
-  }
+
 
   private static final class SellerGroup {
     private final UUID sellerId;
