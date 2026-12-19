@@ -122,9 +122,11 @@ public class ShipmentCreationService {
     int height = positiveDimension(quote.heightCm(), 10);
     int serviceType = weight < 20_000 ? 2 : 5;
 
-    String fromAddress = join(pickup.addressLine1(), pickup.addressLine2(), quote.pickupWard(), quote.pickupProvince());
-    String toAddress = join(recipient.path("addressLine1").asString(), recipient.path("addressLine2").asString(),
-        recipient.path("ward").asString(), recipient.path("city").asString());
+    // Use the immutable quote request's address snapshots, not the seller's
+    // mutable current address record. The internal lookup above is only for
+    // private sender contact fields and verifies the selected address still exists.
+    String fromAddress = join(quote.pickupAddress(), quote.pickupWard(), quote.pickupProvince());
+    String toAddress = join(quote.destinationAddress(), quote.destinationWard(), quote.destinationProvince());
     if (fromAddress.isBlank() || toAddress.isBlank()) {
       throw new InvalidShipmentException("SHIPMENT_ADDRESS_INCOMPLETE",
           "Sender or recipient address snapshot is incomplete.", "PLATFORM");
