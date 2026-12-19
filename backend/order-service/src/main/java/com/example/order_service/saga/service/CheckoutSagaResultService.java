@@ -71,6 +71,7 @@ public class CheckoutSagaResultService {
         if (item.getSkuId().equals(skuId)) item.setReservationId(reservationId);
       }
       orders.saveAndFlush(order);
+      steps.saveAndFlush(step);
 
       if (SagaStatus.RUNNING.name().equals(saga.getStatus())) {
         if (steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.SUCCEEDED.name())
@@ -85,6 +86,7 @@ public class CheckoutSagaResultService {
     } else {
       step.setStatus(SagaStepStatus.FAILED.name());
       step.setLastError(safe(failureReason));
+      steps.saveAndFlush(step);
       if (SagaStatus.RUNNING.name().equals(saga.getStatus())) {
         transitions.transition(saga, SagaStatus.COMPENSATING);
         master.setStatus("FAILED");
@@ -100,7 +102,7 @@ public class CheckoutSagaResultService {
         }
       }
     }
-    steps.save(step);
+    steps.saveAndFlush(step);
     finishCompensationIfPossible(saga, master, sagaId);
   }
 
@@ -122,9 +124,6 @@ public class CheckoutSagaResultService {
       log.setErrorMessage(safe(failureReason));
       step.setStatus(SagaStepStatus.COMPENSATION_FAILED.name());
       step.setLastError(safe(failureReason));
-      if (SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
-        transitions.transition(saga, SagaStatus.COMPENSATION_FAILED);
-      }
     }
     compensations.save(log);
     steps.save(step);
@@ -178,6 +177,10 @@ public class CheckoutSagaResultService {
         + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.COMPENSATION_QUEUED.name())
         + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.SUCCEEDED.name());
     if (pending == 0) {
+      if (steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.COMPENSATION_FAILED.name()) > 0) {
+        transitions.transition(saga, SagaStatus.COMPENSATION_FAILED);
+        return;
+      }
       transitions.transition(saga, SagaStatus.FAILED);
       master.setStatus("FAILED");
       masters.save(master);
