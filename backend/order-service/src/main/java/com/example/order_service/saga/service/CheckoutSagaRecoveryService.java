@@ -55,13 +55,7 @@ public class CheckoutSagaRecoveryService {
   public void retryFailedCompensations() {
     List<SagaInstanceEntity> failedSagas =
         sagas.findTop20ByStatusOrderByUpdatedAtAsc(SagaStatus.COMPENSATION_FAILED.name());
-    for (SagaInstanceEntity saga : failedSagas) {
-      try {
-        recover(saga);
-      } catch (RuntimeException ex) {
-        log.error("Could not recover checkout Saga {}", saga.getId(), ex);
-      }
-    }
+    for (SagaInstanceEntity saga : failedSagas) recover(saga);
   }
 
   private void recover(SagaInstanceEntity saga) {
