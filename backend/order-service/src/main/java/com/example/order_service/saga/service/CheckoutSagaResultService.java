@@ -58,7 +58,7 @@ public class CheckoutSagaResultService {
         .filter(value -> value.getCustomerId().equals(customerId))
         .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
             org.springframework.http.HttpStatus.NOT_FOUND, "Checkout not found."));
-    if ("CANCELLED".equals(master.getStatus())) return;
+    if ("CANCELLED".equals(master.getStatus()) || "CANCELLATION_PENDING".equals(master.getStatus())) return;
     if (!"PROCESSING".equals(master.getStatus())) {
       throw new org.springframework.web.server.ResponseStatusException(
           org.springframework.http.HttpStatus.CONFLICT,
