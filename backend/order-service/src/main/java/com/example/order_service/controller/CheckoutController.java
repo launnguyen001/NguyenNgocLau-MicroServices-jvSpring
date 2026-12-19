@@ -24,6 +24,11 @@ public class CheckoutController {
         .body(response);
   }
 
+  @PostMapping("/{masterOrderId}/cancel")
+  public CheckoutDtos.Response cancel(@PathVariable UUID masterOrderId) {
+    return checkouts.cancel(masterOrderId);
+  }
+
   @GetMapping("/{masterOrderId}")
   public CheckoutDtos.Response get(@PathVariable UUID masterOrderId) {
     return checkouts.get(masterOrderId);
