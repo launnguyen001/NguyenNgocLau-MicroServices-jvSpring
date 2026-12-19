@@ -166,6 +166,7 @@ public class ShipmentCreationService {
     body.put("required_note", "KHONGCHOXEMHANG");
     body.put("is_new_from_address", true);
     body.put("is_new_to_address", true);
+    body.put("is_new_return_address", true);
     body.put("from_name", pickup.contactName());
     body.put("from_phone", carrierPhone(pickup.contactPhoneE164()));
     body.put("from_address", fromAddress);
