@@ -74,6 +74,11 @@ public class CheckoutSagaResultService {
     // Keep the public order state unchanged until every successful reservation has been released.
     master.setStatus("CANCELLATION_PENDING");
     masters.save(master);
+    for (OrderEntity order : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId)) {
+      jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+          uuidBytes(UUID.randomUUID()), uuidBytes(order.getId()), order.getStatus(), order.getStatus(),
+          "CUSTOMER", "CHECKOUT_CANCELLATION_REQUESTED", "Customer requested cancellation while inventory release is pending.");
+    }
     for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
       if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
         OrderEntity order = orders.findLockedById(step.getSellerOrderId()).orElseThrow();
@@ -197,6 +202,8 @@ public class CheckoutSagaResultService {
     for (OrderEntity order : sellerOrders) {
       order.setStatus("PENDING");
       orders.save(order);
+      addOrderHistory(order.getId(), "PROCESSING", "PENDING", "SYSTEM",
+          "CHECKOUT_RESERVATION_COMPLETED", "All inventory reservations succeeded.");
     }
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("masterOrderId", masterOrderId);
@@ -283,9 +290,18 @@ public class CheckoutSagaResultService {
 
   private void markSellerOrdersFailed(UUID masterOrderId) {
     for (OrderEntity order : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId)) {
+      String previous = order.getStatus();
       order.setStatus("FAILED");
       orders.save(order);
+      addOrderHistory(order.getId(), previous, "FAILED", "SYSTEM",
+          "CHECKOUT_RESERVATION_FAILED", "Inventory reservation failed; checkout compensation started.");
     }
+  }
+
+  private void addOrderHistory(UUID orderId, String from, String to, String actor,
+      String eventType, String note) {
+    jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), from, to, actor, eventType, note);
   }
 
   private void enqueue(String topic, UUID aggregateId, Map<String, Object> payload) {

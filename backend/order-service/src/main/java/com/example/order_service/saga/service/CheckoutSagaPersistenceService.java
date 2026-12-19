@@ -46,6 +46,11 @@ public class CheckoutSagaPersistenceService {
       SagaInstanceEntity saga, List<SagaStepEntity> sagaSteps, List<PendingCommand> commands) {
     masters.saveAndFlush(master);
     orders.saveAllAndFlush(sellerOrders);
+    for (OrderEntity order : sellerOrders) {
+      jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+          uuidBytes(UUID.randomUUID()), uuidBytes(order.getId()), null, order.getStatus(),
+          "SYSTEM", "CHECKOUT_CREATED", "Order created; inventory reservation is pending.");
+    }
     sagas.saveAndFlush(saga);
     steps.saveAllAndFlush(sagaSteps);
     for (PendingCommand command : commands) {
