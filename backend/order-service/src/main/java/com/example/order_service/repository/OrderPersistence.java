@@ -46,7 +46,7 @@ public class OrderPersistence {
     if (next == null) return;
     String eligible = switch (next) {
       case "PACKING" -> "('CONFIRMED','PACKING','CANT_DELIVER')";
-      case "PICKUP" -> "('READY','PICKUP')";
+      case "PICKUP" -> "('PACKING','READY','PICKUP')";
       case "COMPLETED", "RETURN" -> "('PICKUP')";
       case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY')";
       default -> "()";
