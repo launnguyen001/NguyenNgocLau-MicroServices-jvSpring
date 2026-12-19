@@ -33,8 +33,9 @@ public class ShipmentResultPersistence {
     // evidence that a concurrent cancellation won the race.
     if ("CANCELLED".equals(shipment.getStatus())) return false;
     if ("CREATED".equals(shipment.getStatus()) || "PICKED_UP".equals(shipment.getStatus())
-        || "IN_TRANSIT".equals(shipment.getStatus()) || "DELIVERED".equals(shipment.getStatus())
-        || "RETURNED".equals(shipment.getStatus())) return true;
+        || "IN_TRANSIT".equals(shipment.getStatus()) || "RETURNING".equals(shipment.getStatus())
+        || "DELIVERED".equals(shipment.getStatus()) || "RETURNED".equals(shipment.getStatus())
+        || "CREATE_FAILED".equals(shipment.getStatus())) return true;
     shipment.setCarrierOrderCode(carrierOrderCode);
     shipment.setCreateFailureCode(null);
     shipment.setCreateFailureDescription(null);
@@ -81,7 +82,8 @@ public class ShipmentResultPersistence {
 
   private static final class SetTerminal {
     static boolean isTerminal(String status) {
-      return "CANCELLED".equals(status) || "DELIVERED".equals(status) || "RETURNED".equals(status);
+      return "CANCELLED".equals(status) || "CREATE_FAILED".equals(status) || "DELIVERED".equals(status)
+          || "RETURNING".equals(status) || "RETURNED".equals(status);
     }
   }
 }
