@@ -66,7 +66,15 @@ public class ShipmentCreationService {
         results.failed(shipmentId, code, message, "CARRIER");
         return;
       }
-      results.created(shipmentId, response.path("data").path("order_code").asString());
+      String carrierCode = response.path("data").path("order_code").asString();
+      ShipmentEntity latest = shipments.findById(shipmentId).orElse(null);
+      if (latest != null && "CANCELLED".equals(latest.getStatus())) {
+        // Cancellation may race the in-flight GHN create request. The stable
+        // client_order_code lets us cancel the just-created carrier order.
+        carrier.cancelShipment(carrierCode);
+        return;
+      }
+      results.created(shipmentId, carrierCode);
     } catch (InvalidShipmentException ex) {
       results.failed(shipmentId, ex.code, ex.getMessage(), ex.responsibleParty);
     } catch (RestClientResponseException ex) {
@@ -128,7 +136,7 @@ public class ShipmentCreationService {
     for (JsonNode line : lines) {
       String name = line.path("skuLabel").asString("Marketplace item");
       long quantity = line.path("quantity").asLong();
-      BigDecimal unitPrice = new BigDecimal(line.path("unitPrice").asString("0"));
+      BigDecimal unitPrice = new BigDecimal(line.path("unitPrice").toString());
       if (quantity <= 0) continue;
       orderValue = orderValue.add(unitPrice.multiply(BigDecimal.valueOf(quantity)));
       Map<String, Object> item = new LinkedHashMap<>();
