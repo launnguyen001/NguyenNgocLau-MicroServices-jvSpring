@@ -5,6 +5,7 @@ import com.example.order_service.dto.OrderDtos;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderPersistence;
+import com.example.order_service.model.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
 import java.util.Collection;
 import java.util.HashSet;
@@ -55,40 +56,56 @@ public class OrderOperationsService {
   }
 
   private OrderDtos.Response transition(OrderEntity order, String requestedStatus) {
-    String status = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
-    if (!Set.of("CONFIRMED", "CANCELLED").contains(status)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Allowed manual order statuses are CONFIRMED and CANCELLED. Carrier statuses are managed by Shipping Service.");
+    OrderStatus target;
+    try {
+      target = OrderStatus.valueOf(requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown order status.");
     }
-    if (status.equals(order.getStatus())) return response(order);
-    if (clients.shipmentPickedUp(order.getId())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Carrier has already picked up this shipment; order status is controlled by carrier events.");
+    OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (target == current) return response(order);
+    if (!current.canTransitionTo(target)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Illegal order transition: " + current + " -> " + target);
+    }
+    if (clients.shipmentPickedUp(order.getId()) && target == OrderStatus.CANCELLED) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Carrier has already picked up this shipment; cancellation is no longer allowed.");
     }
 
-    if ("CONFIRMED".equals(status)) {
-      if (!"PENDING".equals(order.getStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING orders can be confirmed.");
-      }
+    if (target == OrderStatus.CONFIRMED) {
       for (OrderItemEntity item : order.getItems()) clients.commit(item.getReservationId());
-      return response(persistence.transition(order, "CONFIRMED", "OrderConfirmed", "order.confirmed.v1"));
+      return response(persistence.transition(order, target.name(), "OrderConfirmed", "order.confirmed.v1"));
     }
 
-    if (!Set.of("PENDING", "CONFIRMED").contains(order.getStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can be cancelled before carrier pickup.");
+    if (target == OrderStatus.READY) {
+      return response(persistence.transition(order, target.name(), "OrderReady", "order.ready.v1"));
     }
-    for (OrderItemEntity item : order.getItems()) {
-      var reservation = clients.reservation(item.getReservationId());
-      if (reservation == null) {
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
+
+    if (target == OrderStatus.CANCELLED) {
+      if (!current.allowsCustomerCancellation()) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be cancelled in its current state.");
       }
-      if ("ACTIVE".equals(reservation.reservationStatus())) {
-        clients.release(item.getReservationId());
-      } else if ("COMMITTED".equals(reservation.reservationStatus())) {
-        clients.restock(item.getInventoryId(), item.getQuantity(), "order-cancel:" + order.getId() + ":" + item.getId());
-      } else if (!"RELEASED".equals(reservation.reservationStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not in a cancellable state.");
+      for (OrderItemEntity item : order.getItems()) {
+        var reservation = clients.reservation(item.getReservationId());
+        if (reservation == null) {
+          throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
+        }
+        if ("ACTIVE".equals(reservation.reservationStatus())) {
+          clients.release(item.getReservationId());
+        } else if ("COMMITTED".equals(reservation.reservationStatus())) {
+          clients.restock(item.getInventoryId(), item.getQuantity(),
+              "order-cancel:" + order.getId() + ":" + item.getId());
+        } else if (!"RELEASED".equals(reservation.reservationStatus())
+            && !"EXPIRED".equals(reservation.reservationStatus())) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not in a cancellable state.");
+        }
       }
+      return response(persistence.transition(order, target.name(), "OrderCancelled", "order.cancelled.v1"));
     }
-    return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
+
+    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "This order status is managed by the Order or Shipping workflow, not a manual seller update.");
   }
 
   private OrderEntity lockOrder(UUID id) {
