@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import Icon from "@/components/icons";
 import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import { useAsync } from "@/lib/hooks";
