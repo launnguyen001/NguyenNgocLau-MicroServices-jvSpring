@@ -25,18 +25,18 @@ public enum OrderStatus {
     return TRANSITIONS.get(this).contains(target);
   }
 
-  private static final java.util.Map<OrderStatus, Set<OrderStatus>> TRANSITIONS = java.util.Map.of(
-    PROCESSING, EnumSet.of(PENDING, FAILED, CANCELLED),
-    PENDING, EnumSet.of(CONFIRMED, FAILED, CANCELLED),
-    FAILED, EnumSet.noneOf(OrderStatus.class),
-    CONFIRMED, EnumSet.of(PACKING, CANT_DELIVER, CANCELLED),
-    PACKING, EnumSet.of(READY, CANT_DELIVER, CANCELLED),
-    CANT_DELIVER, EnumSet.of(PACKING, CANCELLED),
-    READY, EnumSet.of(PICKUP, CANT_DELIVER, CANCELLED),
-    PICKUP, EnumSet.of(COMPLETED, RETURN),
-    COMPLETED, EnumSet.noneOf(OrderStatus.class),
-    RETURN, EnumSet.noneOf(OrderStatus.class),
-    CANCELLED, EnumSet.noneOf(OrderStatus.class)
+  private static final java.util.Map<OrderStatus, Set<OrderStatus>> TRANSITIONS = java.util.Map.ofEntries(
+    java.util.Map.entry(PROCESSING, EnumSet.of(PENDING, FAILED, CANCELLED)),
+    java.util.Map.entry(PENDING, EnumSet.of(CONFIRMED, FAILED, CANCELLED)),
+    java.util.Map.entry(FAILED, EnumSet.noneOf(OrderStatus.class)),
+    java.util.Map.entry(CONFIRMED, EnumSet.of(PACKING, CANT_DELIVER, CANCELLED)),
+    java.util.Map.entry(PACKING, EnumSet.of(READY, CANT_DELIVER, CANCELLED)),
+    java.util.Map.entry(CANT_DELIVER, EnumSet.of(PACKING, CANCELLED)),
+    java.util.Map.entry(READY, EnumSet.of(PICKUP, CANT_DELIVER, CANCELLED)),
+    java.util.Map.entry(PICKUP, EnumSet.of(COMPLETED, RETURN)),
+    java.util.Map.entry(COMPLETED, EnumSet.noneOf(OrderStatus.class)),
+    java.util.Map.entry(RETURN, EnumSet.noneOf(OrderStatus.class)),
+    java.util.Map.entry(CANCELLED, EnumSet.noneOf(OrderStatus.class))
   );
 
   public boolean isTerminal() {
