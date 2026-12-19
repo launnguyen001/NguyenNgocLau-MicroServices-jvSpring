@@ -204,6 +204,12 @@ export default function CheckoutPage() {
     setQuoteBusy(false);
   }
 
+  const clearPersistedCheckout = useCallback(() => {
+    window.localStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
+    window.localStorage.removeItem(CHECKOUT_ID_KEY);
+    window.localStorage.removeItem(CHECKOUT_SKUS_KEY);
+  }, []);
+
   const removeCheckedOutItems = useCallback(async (skuIds) => {
     try {
       await Promise.all(skuIds.map((skuId) => api.order.delete("/cart/items/" + skuId)));
@@ -212,6 +218,33 @@ export default function CheckoutPage() {
       // The checkout is durable; cart cleanup is best-effort.
     }
   }, [cartQuery.reload]);
+
+  useEffect(() => {
+    if (!session?.userId || cartQuery.loading || checkout) return undefined;
+    const checkoutId = window.localStorage.getItem(CHECKOUT_ID_KEY);
+    if (!checkoutId) return undefined;
+    let stopped = false;
+    let savedSkus = [];
+    try {
+      savedSkus = JSON.parse(window.localStorage.getItem(CHECKOUT_SKUS_KEY) || "[]");
+    } catch {
+      savedSkus = [];
+    }
+    setCheckoutSkuIds(savedSkus);
+    api.order.get("/checkouts/" + checkoutId).then(async (latest) => {
+      if (stopped) return;
+      setCheckout(latest);
+      if (latest.status === "PENDING") {
+        await removeCheckedOutItems(savedSkus);
+        clearPersistedCheckout();
+      } else if (latest.status === "FAILED" || latest.status === "CANCELLED") {
+        clearPersistedCheckout();
+      }
+    }).catch(() => {
+      if (!stopped) clearPersistedCheckout();
+    });
+    return () => { stopped = true; };
+  }, [session?.userId, cartQuery.loading, checkout, removeCheckedOutItems, clearPersistedCheckout]);
 
   async function placeCheckout() {
     setSaving(true);
@@ -242,6 +275,7 @@ export default function CheckoutPage() {
     }
     const skuIds = cart.map((item) => item.skuId);
     setCheckoutSkuIds(skuIds);
+    window.localStorage.setItem(CHECKOUT_SKUS_KEY, JSON.stringify(skuIds));
     try {
       const response = await api.order.post("/checkouts", {
         addressId,
@@ -252,12 +286,13 @@ export default function CheckoutPage() {
         })),
       }, { headers: { "Idempotency-Key": "checkout:" + attempt } });
       setCheckout(response);
+      if (response.id) window.localStorage.setItem(CHECKOUT_ID_KEY, response.id);
       setMessage("Checkout đã được tiếp nhận. Hệ thống đang giữ tồn kho cho tất cả seller.");
       if (response.status === "PENDING") {
         await removeCheckedOutItems(skuIds);
-        window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+        clearPersistedCheckout();
       } else if (response.status === "FAILED" || response.status === "CANCELLED") {
-        window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+        clearPersistedCheckout();
       }
     } catch (error) {
       setMessage(error.message || "Không thể khởi tạo checkout.");
@@ -279,10 +314,10 @@ export default function CheckoutPage() {
           timer = window.setTimeout(poll, 2500);
         } else if (latest.status === "PENDING") {
           await removeCheckedOutItems(checkoutSkuIds);
-          window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+          clearPersistedCheckout();
           setMessage("Checkout thành công. Tất cả seller orders đã được xác nhận tồn kho và đang chờ seller xử lý.");
         } else {
-          window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+          clearPersistedCheckout();
           setMessage("Checkout kết thúc với trạng thái " + latest.status + ". Giỏ hàng vẫn được giữ để thử lại.");
         }
       } catch {
@@ -294,7 +329,7 @@ export default function CheckoutPage() {
       stopped = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [checkout?.id, checkout?.status, checkoutSkuIds, removeCheckedOutItems]);
+  }, [checkout?.id, checkout?.status, checkoutSkuIds, removeCheckedOutItems, clearPersistedCheckout]);
 
   async function cancelCheckout() {
     if (!checkout?.id || !isProcessing) return;
@@ -302,7 +337,7 @@ export default function CheckoutPage() {
     try {
       const result = await api.order.post("/checkouts/" + checkout.id + "/cancel", {});
       setCheckout(result);
-      if (result.status === "CANCELLED" || result.status === "FAILED") window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+      if (result.status === "CANCELLED" || result.status === "FAILED") clearPersistedCheckout();
       setMessage("Đã gửi yêu cầu hủy checkout; hệ thống đang hoàn tác các reservation đã thành công.");
     } catch (error) {
       setMessage(error.message || "Không thể hủy checkout.");
