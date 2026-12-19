@@ -12,6 +12,6 @@ public enum SagaStatus {
   CANCELLED;
 
   public boolean isTerminal() {
-    return this == COMPLETED || this == FAILED || this == CANCELLED;
+    return this == FAILED || this == CANCELLED;
   }
 }
