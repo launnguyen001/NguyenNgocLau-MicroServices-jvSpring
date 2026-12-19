@@ -59,7 +59,7 @@ public class OrderEventConsumer {
     }
     if (cancellations.isOrderCancelled(orderId)) return;
 
-    ShipmentEntity shipment = shipments.findByOrderIdAndSellerId(orderId, sellerId).orElse(null);
+    ShipmentEntity shipment = shipments.findLockedByOrderIdAndSellerId(orderId, sellerId).orElse(null);
     if (shipment == null) {
       shipment = new ShipmentEntity();
       shipment.setId(UUID.nameUUIDFromBytes(("shipment:" + orderId + ":" + sellerId)
