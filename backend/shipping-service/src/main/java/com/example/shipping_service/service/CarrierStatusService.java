@@ -36,12 +36,29 @@ public class CarrierStatusService {
       apply(shipmentId, carrierStatus, "IN_TRANSIT", null, null, payload);
     else if ("delivered".equals(value)) apply(shipmentId, carrierStatus, "DELIVERED", null, null, payload);
     else if (Set.of("delivery_fail", "waiting_to_return", "return", "return_transporting",
-        "return_sorting", "returning").contains(value))
-      apply(shipmentId, carrierStatus, "RETURNING", null, null, payload);
-    else if ("returned".equals(value)) apply(shipmentId, carrierStatus, "RETURNED", null, null, payload);
-    else if (Set.of("return_fail", "cancel", "exception", "lost", "damage", "scrap").contains(value))
-      apply(shipmentId, carrierStatus, "CREATE_FAILED", "GHN_" + value.toUpperCase(Locale.ROOT),
-          "GHN reported shipment exception: " + value, payload);
+        "return_sorting", "returning", "return_fail", "lost", "damage", "scrap").contains(value))
+      apply(shipmentId, carrierStatus, "RETURNING", reasonCode(value, payload), reasonDescription(value, payload), payload);
+    else if ("returned".equals(value))
+      apply(shipmentId, carrierStatus, "RETURNED", reasonCode(value, payload), reasonDescription(value, payload), payload);
+    else if (Set.of("cancel", "exception").contains(value)) {
+      String failureState = afterPickup(shipmentId) ? "RETURNING" : "CREATE_FAILED";
+      apply(shipmentId, carrierStatus, failureState, reasonCode(value, payload), reasonDescription(value, payload), payload);
+    }
+  }
+
+  private boolean afterPickup(UUID shipmentId) {
+    String status = shipments.findById(shipmentId).map(ShipmentEntity::getStatus).orElse("");
+    return Set.of("PICKED_UP", "IN_TRANSIT", "RETURNING").contains(status);
+  }
+
+  private String reasonCode(String status, JsonNode payload) {
+    String code = payload == null ? null : payload.path("ReasonCode").asString(null);
+    return code == null || code.isBlank() ? "GHN_" + status.toUpperCase(Locale.ROOT) : code;
+  }
+
+  private String reasonDescription(String status, JsonNode payload) {
+    String reason = payload == null ? null : payload.path("Reason").asString(null);
+    return reason == null || reason.isBlank() ? "GHN reported shipment status: " + status : reason;
   }
 
   private void apply(UUID shipmentId, String providerStatus, String next, String reasonCode,
