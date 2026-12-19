@@ -137,6 +137,7 @@ public class OrderApplicationService {
     order.setId(orderId); order.setCustomerId(customerId); order.setCustomerEmail(customerEmail);
     order.setStatus("PENDING"); order.setSubtotal(subtotal);
     order.setShippingFee(shippingQuote.amount()); order.setShippingProvider(shippingQuote.provider()); order.setShippingQuoteId(shippingQuote.id());
+    order.setPickupAddressId(warehouseId);
     order.setCurrency(currency == null ? "VND" : currency); order.setIdempotencyKey(idempotencyKey);
     order.setAddressId(address.id()); order.setRecipientName(address.recipientName());
     order.setRecipientPhone(address.recipientPhoneE164()); order.setCountryCode(address.countryCode() == null ? "VN" : address.countryCode());
