@@ -30,6 +30,12 @@ public class MasterOrderEntity {
   @Column(nullable = false, precision = 19, scale = 4)
   private BigDecimal subtotal;
 
+  @Column(name = "shipping_total", nullable = false)
+  private long shippingTotal;
+
+  @Column(name = "total_amount", nullable = false, precision = 19, scale = 4)
+  private BigDecimal totalAmount;
+
   @Column(nullable = false, length = 3)
   private String currency;
 
@@ -53,6 +59,10 @@ public class MasterOrderEntity {
   public void setStatus(String value) { status = value; }
   public BigDecimal getSubtotal() { return subtotal; }
   public void setSubtotal(BigDecimal value) { subtotal = value; }
+  public long getShippingTotal() { return shippingTotal; }
+  public void setShippingTotal(long value) { shippingTotal = value; }
+  public BigDecimal getTotalAmount() { return totalAmount; }
+  public void setTotalAmount(BigDecimal value) { totalAmount = value; }
   public String getCurrency() { return currency; }
   public void setCurrency(String value) { currency = value; }
   public String getIdempotencyKey() { return idempotencyKey; }
