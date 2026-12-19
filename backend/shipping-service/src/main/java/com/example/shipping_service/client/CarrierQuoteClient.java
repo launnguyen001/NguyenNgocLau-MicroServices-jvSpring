@@ -32,8 +32,8 @@ public class CarrierQuoteClient {
     require(ghnToken,"GHN_API_TOKEN"); require(ghnShopId,"GHN_SHOP_ID");
     Map<String,Object> body = new LinkedHashMap<>();
     body.put("order_codes", java.util.List.of(carrierOrderCode));
-    body.put("reason_code", "GHN-CO003");
-    body.put("reason", "Customer cancelled before carrier pickup.");
+    body.put("reason_code", "GHN-CANCEL-OTHER");
+    body.put("reason", "Marketplace order cancelled before carrier pickup.");
     JsonNode response = http.post().uri(URI.create(ghnUrl+"/shiip/public-api/v2/switch-status/cancel"))
       .headers(h -> { h.set("Content-Type","application/json"); h.set("Token",ghnToken); h.set("ShopId",ghnShopId); })
       .body(body).retrieve().body(JsonNode.class);
