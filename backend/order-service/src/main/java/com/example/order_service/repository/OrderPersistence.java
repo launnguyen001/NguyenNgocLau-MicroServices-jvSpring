@@ -137,6 +137,8 @@ public class OrderPersistence {
       payload.put("actorType", actorType);
       payload.put("reasonCode", reasonCode);
       payload.put("reasonDescription", reasonDescription);
+      payload.put("items", saved.getItems().stream()
+          .map(item -> Map.of("sellerId", item.getSellerId())).toList());
       EventEnvelope<Map<String,Object>> envelope = EventEnvelope.of(
           "order.cancel.requested.v1", "order-service", "ORDER", saved.getId(), payload);
       jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",

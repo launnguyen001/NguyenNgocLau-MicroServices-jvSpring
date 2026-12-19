@@ -287,8 +287,14 @@ public class NotificationEventConsumer {
           new MessageParts("Đơn hàng đang đóng gói", "Cửa hàng đang chuẩn bị đơn hàng " + text(payload, "orderId") + ".");
       case "seller.order.ready.v1" ->
           new MessageParts("Đơn hàng sẵn sàng bàn giao", "Đơn hàng " + text(payload, "orderId") + " đã sẵn sàng bàn giao.");
-      case "seller.order.cancel.requested.v1" ->
-          new MessageParts("Yêu cầu hủy đơn đang xử lý", "Yêu cầu hủy đơn " + text(payload, "orderId") + " đang được xử lý.");
+      case "seller.order.picked-up.v1" ->
+          new MessageParts("Đơn hàng đã được lấy", "Đơn hàng " + text(payload, "orderId") + " đã được đơn vị vận chuyển tiếp nhận.");
+      case "seller.order.in-transit.v1" ->
+          new MessageParts("Đơn hàng đang vận chuyển", "Đơn hàng " + text(payload, "orderId") + " đang trên đường giao.");
+      case "seller.order.completed.v1" ->
+          new MessageParts("Đơn hàng đã giao", "Đơn hàng " + text(payload, "orderId") + " đã được giao thành công.");
+      case "seller.order.returned.v1" ->
+          new MessageParts("Đơn hàng đang hoàn trả", "Đơn hàng " + text(payload, "orderId") + " đã chuyển sang quy trình hoàn trả.");
       case "shipment.status.v1", "seller.shipment.status.v1" -> shipmentMessage(payload);
       case "user.registered.v1" ->
           new MessageParts("Chào mừng bạn đến marketplace", "Tài khoản của bạn đã được tạo thành công.");
