@@ -157,7 +157,8 @@ export default function AdminOrdersPage() {
                 {["CONFIRMED","PACKING","READY"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy trước bàn giao</button>}
               </div>
             </div>
-          </article>)}</div> : <div><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
+          {statusHistory[order.id]?.length>0&&<div className="mt-4 rounded-xl border border-slate-200 p-3"><b className="text-xs">Lịch sử trạng thái</b><ol className="mt-2 space-y-2">{statusHistory[order.id].map((entry,index)=><li key={index} className="border-l-2 border-slate-200 pl-3 text-xs"><b>{entry.fromStatus||"—"} → {entry.toStatus}</b><div className="text-slate-500">{entry.actorType} · {entry.eventType} · {formatDateTime(entry.createdAt)}</div>{entry.note&&<p className="text-slate-600">{entry.note}</p>}</li>)}</ol></div>}
+            </article>)}</div> : <div><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
         </NanoReveal>
         <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm">
           <span className="text-slate-500">Trang {page + 1} / {Math.max(orders.data?.totalPages || 1, 1)}</span>

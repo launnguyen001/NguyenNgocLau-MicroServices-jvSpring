@@ -69,6 +69,10 @@ public class OrderOperationsService {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Illegal order transition: " + current + " -> " + target);
     }
+    if ((target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER)
+        && (reasonCode == null || reasonCode.isBlank() || reasonDescription == null || reasonDescription.isBlank())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
+    }
     if ((target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER) && !clients.cancelShipment(order.getId(), order.getCustomerId())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Carrier has already picked up this shipment or GHN refused cancellation.");
@@ -93,8 +97,6 @@ public class OrderOperationsService {
       if (target == OrderStatus.CANT_DELIVER && !java.util.EnumSet.of(
           OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY).contains(current))
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller/Admin can only cancel before carrier pickup.");
-      if (reasonCode == null || reasonCode.isBlank() || reasonDescription == null || reasonDescription.isBlank())
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
       return response(persistence.requestCancellation(order, target.name(), actorType,
           reasonCode.trim(), reasonDescription.trim()));
     }
