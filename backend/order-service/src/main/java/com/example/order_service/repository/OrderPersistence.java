@@ -40,7 +40,7 @@ public class OrderPersistence {
       case "CREATED" -> "PACKING";
       case "PICKED_UP" -> "PICKUP";
       case "DELIVERED" -> "COMPLETED";
-      case "RETURNED" -> "RETURN";
+      case "RETURNING", "RETURNED" -> "RETURN";
       case "CREATE_FAILED" -> "CANT_DELIVER";
       default -> null;
     };
