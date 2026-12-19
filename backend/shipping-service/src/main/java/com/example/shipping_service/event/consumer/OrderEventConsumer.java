@@ -73,7 +73,7 @@ public class OrderEventConsumer {
       shipment.setUpdatedAt(Instant.now());
       shipment = shipments.saveAndFlush(shipment);
     }
-    if ("CREATE_PENDING".equals(shipment.getStatus())) creation.create(shipment.getId());
+    if ("CREATE_PENDING".equals(shipment.getStatus()) || "READY_FOR_CARRIER".equals(shipment.getStatus())) creation.create(shipment.getId());
   }
 
   @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
