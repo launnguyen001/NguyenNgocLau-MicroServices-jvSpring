@@ -39,9 +39,9 @@ public class ShipmentCancellationService {
   }
 
   public boolean isOrderCancelled(UUID orderId) {
-    Integer count = jdbc.queryForObject(
-        "SELECT COUNT(*) FROM shipment_order_cancellations WHERE order_id=?", Integer.class, orderId);
-    return count != null && count > 0;
+    Boolean cancelled = jdbc.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM shipment_order_cancellations WHERE order_id=?)", Boolean.class, orderId);
+    return Boolean.TRUE.equals(cancelled);
   }
 
   private void recordCancellation(UUID orderId, UUID customerId) {
