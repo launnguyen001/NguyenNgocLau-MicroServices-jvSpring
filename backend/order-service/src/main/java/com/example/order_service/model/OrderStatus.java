@@ -30,7 +30,7 @@ public enum OrderStatus {
     java.util.Map.entry(PENDING, EnumSet.of(CONFIRMED, FAILED, CANCELLED)),
     java.util.Map.entry(FAILED, EnumSet.noneOf(OrderStatus.class)),
     java.util.Map.entry(CONFIRMED, EnumSet.of(PACKING, CANT_DELIVER, CANCELLED)),
-    java.util.Map.entry(PACKING, EnumSet.of(READY, CANT_DELIVER, CANCELLED)),
+    java.util.Map.entry(PACKING, EnumSet.of(READY, PICKUP, CANT_DELIVER, CANCELLED)),
     java.util.Map.entry(CANT_DELIVER, EnumSet.of(PACKING, CANCELLED)),
     java.util.Map.entry(READY, EnumSet.of(PICKUP, CANT_DELIVER, CANCELLED)),
     java.util.Map.entry(PICKUP, EnumSet.of(COMPLETED, RETURN)),
