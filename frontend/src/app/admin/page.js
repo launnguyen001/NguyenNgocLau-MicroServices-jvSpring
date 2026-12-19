@@ -58,10 +58,17 @@ const QUICK_ACTIONS = [
   },
   {
     href: "/admin/orders",
-    label: "Đơn hàng & vận chuyển",
-    description: "Theo dõi đơn và shipment toàn marketplace",
-    icon: "truck",
+    label: "Đơn hàng",
+    description: "Theo dõi và xử lý đơn hàng marketplace",
+    icon: "shopping-bag",
     tone: "bg-rose-50 text-rose-700",
+  },
+  {
+    href: "/admin/shipments",
+    label: "Điều phối vận chuyển",
+    description: "Admin cập nhật trạng thái shipment thay đơn vị vận chuyển",
+    icon: "truck",
+    tone: "bg-sky-50 text-sky-700",
   },
   {
     href: "/admin/users",
