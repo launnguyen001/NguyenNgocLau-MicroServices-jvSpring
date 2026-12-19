@@ -9,6 +9,7 @@ import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderPersistence;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.model.OrderStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -173,10 +174,12 @@ public class OrderApplicationService {
     OrderEntity order = orders.findLockedByIdAndCustomerId(orderId, customerId)
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     if ("CANCELLED".equals(order.getStatus())) return response(order);
-    if (!Set.of("PENDING", "CONFIRMED").contains(order.getStatus()))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "An order can only be cancelled while PENDING or CONFIRMED, before carrier pickup.");
+    OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (!current.allowsCustomerCancellation())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
     if (clients.shipmentPickedUp(orderId))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order; cancellation is no longer allowed.");
+
     for (OrderItemEntity item : order.getItems()) {
       Reservation reservation = clients.reservation(item.getReservationId());
       if (reservation == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
