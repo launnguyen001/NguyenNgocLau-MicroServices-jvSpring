@@ -25,10 +25,9 @@ public class ShipmentCancellationService {
 
   public boolean cancelForCustomer(UUID orderId, UUID customerId) {
     List<ShipmentEntity> rows = shipments.findByOrderId(orderId);
-    // If the confirmation event has not created a shipment yet, this request
-    // is only an acknowledgement. The trusted order.cancelled.v1 event writes
-    // the tombstone after Order commits cancellation.
-    if (rows.isEmpty()) return true;
+    // This method is called only by the trusted Order Service. Record a
+    // tombstone even before confirmation reaches Shipping to close the
+    // cross-topic order.confirmed/order.cancelled race.
     for (ShipmentEntity shipment : rows) {
       if (!customerId.equals(shipment.getCustomerId())) return false;
       if (!cancelOne(shipment)) return false;
