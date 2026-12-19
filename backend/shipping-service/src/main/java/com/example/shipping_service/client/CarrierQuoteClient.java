@@ -28,6 +28,19 @@ public class CarrierQuoteClient {
     @Value("${services.ghn.shop-id}") String ghnShopId) {
     this.http=builder.clone().build(); this.ghnUrl=ghnUrl; this.ghnToken=ghnToken; this.ghnShopId=ghnShopId;
   }
+  public JsonNode cancelShipment(String carrierOrderCode) {
+    require(ghnToken,"GHN_API_TOKEN"); require(ghnShopId,"GHN_SHOP_ID");
+    Map<String,Object> body = new LinkedHashMap<>();
+    body.put("order_codes", java.util.List.of(carrierOrderCode));
+    body.put("reason_code", "GHN-CO003");
+    body.put("reason", "Customer cancelled before carrier pickup.");
+    JsonNode response = http.post().uri(URI.create(ghnUrl+"/shiip/public-api/v2/switch-status/cancel"))
+      .headers(h -> { h.set("Content-Type","application/json"); h.set("Token",ghnToken); h.set("ShopId",ghnShopId); })
+      .body(body).retrieve().body(JsonNode.class);
+    if (response == null || response.path("code").asInt() != 200) return response;
+    return response;
+  }
+
   public JsonNode createShipment(Map<String, Object> body) {
     require(ghnToken,"GHN_API_TOKEN"); require(ghnShopId,"GHN_SHOP_ID");
     return http.post().uri(URI.create(ghnUrl+"/shiip/public-api/v2/shipping-order/create"))
