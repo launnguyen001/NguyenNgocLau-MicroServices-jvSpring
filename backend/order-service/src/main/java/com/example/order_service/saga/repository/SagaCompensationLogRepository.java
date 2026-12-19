@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SagaCompensationLogRepository extends JpaRepository<SagaCompensationLogEntity, UUID> {
   List<SagaCompensationLogEntity> findBySagaIdOrderByCreatedAtAsc(UUID sagaId);
+  long countBySagaIdAndStatus(UUID sagaId, String status);
 }

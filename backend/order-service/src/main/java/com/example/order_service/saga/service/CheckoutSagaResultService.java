@@ -1,0 +1,212 @@
+package com.example.order_service.saga.service;
+
+import com.example.order_service.entity.MasterOrderEntity;
+import com.example.order_service.entity.OrderEntity;
+import com.example.order_service.entity.OrderItemEntity;
+import com.example.order_service.event.EventEnvelope;
+import com.example.order_service.repository.MasterOrderRepository;
+import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.saga.entity.SagaCompensationLogEntity;
+import com.example.order_service.saga.entity.SagaInstanceEntity;
+import com.example.order_service.saga.entity.SagaStepEntity;
+import com.example.order_service.saga.model.SagaStatus;
+import com.example.order_service.saga.model.SagaStepStatus;
+import com.example.order_service.saga.repository.SagaCompensationLogRepository;
+import com.example.order_service.saga.repository.SagaInstanceRepository;
+import com.example.order_service.saga.repository.SagaStepRepository;
+import tools.jackson.databind.ObjectMapper;
+import java.nio.ByteBuffer;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class CheckoutSagaResultService {
+  private static final String RELEASE_TOPIC = "inventory.release.command.v1";
+  private static final String CHECKOUT_READY_TOPIC = "order.checkout.ready.v1";
+
+  private final SagaInstanceRepository sagas;
+  private final SagaStepRepository steps;
+  private final SagaCompensationLogRepository compensations;
+  private final MasterOrderRepository masters;
+  private final OrderRepository orders;
+  private final JdbcTemplate jdbc;
+  private final ObjectMapper json;
+  private final SagaStateTransitionService transitions;
+
+  public CheckoutSagaResultService(SagaInstanceRepository sagas, SagaStepRepository steps,
+      SagaCompensationLogRepository compensations, MasterOrderRepository masters,
+      OrderRepository orders, JdbcTemplate jdbc, ObjectMapper json,
+      SagaStateTransitionService transitions) {
+    this.sagas = sagas;
+    this.steps = steps;
+    this.compensations = compensations;
+    this.masters = masters;
+    this.orders = orders;
+    this.jdbc = jdbc;
+    this.json = json;
+    this.transitions = transitions;
+  }
+
+  @Transactional
+  public void handleReserveResult(UUID commandId, UUID sagaId, UUID masterOrderId,
+      UUID sellerOrderId, UUID skuId, boolean success, UUID reservationId, String failureReason) {
+    SagaStepEntity step = steps.findByCommandId(commandId).orElse(null);
+    if (step == null || !SagaStepTypeName.RESERVE.equals(step.getStepType())) return;
+    if (!SagaStepStatus.COMMAND_QUEUED.name().equals(step.getStatus())
+        && !SagaStepStatus.IN_PROGRESS.name().equals(step.getStatus())) return;
+
+    SagaInstanceEntity saga = sagas.findById(sagaId).orElseThrow();
+    MasterOrderEntity master = masters.findById(masterOrderId).orElseThrow();
+    if (success) {
+      step.setStatus(SagaStepStatus.SUCCEEDED.name());
+      step.setReservationId(reservationId);
+      step.setLastError(null);
+      OrderEntity order = orders.findLockedById(sellerOrderId).orElseThrow();
+      for (OrderItemEntity item : order.getItems()) {
+        if (item.getSkuId().equals(skuId)) item.setReservationId(reservationId);
+      }
+      orders.saveAndFlush(order);
+
+      if (SagaStatus.RUNNING.name().equals(saga.getStatus())) {
+        if (steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.SUCCEEDED.name())
+            == steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.COMMAND_QUEUED.name())
+                + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.IN_PROGRESS.name())
+                + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.SUCCEEDED.name())) {
+          completeCheckout(saga, master, masterOrderId);
+        }
+      } else if (SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
+        enqueueRelease(saga, step, masterOrderId, sellerOrderId, skuId, reservationId);
+      }
+    } else {
+      step.setStatus(SagaStepStatus.FAILED.name());
+      step.setLastError(safe(failureReason));
+      if (SagaStatus.RUNNING.name().equals(saga.getStatus())) {
+        transitions.transition(saga, SagaStatus.COMPENSATING);
+        master.setStatus("FAILED");
+        masters.save(master);
+        markSellerOrdersFailed(masterOrderId);
+        for (SagaStepEntity completed : steps.findBySagaIdOrderByCreatedAtAsc(sagaId)) {
+          if (SagaStepStatus.SUCCEEDED.name().equals(completed.getStatus())) {
+            OrderEntity order = orders.findLockedById(completed.getSellerOrderId()).orElseThrow();
+            OrderItemEntity item = order.getItems().stream()
+                .filter(value -> value.getSkuId().equals(completed.getSkuId())).findFirst().orElseThrow();
+            enqueueRelease(saga, completed, masterOrderId, order.getId(), item.getSkuId(), completed.getReservationId());
+          }
+        }
+      }
+    }
+    steps.save(step);
+    finishCompensationIfPossible(saga, master, sagaId);
+  }
+
+  @Transactional
+  public void handleReleaseResult(UUID commandId, UUID sagaId, UUID masterOrderId,
+      boolean success, String failureReason) {
+    SagaCompensationLogEntity log = compensations.findById(commandId).orElse(null);
+    if (log == null || !"COMMAND_QUEUED".equals(log.getStatus())) return;
+    SagaStepEntity step = steps.findById(log.getSagaStepId()).orElseThrow();
+    SagaInstanceEntity saga = sagas.findById(sagaId).orElseThrow();
+    MasterOrderEntity master = masters.findById(masterOrderId).orElseThrow();
+    if (success) {
+      log.setStatus("COMPENSATED");
+      step.setStatus(SagaStepStatus.COMPENSATED.name());
+      step.setLastError(null);
+    } else {
+      log.setStatus("COMPENSATION_FAILED");
+      log.setRetryCount(log.getRetryCount() + 1);
+      log.setErrorMessage(safe(failureReason));
+      step.setStatus(SagaStepStatus.COMPENSATION_FAILED.name());
+      step.setLastError(safe(failureReason));
+      if (SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
+        transitions.transition(saga, SagaStatus.COMPENSATION_FAILED);
+      }
+    }
+    compensations.save(log);
+    steps.save(step);
+    finishCompensationIfPossible(saga, master, sagaId);
+  }
+
+  private void completeCheckout(SagaInstanceEntity saga, MasterOrderEntity master, UUID masterOrderId) {
+    transitions.transition(saga, SagaStatus.COMPLETED);
+    master.setStatus("PENDING");
+    masters.save(master);
+    var sellerOrders = orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId);
+    for (OrderEntity order : sellerOrders) {
+      order.setStatus("PENDING");
+      orders.save(order);
+    }
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("masterOrderId", masterOrderId);
+    payload.put("sellerOrderIds", sellerOrders.stream().map(OrderEntity::getId).toList());
+    enqueue(CHECKOUT_READY_TOPIC, masterOrderId, payload);
+  }
+
+  private void enqueueRelease(SagaInstanceEntity saga, SagaStepEntity step, UUID masterOrderId,
+      UUID sellerOrderId, UUID skuId, UUID reservationId) {
+    if (reservationId == null) return;
+    UUID commandId = UUID.nameUUIDFromBytes((saga.getId() + ":release:" + step.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    if (compensations.existsById(commandId)) return;
+    SagaCompensationLogEntity log = new SagaCompensationLogEntity();
+    log.setId(commandId);
+    log.setSagaId(saga.getId());
+    log.setSagaStepId(step.getId());
+    log.setAction("RELEASE_INVENTORY");
+    log.setStatus("COMMAND_QUEUED");
+    compensations.save(log);
+
+    Map<String, Object> command = new LinkedHashMap<>();
+    command.put("commandId", commandId);
+    command.put("sagaId", saga.getId());
+    command.put("masterOrderId", masterOrderId);
+    command.put("sellerOrderId", sellerOrderId);
+    command.put("skuId", skuId);
+    command.put("reservationId", reservationId);
+    enqueue(RELEASE_TOPIC, sellerOrderId, command);
+    step.setStatus(SagaStepStatus.COMPENSATION_QUEUED.name());
+    steps.save(step);
+  }
+
+  private void finishCompensationIfPossible(SagaInstanceEntity saga, MasterOrderEntity master, UUID sagaId) {
+    if (!SagaStatus.COMPENSATING.name().equals(saga.getStatus())) return;
+    long pending = steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.COMMAND_QUEUED.name())
+        + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.IN_PROGRESS.name())
+        + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.COMPENSATION_QUEUED.name())
+        + steps.countBySagaIdAndStatus(sagaId, SagaStepStatus.SUCCEEDED.name());
+    if (pending == 0) {
+      transitions.transition(saga, SagaStatus.FAILED);
+      master.setStatus("FAILED");
+      masters.save(master);
+    }
+  }
+
+  private void markSellerOrdersFailed(UUID masterOrderId) {
+    for (OrderEntity order : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId)) {
+      order.setStatus("FAILED");
+      orders.save(order);
+    }
+  }
+
+  private void enqueue(String topic, UUID aggregateId, Map<String, Object> payload) {
+    try {
+      EventEnvelope<Map<String, Object>> envelope = EventEnvelope.of(topic, "order-service", "CHECKOUT_SAGA", aggregateId, payload);
+      jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",
+          uuidBytes(aggregateId), topic, topic, json.writeValueAsString(envelope), Instant.now());
+    } catch (Exception ex) {
+      throw new IllegalStateException("Could not persist Saga event " + topic, ex);
+    }
+  }
+
+  private byte[] uuidBytes(UUID id) {
+    return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+  }
+  private String safe(String value) { return value == null ? "Inventory command failed." : value.length() > 500 ? value.substring(0, 500) : value; }
+
+  private static final class SagaStepTypeName {
+    private static final String RESERVE = "RESERVE_INVENTORY";
+  }
+}
