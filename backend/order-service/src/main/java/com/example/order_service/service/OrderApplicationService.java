@@ -70,6 +70,7 @@ public class OrderApplicationService {
     Set<UUID> warehouseIds = new HashSet<>();
     BigDecimal subtotal = BigDecimal.ZERO;
     String currency = null;
+    UUID pickupAddressId = null;
     try {
       for (var line : quantities.entrySet()) {
         Sku sku = clients.sku(line.getKey());
@@ -102,6 +103,7 @@ public class OrderApplicationService {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can only ship from one seller warehouse. Checkout creates one order per warehouse.");
       UUID sellerId = orderSellerIds.iterator().next();
       UUID warehouseId = warehouseIds.iterator().next();
+      pickupAddressId = warehouseId;
       SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId, warehouseId);
       if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Seller has no warehouse/business address.");
       String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
@@ -137,7 +139,7 @@ public class OrderApplicationService {
     order.setId(orderId); order.setCustomerId(customerId); order.setCustomerEmail(customerEmail);
     order.setStatus("PENDING"); order.setSubtotal(subtotal);
     order.setShippingFee(shippingQuote.amount()); order.setShippingProvider(shippingQuote.provider()); order.setShippingQuoteId(shippingQuote.id());
-    order.setPickupAddressId(warehouseId);
+    order.setPickupAddressId(pickupAddressId);
     order.setCurrency(currency == null ? "VND" : currency); order.setIdempotencyKey(idempotencyKey);
     order.setAddressId(address.id()); order.setRecipientName(address.recipientName());
     order.setRecipientPhone(address.recipientPhoneE164()); order.setCountryCode(address.countryCode() == null ? "VN" : address.countryCode());
