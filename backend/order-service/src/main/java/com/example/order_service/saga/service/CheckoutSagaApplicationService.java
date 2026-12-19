@@ -170,7 +170,10 @@ public class CheckoutSagaApplicationService {
       sellerOrders.add(order);
       masterSubtotal = masterSubtotal.add(group.subtotal());
     }
+    long shippingTotal = sellerOrders.stream().mapToLong(OrderEntity::getShippingFee).sum();
     master.setSubtotal(masterSubtotal);
+    master.setShippingTotal(shippingTotal);
+    master.setTotalAmount(masterSubtotal.add(BigDecimal.valueOf(shippingTotal)));
 
     SagaInstanceEntity saga = new SagaInstanceEntity();
     UUID sagaId = UUID.nameUUIDFromBytes((masterOrderId + ":checkout-saga").getBytes(StandardCharsets.UTF_8));
@@ -244,7 +247,7 @@ public class CheckoutSagaApplicationService {
             order.getItems().isEmpty() ? null : order.getItems().get(0).getSellerId(),
             order.getStatus(), order.getSubtotal(), order.getShippingFee(), order.getCurrency())).toList();
     return new CheckoutDtos.Response(master.getId(), master.getStatus(), master.getSubtotal(),
-        master.getCurrency(), summaries, master.getCreatedAt(), master.getUpdatedAt());
+        master.getShippingTotal(), master.getTotalAmount(), master.getCurrency(), summaries, master.getCreatedAt(), master.getUpdatedAt());
   }
 
   private void enqueueCommand(UUID aggregateId, UUID commandId, Map<String, Object> command) {
