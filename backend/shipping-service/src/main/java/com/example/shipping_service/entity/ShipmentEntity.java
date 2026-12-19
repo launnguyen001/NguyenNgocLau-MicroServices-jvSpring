@@ -15,8 +15,8 @@ public class ShipmentEntity {
   @Column(name="shipping_fee",nullable=false) private long shippingFee;
   @Column(name="shipment_status",nullable=false,length=24) private String status;
   @Column(name="carrier_order_code",length=64) private String carrierOrderCode;
-  @Column(name="create_failure_code",length=80) private String createFailureCode;
-  @Column(name="create_failure_description",columnDefinition="text") private String createFailureDescription;
+  @Column(name="create_failure_code",length=80) private String failureReasonCode;
+  @Column(name="create_failure_description",columnDefinition="text") private String failureReasonDescription;
   @Column(name="address_snapshot",nullable=false,columnDefinition="text") private String addressSnapshot;
   @Column(name="items_snapshot",nullable=false,columnDefinition="text") private String itemsSnapshot;
   @Column(name="created_at",nullable=false) private Instant createdAt;
@@ -31,8 +31,8 @@ public class ShipmentEntity {
   public long getShippingFee(){return shippingFee;} public void setShippingFee(long v){shippingFee=v;}
   public String getStatus(){return status;} public void setStatus(String v){status=v;}
   public String getCarrierOrderCode(){return carrierOrderCode;} public void setCarrierOrderCode(String v){carrierOrderCode=v;}
-  public String getCreateFailureCode(){return createFailureCode;} public void setCreateFailureCode(String v){createFailureCode=v;}
-  public String getCreateFailureDescription(){return createFailureDescription;} public void setCreateFailureDescription(String v){createFailureDescription=v;}
+  public String getFailureReasonCode(){return failureReasonCode;} public void setFailureReasonCode(String v){failureReasonCode=v;}
+  public String getFailureReasonDescription(){return failureReasonDescription;} public void setFailureReasonDescription(String v){failureReasonDescription=v;}
   public String getAddressSnapshot(){return addressSnapshot;} public void setAddressSnapshot(String v){addressSnapshot=v;}
   public String getItemsSnapshot(){return itemsSnapshot;} public void setItemsSnapshot(String v){itemsSnapshot=v;}
   public Instant getCreatedAt(){return createdAt;} public void setCreatedAt(Instant v){createdAt=v;}
