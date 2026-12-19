@@ -2,76 +2,82 @@ package com.example.shipping_service.event.consumer;
 
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
+import com.example.shipping_service.service.ShipmentCreationService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class OrderEventConsumer {
+  private static final Logger log = LoggerFactory.getLogger(OrderEventConsumer.class);
   private final ShipmentRepository shipments;
+  private final ShipmentCreationService creation;
   private final ObjectMapper json;
 
-  public OrderEventConsumer(ShipmentRepository shipments, ObjectMapper json) {
-    this.shipments = shipments;
-    this.json = json;
+  public OrderEventConsumer(ShipmentRepository shipments, ShipmentCreationService creation, ObjectMapper json) {
+    this.shipments = shipments; this.creation = creation; this.json = json;
   }
 
   /**
-   * A seller order is handed to Shipping only after the seller confirms it.
-   * The unique (order_id, seller_id) constraint makes Kafka redelivery safe.
+   * Shipment creation starts only after seller confirmation. A stable local
+   * shipment UUID is sent to GHN as client_order_code for safe retry.
    */
   @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}")
-  @Transactional
   public void orderConfirmed(String payload) throws Exception {
     JsonNode envelope = json.readTree(payload);
     JsonNode event = envelope.path("payload");
     if (!"CONFIRMED".equals(event.path("status").asString())) return;
 
     UUID orderId = UUID.fromString(event.path("orderId").asString());
-    JsonNode address = event.path("address");
-    var itemsBySeller = new LinkedHashMap<UUID, List<JsonNode>>();
-    for (JsonNode item : event.path("items")) {
-      UUID sellerId = UUID.fromString(item.path("sellerId").asString());
-      itemsBySeller.computeIfAbsent(sellerId, ignored -> new ArrayList<>()).add(item);
+    UUID customerId = UUID.fromString(event.path("customerId").asString());
+    UUID pickupAddressId = UUID.fromString(event.path("pickupAddressId").asString());
+    UUID quoteId = UUID.fromString(event.path("shippingQuoteId").asString());
+    JsonNode items = event.path("items");
+    if (!items.isArray() || items.isEmpty()) {
+      log.error("Confirmed order {} has no shipment items; ignoring event.", orderId);
+      return;
+    }
+    UUID sellerId = UUID.fromString(items.get(0).path("sellerId").asString());
+    for (JsonNode item : items) {
+      if (!sellerId.equals(UUID.fromString(item.path("sellerId").asString()))) {
+        throw new IllegalStateException("Seller order contains items from more than one seller.");
+      }
     }
 
-    for (var entry : itemsBySeller.entrySet()) {
-      if (shipments.existsByOrderIdAndSellerId(orderId, entry.getKey())) continue;
-
-      ShipmentEntity shipment = new ShipmentEntity();
-      shipment.setId(UUID.randomUUID());
+    ShipmentEntity shipment = shipments.findByOrderIdAndSellerId(orderId, sellerId).orElse(null);
+    if (shipment == null) {
+      shipment = new ShipmentEntity();
+      shipment.setId(UUID.nameUUIDFromBytes(("shipment:" + orderId + ":" + sellerId).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
       shipment.setOrderId(orderId);
-      shipment.setCustomerId(UUID.fromString(event.path("customerId").asString()));
-      shipment.setSellerId(entry.getKey());
+      shipment.setCustomerId(customerId);
+      shipment.setSellerId(sellerId);
       shipment.setProvider(event.path("shippingProvider").asString("GHN"));
-      shipment.setShippingQuoteId(event.hasNonNull("shippingQuoteId")
-          ? UUID.fromString(event.path("shippingQuoteId").asString()) : null);
+      shipment.setShippingQuoteId(quoteId);
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
-      // Internal hand-off only. This is not proof that GHN accepted a shipment.
-      shipment.setStatus("READY_FOR_CARRIER");
+      shipment.setStatus("CREATE_PENDING");
+      JsonNode address = event.path("address").deepCopy();
+      ((com.fasterxml.jackson.databind.node.ObjectNode) address).put("pickupAddressId", pickupAddressId.toString());
       shipment.setAddressSnapshot(json.writeValueAsString(address));
-      shipment.setItemsSnapshot(json.writeValueAsString(entry.getValue()));
+      shipment.setItemsSnapshot(json.writeValueAsString(items));
       shipment.setCreatedAt(Instant.now());
       shipment.setUpdatedAt(Instant.now());
-      shipments.save(shipment);
+      shipment = shipments.saveAndFlush(shipment);
     }
+    if ("CREATE_PENDING".equals(shipment.getStatus())) creation.create(shipment.getId());
   }
 
   @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
-  @Transactional
   public void orderCancelled(String payload) throws Exception {
     JsonNode envelope = json.readTree(payload);
     UUID orderId = UUID.fromString(envelope.path("payload").path("orderId").asString());
     for (ShipmentEntity shipment : shipments.findByOrderId(orderId)) {
-      if (!Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURNED").contains(shipment.getStatus())) {
+      if (!Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURNED", "CREATED").contains(shipment.getStatus())) {
         shipment.setStatus("CANCELLED");
         shipment.setUpdatedAt(Instant.now());
         shipments.save(shipment);
