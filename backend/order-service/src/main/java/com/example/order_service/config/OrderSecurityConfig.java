@@ -50,6 +50,10 @@ public class OrderSecurityConfig {
         // customer-only /orders/** matcher below.
         .requestMatchers("/api/v1/orders/operations", "/api/v1/orders/operations/**")
           .hasAnyAuthority("ROLE_ADMIN", "ROLE_SELLER")
+        // The history controller checks whether the caller owns the order or is
+        // an admin/seller with access to one of its items.
+        .requestMatchers("/api/v1/orders/*/status-history")
+          .hasAnyAuthority("ROLE_CUSTOMER", "ROLE_ADMIN", "ROLE_SELLER")
         .requestMatchers("/api/v1/orders/**").hasAuthority("ROLE_CUSTOMER").anyRequest().authenticated())
       .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(orderJwtConverter)))
       .build();
