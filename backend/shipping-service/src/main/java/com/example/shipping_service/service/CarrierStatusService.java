@@ -66,8 +66,9 @@ public class CarrierStatusService {
     ShipmentEntity shipment = shipments.findById(shipmentId).orElse(null);
     if (shipment == null || !"GHN".equals(shipment.getProvider())) return;
     String current = shipment.getStatus();
-    if (Set.of("CANCELLED", "DELIVERED", "RETURNED", "CREATE_FAILED").contains(current) || next.equals(current)) return;
     Instant now = Instant.now();
+    if (!recordTracking(shipment, providerStatus, next, now, payload)) return;
+    if (Set.of("CANCELLED", "DELIVERED", "RETURNED", "CREATE_FAILED").contains(current) || next.equals(current)) return;
 
     // A webhook may overtake the synchronous create response. Emit missing
     // milestones first so Order sees CONFIRMED -> PACKING -> PICKUP/RETURN.
@@ -82,7 +83,6 @@ public class CarrierStatusService {
     // An out-of-order "picked" callback after "transporting" must still be
     // relayed to Order as a pickup milestone without regressing Shipping state.
     if ("IN_TRANSIT".equals(current) && "PICKED_UP".equals(next)) {
-      recordTracking(shipment, providerStatus, next, now, payload);
       publishStatus(shipment, next, null, null, null, now);
       return;
     }
@@ -90,19 +90,29 @@ public class CarrierStatusService {
     shipment.setStatus(next);
     shipment.setUpdatedAt(now);
     shipments.save(shipment);
-    recordTracking(shipment, providerStatus, next, now, payload);
     publishStatus(shipment, next, reasonCode, reasonDescription,
         reasonCode == null ? null : "CARRIER", now);
   }
 
-  private void recordTracking(ShipmentEntity shipment, String providerStatus,
+  private boolean recordTracking(ShipmentEntity shipment, String providerStatus,
       String status, Instant now, JsonNode payload) {
     try {
-      jdbc.update("INSERT INTO shipment_tracking_events(id,shipment_id,provider,provider_status,shipment_status,occurred_at,payload) VALUES (?,?,?,?,?,?,?)",
+      String orderCode = payload == null ? "" : payload.path("OrderCode").asString("");
+      String type = payload == null ? "" : payload.path("Type").asString("");
+      String time = payload == null ? "" : payload.path("Time").asString("");
+      String eventKey = orderCode + ":" + type + ":" + time;
+      if (orderCode.isBlank() || type.isBlank() || time.isBlank()) {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((payload == null ? "{}" : payload.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        eventKey = "fallback:" + java.util.HexFormat.of().formatHex(digest);
+      }
+      int inserted = jdbc.update("INSERT INTO shipment_tracking_events(id,shipment_id,provider,provider_status,shipment_status,occurred_at,payload,provider_event_key) " +
+              "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (provider_event_key) DO NOTHING",
           UUID.randomUUID(), shipment.getId(), "GHN", providerStatus, status, now,
-          payload == null ? "{}" : json.writeValueAsString(payload));
+          payload == null ? "{}" : json.writeValueAsString(payload), eventKey);
+      return inserted > 0;
     } catch (Exception ex) {
-      throw new IllegalStateException("Could not persist carrier tracking history.", ex);
+      throw new IllegalStateException("Could not persist/deduplicate carrier tracking history.", ex);
     }
   }
 
