@@ -79,7 +79,9 @@ public class OrderEventConsumer {
   @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
   public void orderCancelled(String payload) throws Exception {
     JsonNode envelope = json.readTree(payload);
-    UUID orderId = UUID.fromString(envelope.path("payload").path("orderId").asString());
-    cancellations.cancelFromOrderEvent(orderId);
+    JsonNode event = envelope.path("payload");
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    UUID customerId = UUID.fromString(event.path("customerId").asString());
+    cancellations.cancelFromOrderEvent(orderId, customerId);
   }
 }
