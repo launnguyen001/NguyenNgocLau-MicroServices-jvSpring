@@ -99,4 +99,4 @@ jobs:
           cache: maven
           cache-dependency-path: backend/order-service/pom.xml
       - name: Run Saga state and recovery unit tests
-        run: mvn -B -f backend/order-service/pom.xml -Dtest=SagaStateTransitionServiceTest,CheckoutSagaRecoveryServiceTest test
+        run: mvn -B -f backend/order-service/pom.xml -Dtest=SagaStateTransitionServiceTest,CheckoutSagaRecoveryServiceTest,OrderStatusTest test
