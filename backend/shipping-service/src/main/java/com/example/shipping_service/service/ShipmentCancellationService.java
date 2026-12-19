@@ -24,6 +24,7 @@ public class ShipmentCancellationService {
 
   @Transactional
   public boolean cancelForCustomer(UUID orderId, UUID customerId) {
+    lockOrderLifecycle(orderId);
     ShipmentEntity shipment = shipments.findLockedByOrderId(orderId).orElse(null);
     if (shipment != null && (!customerId.equals(shipment.getCustomerId()) || !cancelOne(shipment))) return false;
     recordCancellation(orderId, customerId);
@@ -32,9 +33,19 @@ public class ShipmentCancellationService {
 
   @Transactional
   public void cancelFromOrderEvent(UUID orderId, UUID customerId) {
+    lockOrderLifecycle(orderId);
     ShipmentEntity shipment = shipments.findLockedByOrderId(orderId).orElse(null);
     if (shipment != null) cancelOne(shipment);
     recordCancellation(orderId, customerId);
+  }
+
+  /** Shares a transaction-scoped lock with cancellation so a shipment cannot be created concurrently after a cancel marker. */
+  public void lockOrderForShipmentCreation(UUID orderId) {
+    lockOrderLifecycle(orderId);
+  }
+
+  private void lockOrderLifecycle(UUID orderId) {
+    jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Object.class, orderId.toString());
   }
 
   public boolean isOrderCancelled(UUID orderId) {

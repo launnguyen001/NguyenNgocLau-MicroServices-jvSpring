@@ -47,6 +47,7 @@ public class OrderEventConsumer {
     if ("READY_FOR_HANDOVER".equals(requestedStatus) && !"READY".equals(orderStatus)) return;
 
     UUID orderId = UUID.fromString(event.path("orderId").asString());
+    cancellations.lockOrderForShipmentCreation(orderId);
     UUID customerId = UUID.fromString(event.path("customerId").asString());
     String quoteIdValue = event.path("shippingQuoteId").asString(null);
     UUID quoteId = quoteIdValue == null || quoteIdValue.isBlank() ? null : UUID.fromString(quoteIdValue);
