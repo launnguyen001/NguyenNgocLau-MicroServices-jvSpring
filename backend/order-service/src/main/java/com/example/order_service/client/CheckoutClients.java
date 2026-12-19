@@ -61,6 +61,16 @@ public class CheckoutClients {
   public Address address(UUID addressId) {
     return callerGet(user, "/api/v1/me/addresses/{id}", Address.class, addressId);
   }
+  public boolean cancelShipment(UUID orderId) {
+    String token = currentToken();
+    try {
+      var result = shipping.post().uri("/api/v1/shipments/orders/{id}/cancel", orderId)
+        .headers(h -> h.setBearerAuth(token)).retrieve().body(ShipmentCancellation.class);
+      return result != null && result.cancelled();
+    } catch (RestClientResponseException ex) { throw upstream(ex); }
+      catch (RestClientException ex) { throw unavailable("Shipping Service", ex); }
+  }
+
   public boolean shipmentPickedUp(UUID orderId) {
     String token=currentToken();
     try { var result=shipping.get().uri("/api/v1/shipments/orders/{id}/picked-up",orderId)
@@ -166,6 +176,7 @@ public class CheckoutClients {
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
+  public record ShipmentCancellation(boolean cancelled) {}
   public record ShippingQuoteDetails(UUID id, String provider, long amount, String currency,
     boolean deliveryAvailable, Instant expiresAt, OrderDtos.ShippingRequest request) {}
 }
