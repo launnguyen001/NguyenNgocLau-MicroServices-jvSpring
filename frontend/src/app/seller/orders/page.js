@@ -71,7 +71,7 @@ export default function SellerOrdersPage() {
     const action = nextStatus === "CONFIRMED" ? "xác nhận" : nextStatus === "PACKING" ? "bắt đầu đóng gói" : nextStatus === "READY" ? "đánh dấu sẵn sàng bàn giao" : "hủy";
     let reasonCode = null;
     let reasonDescription = null;
-    if (nextStatus === "CANCELLED") {
+    if (nextStatus === "CANT_DELIVER") {
       reasonCode = window.prompt("Mã lý do từ chối/hủy đơn (ví dụ: SELLER_OUT_OF_STOCK):") || "";
       if (!reasonCode.trim()) return;
       reasonDescription = window.prompt("Mô tả lý do hủy đơn:") || "";

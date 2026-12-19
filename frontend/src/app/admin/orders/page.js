@@ -54,7 +54,7 @@ export default function AdminOrdersPage() {
     const action = nextStatus === "CONFIRMED" ? "xác nhận" : nextStatus === "READY" ? "đánh dấu sẵn sàng bàn giao" : "hủy";
     let reasonCode = null;
     let reasonDescription = null;
-    if (nextStatus === "CANCELLED") {
+    if (nextStatus === "CANT_DELIVER") {
       reasonCode = window.prompt("Mã lý do hủy đơn (ví dụ: ADMIN_POLICY):") || "";
       if (!reasonCode.trim()) return;
       reasonDescription = window.prompt("Mô tả lý do hủy đơn:") || "";
