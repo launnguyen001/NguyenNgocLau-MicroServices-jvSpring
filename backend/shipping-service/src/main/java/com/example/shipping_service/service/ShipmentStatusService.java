@@ -34,7 +34,7 @@ public class ShipmentStatusService {
   @Transactional
   public ShipmentEntity updateByAdmin(UUID orderId, String target, String reasonCode,
       String reasonDescription, String note, UUID adminId) {
-    ShipmentEntity shipment = shipments.findByOrderId(orderId).stream().findFirst()
+    ShipmentEntity shipment = shipments.findLockedByOrderId(orderId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found."));
     String current = shipment.getStatus();
     if (target == null || !java.util.Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANT_DELIVER").contains(target)) {
