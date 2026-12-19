@@ -184,7 +184,7 @@ public class OrderApplicationService {
     }
     if (!current.allowsCustomerCancellation())
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
-    if (!clients.cancelShipment(orderId))
+    if (!clients.cancelShipment(orderId, customerId))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or GHN refused cancellation.");
 
     for (OrderItemEntity item : order.getItems()) {
