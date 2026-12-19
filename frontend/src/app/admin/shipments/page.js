@@ -17,7 +17,13 @@ const FILTERS = [
   ["IN_TRANSIT", "Đang vận chuyển"],
   ["DELIVERED", "Đã giao"],
   ["CANT_DELIVER", "Không thể giao"],
+  ["CANCELLED", "Đã hủy"],
 ];
+
+const KNOWN_STATUSES = new Set([
+  "AWAITING_SELLER", "READY_FOR_HANDOVER", "PICKED_UP", "IN_TRANSIT",
+  "DELIVERED", "CANT_DELIVER", "CANCELLED",
+]);
 
 const NEXT_ACTIONS = {
   READY_FOR_HANDOVER: [{ status: "PICKED_UP", label: "Xác nhận đã tiếp nhận", tone: "primary" }, { status: "CANT_DELIVER", label: "Không thể giao", tone: "danger" }],
@@ -101,9 +107,10 @@ export default function AdminShipmentsPage() {
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {shipping.error && <Alert tone="danger" className="mt-5">{shipping.error.message}</Alert>}
 
-      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-5">
+      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-6">
         {[
           ["Tổng shipment", counts.total],
+          ["Chờ Seller", counts.AWAITING_SELLER || 0],
           ["Chờ tiếp nhận", counts.READY_FOR_HANDOVER || 0],
           ["Đã tiếp nhận", counts.PICKED_UP || 0],
           ["Đang vận chuyển", counts.IN_TRANSIT || 0],
@@ -144,6 +151,7 @@ export default function AdminShipmentsPage() {
                   {(NEXT_ACTIONS[item.status] || []).map(action => <Button key={action.status} size="sm" variant={action.tone === "danger" ? "danger" : "primary"}
                     disabled={busy === item.orderId} loading={busy === item.orderId}
                     onClick={() => requestStatus(item, action)}>{action.label}</Button>)}
+                  {!KNOWN_STATUSES.has(item.status) && <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Trạng thái cũ/chưa được hỗ trợ. Cần đối soát dữ liệu trước khi cập nhật.</span>}
                   <Link href="/admin/orders" className="btn btn-secondary btn-sm">Chi tiết đơn</Link>
                 </div>
               </div>
