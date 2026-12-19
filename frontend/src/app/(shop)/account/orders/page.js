@@ -18,7 +18,7 @@ export default function CustomerOrdersPage(){
   const list=orders.data?.content||[];
   Promise.all(list.map(async order=>{
    const needsTracking=["CONFIRMED","PACKING","READY","PICKUP","IN_TRANSIT","COMPLETED","RETURN","CANT_DELIVER"].includes(order.status);
-   const needsReasons=["CANT_DELIVER","RETURN"].includes(order.status);
+   const needsReasons=true;
    const [shipmentResult,reasonResult,historyResult]=await Promise.allSettled([
     needsTracking?api.shipping.get("/shipments/orders/"+order.id):Promise.resolve(null),
     needsReasons?api.order.get("/orders/"+order.id+"/cant-deliver-reasons"):Promise.resolve([]),
@@ -57,7 +57,7 @@ export default function CustomerOrdersPage(){
      {["PENDING","CONFIRMED","PACKING","READY"].includes(order.status)&&<Button className="mt-3 w-full" variant="danger" size="sm" loading={busy===order.id} onClick={()=>cancel(order)}>Hủy đơn hàng</Button>}
      {shipments[order.id]?.status&&<p className="mt-3 text-xs text-slate-600">Trạng thái vận chuyển do Admin cập nhật: <b>{shipments[order.id].status}</b></p>}
      {deliveryReasons[order.id]?.length>0&&<div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-      <b>Lý do hủy / không thể giao hàng</b>
+      <b>Lý do hủy / không thể giao hàng</b>{deliveryReasons[order.id].some(reason=>reason.resolutionStatus==="PENDING")&&<p className="mt-1 font-semibold">Yêu cầu đang được xử lý; trạng thái hủy chỉ được chốt sau khi giải phóng tồn kho.</p>}
       {deliveryReasons[order.id].map(reason=><p key={reason.id} className="mt-1">{reason.reasonDescription} · Mã: {reason.reasonCode} · Trách nhiệm: {reason.responsibleParty} · Xử lý: {reason.resolutionStatus}</p>)}
      </div>}
      {statusHistory[order.id]?.length>0&&<div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">

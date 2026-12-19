@@ -82,7 +82,7 @@ export default function SellerOrdersPage() {
     setNotice(null);
     try {
       await api.order.patch(`/orders/operations/${order.id}/status`, { status: nextStatus, reasonCode, reasonDescription });
-      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn. Hãy bắt đầu đóng gói khi sẵn sàng." : nextStatus === "PACKING" ? "Đơn hàng đã chuyển sang trạng thái đang đóng gói." : nextStatus === "READY" ? "Đã báo hàng sẵn sàng; Admin sẽ tiếp nhận và cập nhật các mốc vận chuyển." : "Đã hủy đơn và xử lý reservation tồn kho." });
+      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn. Hãy bắt đầu đóng gói khi sẵn sàng." : nextStatus === "PACKING" ? "Đơn hàng đã chuyển sang trạng thái đang đóng gói." : nextStatus === "READY" ? "Đã báo hàng sẵn sàng; Admin sẽ tiếp nhận và cập nhật các mốc vận chuyển." : "Đã gửi yêu cầu hủy; hệ thống đang giải phóng reservation trước khi chốt trạng thái đơn." });
       await Promise.all([orders.reload(), shipping.reload()]);
     } catch (error) {
       setNotice({ tone: "danger", message: error.message });
