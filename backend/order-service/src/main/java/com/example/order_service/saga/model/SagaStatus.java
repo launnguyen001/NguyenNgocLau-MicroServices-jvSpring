@@ -8,9 +8,10 @@ public enum SagaStatus {
   FAILED,
   CANCEL_REQUESTED,
   COMPENSATION_FAILED,
-  MANUAL_REVIEW;
+  MANUAL_REVIEW,
+  CANCELLED;
 
   public boolean isTerminal() {
-    return this == COMPLETED || this == FAILED;
+    return this == COMPLETED || this == FAILED || this == CANCELLED;
   }
 }
