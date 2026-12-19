@@ -35,14 +35,17 @@ public class OrderPersistence {
   @Transactional
   public void markShippingStatus(UUID orderId, String shipmentStatus) {
     String next = switch (shipmentStatus) {
-      case "PICKED_UP", "IN_TRANSIT" -> "IN_TRANSIT";
-      case "DELIVERED" -> "DELIVERED";
-      case "RETURNED" -> "RETURNED";
+      case "PICKED_UP", "IN_TRANSIT" -> "PICKUP";
+      case "DELIVERED" -> "COMPLETED";
+      case "RETURNED" -> "RETURN";
       default -> null;
     };
     if (next == null) return;
-    String eligible = "RETURNED".equals(next) ? "('PENDING','CONFIRMED','IN_TRANSIT','DELIVERED')" :
-      "DELIVERED".equals(next) ? "('PENDING','CONFIRMED','IN_TRANSIT')" : "('PENDING','CONFIRMED')";
+    String eligible = switch (next) {
+      case "PICKUP" -> "('READY','PICKUP')";
+      case "COMPLETED", "RETURN" -> "('PICKUP')";
+      default -> "()";
+    };
     jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
       next, uuidBytes(orderId));
   }
