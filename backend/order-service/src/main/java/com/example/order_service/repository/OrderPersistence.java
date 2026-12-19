@@ -57,6 +57,9 @@ public class OrderPersistence {
     if (changed > 0 && "PACKING".equals(next)) {
       resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
     }
+    if ("RETURNED".equals(shipmentStatus)) {
+      resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
+    }
     if (changed > 0 && ("CANT_DELIVER".equals(next) || "RETURN".equals(next))) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
