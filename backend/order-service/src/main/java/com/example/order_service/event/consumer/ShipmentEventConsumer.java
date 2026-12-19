@@ -1,7 +1,5 @@
 package com.example.order_service.event.consumer;
 
-
-
 import com.example.order_service.repository.OrderPersistence;
 import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
@@ -18,6 +16,8 @@ public class ShipmentEventConsumer {
     var envelope = json.readTree(payload);
     var event = envelope.path("payload");
     UUID orderId=UUID.fromString(event.path("orderId").asString());
-    persistence.markShippingStatus(orderId, event.path("status").asString());
+    persistence.markShippingStatus(orderId, event.path("status").asString(),
+        event.path("reasonCode").asString(null), event.path("reasonDescription").asString(null),
+        event.path("responsibleParty").asString(null));
   }
 }
