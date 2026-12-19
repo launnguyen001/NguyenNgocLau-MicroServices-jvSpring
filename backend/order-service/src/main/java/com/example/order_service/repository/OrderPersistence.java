@@ -29,6 +29,7 @@ public class OrderPersistence {
   public OrderEntity transition(OrderEntity order, String status, String eventType, String topic) {
     order.setStatus(status);
     var saved = orders.saveAndFlush(order);
+    if ("CANCELLED".equals(status)) resolveDeliveryReasons(order.getId(), "ORDER_CANCELLED");
     addEvent(saved, eventType, topic);
     return saved;
   }
@@ -53,6 +54,9 @@ public class OrderPersistence {
     };
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
       next, uuidBytes(orderId));
+    if (changed > 0 && "PACKING".equals(next)) {
+      resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
+    }
     if (changed > 0 && "CANT_DELIVER".equals(next)) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
@@ -61,6 +65,10 @@ public class OrderPersistence {
         reasonCode == null || reasonCode.isBlank() ? "SHIPMENT_CREATE_FAILED" : reasonCode,
         reasonDescription == null || reasonDescription.isBlank() ? "Carrier rejected shipment creation." : reasonDescription);
     }
+  }
+  private void resolveDeliveryReasons(UUID orderId, String action) {
+    jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action=?,resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
+        action, uuidBytes(orderId));
   }
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {
