@@ -6,7 +6,9 @@ import com.example.shipping_service.service.ShipmentCreationService;
 import com.example.shipping_service.service.ShipmentCancellationService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.UUID;
+import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -44,6 +46,7 @@ public class OrderEventConsumer {
       log.error("Confirmed order {} has no shipment items; ignoring event.", orderId);
       return;
     }
+    if (cancellations.isOrderCancelled(orderId)) return;
     UUID sellerId = UUID.fromString(items.get(0).path("sellerId").asString());
     for (JsonNode item : items) {
       if (!sellerId.equals(UUID.fromString(item.path("sellerId").asString()))) {
@@ -63,7 +66,7 @@ public class OrderEventConsumer {
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
       shipment.setStatus("CREATE_PENDING");
       JsonNode address = event.path("address").deepCopy();
-      ((tools.jackson.databind.node.ObjectNode) address).put("pickupAddressId", pickupAddressId.toString());
+      ((ObjectNode) address).put("pickupAddressId", pickupAddressId.toString());
       shipment.setAddressSnapshot(json.writeValueAsString(address));
       shipment.setItemsSnapshot(json.writeValueAsString(items));
       shipment.setCreatedAt(Instant.now());
