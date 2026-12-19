@@ -64,7 +64,7 @@ Alternative transitions:
 - Customer can read failure history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
 - GHN cancellation is requested synchronously before Order commits customer cancellation. A Shipping cancellation tombstone prevents a delayed confirmation event from creating a shipment after cancellation.
 - Transient GHN create failures remain `CREATE_PENDING` and retry with the same local shipment UUID as GHN `client_order_code`; permanent carrier rejection becomes `CREATE_FAILED`.
-- Shipment creation maps to `PACKING`; only the carrier's explicit `picked` webhook maps to `PICKUP`. Intermediate `IN_TRANSIT` callbacks do not advance Order to `PICKUP`.
+- Shipment creation maps to `PACKING`; Order reaches `PICKUP` only from GHN's explicit `picked` callback or a later GHN state (delivery/return) that proves the parcel has already been picked up. Intermediate `IN_TRANSIT` callbacks alone do not advance Order to `PICKUP`.
 - GHN `delivery_fail` and return lifecycle callbacks map to `RETURN`; the carrier failure reason is also appended to `cant_deliver_reasoning`.
 - GHN webhooks are authenticated with the configured custom `X-Webhook-Secret` header and deduplicated by `OrderCode + Type + Time`; out-of-order delivery milestones are synthesized only when later GHN states prove those milestones occurred.
 - Customer cancellation is blocked after pickup.
