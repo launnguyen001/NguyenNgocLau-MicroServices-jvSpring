@@ -30,7 +30,7 @@ public class SagaStateTransitionService {
       throw new IllegalStateException("Illegal Saga transition: " + current + " -> " + target);
     }
     saga.setStatus(target.name());
-    if (target == SagaStatus.COMPLETED || target == SagaStatus.FAILED) {
+    if (target == SagaStatus.COMPLETED || target == SagaStatus.FAILED || target == SagaStatus.CANCELLED) {
       saga.setCompletedAt(Instant.now());
     } else {
       saga.setCompletedAt(null);
