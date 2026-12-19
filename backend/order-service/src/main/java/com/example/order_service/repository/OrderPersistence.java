@@ -31,7 +31,13 @@ public class OrderPersistence {
     String previousStatus = order.getStatus();
     order.setStatus(status);
     var saved = orders.saveAndFlush(order);
-    addHistory(saved.getId(), previousStatus, status, "SYSTEM", eventType, null);
+    String actor = eventType.contains("CantDeliver") ? "SELLER_OR_ADMIN" : "SYSTEM";
+    addHistory(saved.getId(), previousStatus, status, actor, eventType, null);
+    if ("CANT_DELIVER".equals(status)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) VALUES (?,?,?,?,?,?,'PENDING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+          uuidBytes(UUID.randomUUID()), uuidBytes(saved.getId()), "ORDER", actor, "ORDER_CANCELLED_BY_OPERATOR",
+          "Seller or administrator cancelled the order before carrier pickup.");
+    }
     if ("CANCELLED".equals(status)) resolveDeliveryReasons(order.getId(), "ORDER_CANCELLED");
     addEvent(saved, eventType, topic);
     return saved;

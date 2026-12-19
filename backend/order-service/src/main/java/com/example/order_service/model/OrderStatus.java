@@ -24,8 +24,8 @@ public enum OrderStatus {
   }
 
   private static final java.util.Map<OrderStatus, Set<OrderStatus>> TRANSITIONS = java.util.Map.ofEntries(
-    java.util.Map.entry(PROCESSING, EnumSet.of(PENDING, FAILED, CANCELLED)),
-    java.util.Map.entry(PENDING, EnumSet.of(CONFIRMED, FAILED, CANCELLED)),
+    java.util.Map.entry(PROCESSING, EnumSet.of(PENDING, FAILED, CANCELLED, CANT_DELIVER)),
+    java.util.Map.entry(PENDING, EnumSet.of(CONFIRMED, FAILED, CANCELLED, CANT_DELIVER)),
     java.util.Map.entry(FAILED, EnumSet.noneOf(OrderStatus.class)),
     java.util.Map.entry(CONFIRMED, EnumSet.of(PACKING, CANT_DELIVER, CANCELLED)),
     java.util.Map.entry(PACKING, EnumSet.of(READY, CANT_DELIVER, CANCELLED)),
