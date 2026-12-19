@@ -35,7 +35,11 @@ public class ShipmentOperationsController {
   if(sellerIds.isEmpty())return List.of();
   return shipments.findBySellerIdInOrderByCreatedAtDesc(sellerIds).stream().map(ShipmentSummary::from).toList();
  }
- public record ShipmentSummary(UUID id,UUID orderId,UUID sellerId,String provider,UUID shippingQuoteId,long shippingFee,String status,Instant createdAt,Instant updatedAt){
-  static ShipmentSummary from(ShipmentEntity s){return new ShipmentSummary(s.getId(),s.getOrderId(),s.getSellerId(),s.getProvider(),s.getShippingQuoteId(),s.getShippingFee(),s.getStatus(),s.getCreatedAt(),s.getUpdatedAt());}
+ public record ShipmentSummary(UUID id,UUID orderId,UUID sellerId,String provider,UUID shippingQuoteId,
+   String carrierOrderCode,long shippingFee,String status,String createFailureCode,String createFailureDescription,
+   Instant createdAt,Instant updatedAt){
+  static ShipmentSummary from(ShipmentEntity s){return new ShipmentSummary(s.getId(),s.getOrderId(),s.getSellerId(),
+    s.getProvider(),s.getShippingQuoteId(),s.getCarrierOrderCode(),s.getShippingFee(),s.getStatus(),
+    s.getCreateFailureCode(),s.getCreateFailureDescription(),s.getCreatedAt(),s.getUpdatedAt());}
  }
 }
