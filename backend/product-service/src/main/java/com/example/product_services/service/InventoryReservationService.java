@@ -110,14 +110,28 @@ public class InventoryReservationService {
     ) {
       return mapper.toResponse(reservation);
     }
-    if (!"ACTIVE".equals(reservation.getReservationStatus())) {
-      throw new ResponseStatusException(
-        HttpStatus.CONFLICT,
-        "Only active reservations can be released"
-      );
+    if ("ACTIVE".equals(reservation.getReservationStatus())) {
+      releaseLocked(reservation, "RELEASED", "Reservation released");
+      return mapper.toResponse(reservation);
     }
-    releaseLocked(reservation, "RELEASED", "Reservation released");
-    return mapper.toResponse(reservation);
+    if ("COMMITTED".equals(reservation.getReservationStatus())) {
+      // A seller may have confirmed the order before it is cancelled. Reverse the
+      // committed stock decrement instead of trying to release an inactive hold.
+      InventoryEntity inventory = lockInventory(reservation.getInventoryId());
+      inventoryRedis.restockCommitted(inventory, reservation.getQuantity());
+      inventory.setOnHandQuantity(Math.addExact(inventory.getOnHandQuantity(), reservation.getQuantity()));
+      inventory.setVersion(Math.addExact(inventory.getVersion(), 1));
+      inventories.save(inventory);
+      reservation.setReservationStatus("RELEASED");
+      reservation.setReleasedAt(Instant.now());
+      reservations.save(reservation);
+      recordMovement(inventory.getId(), reservation.getId(), "RESTOCK",
+          reservation.getQuantity(), 0, reservation.getOrderId(),
+          "Committed order cancellation compensation");
+      return mapper.toResponse(reservation);
+    }
+    throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "Reservation in state " + reservation.getReservationStatus() + " cannot be released.");
   }
 
   public InventoryReservationDtos.Response commit(UUID id) {
