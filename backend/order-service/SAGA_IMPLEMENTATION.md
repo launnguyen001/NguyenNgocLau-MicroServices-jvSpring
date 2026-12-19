@@ -57,7 +57,13 @@ Alternative transitions:
 - `CANT_DELIVER -> PACKING` when a retry successfully creates the shipment.
 - `PICKUP -> RETURN` when the carrier reports delivery failure and return handling begins.
 - Customer cancellation is allowed before `PICKUP`, subject to inventory/shipment coordination.
-- Shipment creation maps to `PACKING`; carrier pickup maps to `PICKUP`. Customer cancellation is blocked after pickup.
+- Shipping consumes `order.confirmed.v1`, snapshots the selected seller pickup address ID, and obtains private sender contact details from User Service over the internal-token endpoint.
+- GHN create success maps `CONFIRMED -> PACKING`; GHN create rejection maps to `CANT_DELIVER` and records source, responsible party, code, and description in `cant_deliver_reasoning`.
+- Customer can read failure history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
+- GHN cancellation is requested synchronously before Order commits customer cancellation. A Shipping cancellation tombstone prevents a delayed confirmation event from creating a shipment after cancellation.
+- Transient GHN create failures remain `CREATE_PENDING` and retry with the same local shipment UUID as GHN `client_order_code`; permanent carrier rejection becomes `CREATE_FAILED`.
+- Shipment creation maps to `PACKING`; only the carrier's explicit `picked` webhook maps to `PICKUP`. Intermediate `IN_TRANSIT` callbacks do not advance Order to `PICKUP`.
+- Customer cancellation is blocked after pickup.
 
 ## Persistence
 
