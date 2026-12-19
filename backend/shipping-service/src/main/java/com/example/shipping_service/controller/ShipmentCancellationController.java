@@ -2,7 +2,6 @@ package com.example.shipping_service.controller;
 
 import com.example.shipping_service.service.ShipmentCancellationService;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import org.springframework.beans.factory.annotation.Value;
