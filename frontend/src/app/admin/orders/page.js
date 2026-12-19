@@ -156,6 +156,7 @@ export default function AdminOrdersPage() {
         >
         {shipping.data?.length ? <div className="-m-4 divide-y divide-slate-100">{shipping.data.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Seller {item.sellerId} · {formatDateTime(item.updatedAt)}</div>{item.carrierOrderCode&&<div className="mt-1 text-xs text-slate-700">Mã vận đơn: <span className="font-mono">{item.carrierOrderCode}</span></div>}{item.createFailureDescription&&<div className="mt-1 text-xs text-rose-700">{item.createFailureDescription}</div>}</div><div className="flex flex-wrap items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} />
                 <div className="flex flex-wrap gap-2">
+                  {item.status === "AWAITING_SELLER" && <button className="btn btn-danger btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "CANT_DELIVER")}>Không thể giao</button>}
                   {item.status === "READY_FOR_HANDOVER" && <>
                     <button className="btn btn-primary btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "PICKED_UP")}>Đã tiếp nhận hàng</button>
                     <button className="btn btn-danger btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "CANT_DELIVER")}>Không thể giao</button>
