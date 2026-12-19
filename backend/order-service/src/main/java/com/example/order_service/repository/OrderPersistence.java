@@ -29,22 +29,57 @@ public class OrderPersistence {
   public OrderEntity transition(OrderEntity order, String status, String eventType, String topic) {
     order.setStatus(status);
     var saved = orders.saveAndFlush(order);
+    if ("CANCELLED".equals(status)) resolveDeliveryReasons(order.getId(), "ORDER_CANCELLED");
     addEvent(saved, eventType, topic);
     return saved;
   }
   @Transactional
-  public void markShippingStatus(UUID orderId, String shipmentStatus) {
+  public void markShippingStatus(UUID orderId, String shipmentStatus, String reasonCode,
+      String reasonDescription, String responsibleParty) {
     String next = switch (shipmentStatus) {
-      case "PICKED_UP", "IN_TRANSIT" -> "IN_TRANSIT";
-      case "DELIVERED" -> "DELIVERED";
-      case "RETURNED" -> "RETURNED";
+      case "PICKED_UP" -> "PICKUP";
+      case "IN_TRANSIT" -> "IN_TRANSIT";
+      case "DELIVERED" -> "COMPLETED";
+      case "CANT_DELIVER", "CREATE_FAILED" -> "CANT_DELIVER";
+      case "RETURNING", "RETURNED" -> "RETURN";
       default -> null;
     };
     if (next == null) return;
-    String eligible = "RETURNED".equals(next) ? "('PENDING','CONFIRMED','IN_TRANSIT','DELIVERED')" :
-      "DELIVERED".equals(next) ? "('PENDING','CONFIRMED','IN_TRANSIT')" : "('PENDING','CONFIRMED')";
-    jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
+    String eligible = switch (next) {
+      case "PICKUP" -> "('READY','PICKUP')";
+      case "IN_TRANSIT" -> "('PICKUP','IN_TRANSIT')";
+      case "COMPLETED" -> "('IN_TRANSIT')";
+      case "RETURN" -> "('PICKUP','IN_TRANSIT')";
+      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP','IN_TRANSIT')";
+      default -> "()";
+    };
+    int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
       next, uuidBytes(orderId));
+    if (changed > 0 && "PACKING".equals(next)) {
+      resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
+    }
+    if ("RETURNED".equals(shipmentStatus)) {
+      resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
+    }
+    if (changed > 0 && "CANT_DELIVER".equals(next)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,resolution_action,resolved_at,created_at,updated_at) " +
+          "VALUES (?,?,?,?,?,?, 'RESOLVED','INVENTORY_RELEASED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
+        responsibleParty == null || responsibleParty.isBlank() ? "ADMIN" : responsibleParty,
+        reasonCode == null || reasonCode.isBlank() ? "ADMIN_CANT_DELIVER" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Admin confirmed that this shipment cannot be delivered." : reasonDescription);
+    } else if (changed > 0 && "RETURN".equals(next)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
+          "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
+        responsibleParty == null || responsibleParty.isBlank() ? "PLATFORM" : responsibleParty,
+        reasonCode == null || reasonCode.isBlank() ? "DELIVERY_RETURN" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Shipment entered the return process." : reasonDescription);
+    }
+  }
+  private void resolveDeliveryReasons(UUID orderId, String action) {
+    jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action=?,resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
+        action, uuidBytes(orderId));
   }
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {

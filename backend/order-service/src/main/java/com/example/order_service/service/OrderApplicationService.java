@@ -9,6 +9,7 @@ import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderPersistence;
 import com.example.order_service.repository.OrderRepository;
+import com.example.order_service.model.OrderStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -69,6 +70,7 @@ public class OrderApplicationService {
     Set<UUID> warehouseIds = new HashSet<>();
     BigDecimal subtotal = BigDecimal.ZERO;
     String currency = null;
+    UUID pickupAddressId = null;
     try {
       for (var line : quantities.entrySet()) {
         Sku sku = clients.sku(line.getKey());
@@ -101,6 +103,7 @@ public class OrderApplicationService {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can only ship from one seller warehouse. Checkout creates one order per warehouse.");
       UUID sellerId = orderSellerIds.iterator().next();
       UUID warehouseId = warehouseIds.iterator().next();
+      pickupAddressId = warehouseId;
       SellerPickupAddress warehouse = clients.sellerPickupAddress(sellerId, warehouseId);
       if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Seller has no warehouse/business address.");
       String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
@@ -136,6 +139,7 @@ public class OrderApplicationService {
     order.setId(orderId); order.setCustomerId(customerId); order.setCustomerEmail(customerEmail);
     order.setStatus("PENDING"); order.setSubtotal(subtotal);
     order.setShippingFee(shippingQuote.amount()); order.setShippingProvider(shippingQuote.provider()); order.setShippingQuoteId(shippingQuote.id());
+    order.setPickupAddressId(pickupAddressId);
     order.setCurrency(currency == null ? "VND" : currency); order.setIdempotencyKey(idempotencyKey);
     order.setAddressId(address.id()); order.setRecipientName(address.recipientName());
     order.setRecipientPhone(address.recipientPhoneE164()); order.setCountryCode(address.countryCode() == null ? "VN" : address.countryCode());
@@ -173,10 +177,16 @@ public class OrderApplicationService {
     OrderEntity order = orders.findLockedByIdAndCustomerId(orderId, customerId)
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     if ("CANCELLED".equals(order.getStatus())) return response(order);
-    if (!Set.of("PENDING", "CONFIRMED").contains(order.getStatus()))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "An order can only be cancelled while PENDING or CONFIRMED, before carrier pickup.");
-    if (clients.shipmentPickedUp(orderId))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order; cancellation is no longer allowed.");
+    OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (order.getMasterOrderId() != null && OrderStatus.PROCESSING == current) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "This seller order belongs to a checkout Saga still processing. Cancel the whole checkout via /api/v1/checkouts/{masterOrderId}/cancel.");
+    }
+    if (!current.allowsCustomerCancellation())
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
+    if (!clients.cancelShipment(orderId, customerId))
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or GHN refused cancellation.");
+
     for (OrderItemEntity item : order.getItems()) {
       Reservation reservation = clients.reservation(item.getReservationId());
       if (reservation == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");

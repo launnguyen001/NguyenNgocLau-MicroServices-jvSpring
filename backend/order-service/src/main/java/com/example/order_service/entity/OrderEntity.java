@@ -1,6 +1,5 @@
 package com.example.order_service.entity;
 
-
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,12 +16,14 @@ import org.hibernate.type.SqlTypes;
 public class OrderEntity {
   @Id @JdbcTypeCode(SqlTypes.BINARY) private UUID id;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "customer_id", nullable = false) private UUID customerId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "master_order_id") private UUID masterOrderId;
   @Column(name = "customer_email", length = 320) private String customerEmail;
   @Column(nullable = false, length = 24) private String status;
   @Column(nullable = false, precision = 19, scale = 4) private BigDecimal subtotal;
   @Column(name = "shipping_fee", nullable = false) private long shippingFee;
   @Column(name = "shipping_provider", nullable = false, length = 12) private String shippingProvider;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "shipping_quote_id") private UUID shippingQuoteId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "pickup_address_id") private UUID pickupAddressId;
   @Column(nullable = false, length = 3) private String currency;
   @Column(name = "idempotency_key", nullable = false, unique = true, length = 160) private String idempotencyKey;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "address_id", nullable = false) private UUID addressId;
@@ -46,6 +47,8 @@ public class OrderEntity {
   public void setId(UUID v) { id = v; }
   public UUID getCustomerId() { return customerId; }
   public void setCustomerId(UUID v) { customerId = v; }
+  public UUID getMasterOrderId() { return masterOrderId; }
+  public void setMasterOrderId(UUID v) { masterOrderId = v; }
   public String getCustomerEmail() { return customerEmail; }
   public void setCustomerEmail(String v) { customerEmail = v; }
   public String getStatus() { return status; }
@@ -58,6 +61,8 @@ public class OrderEntity {
   public void setShippingProvider(String v) { shippingProvider = v; }
   public UUID getShippingQuoteId() { return shippingQuoteId; }
   public void setShippingQuoteId(UUID v) { shippingQuoteId = v; }
+  public UUID getPickupAddressId() { return pickupAddressId; }
+  public void setPickupAddressId(UUID v) { pickupAddressId = v; }
   public String getCurrency() { return currency; }
   public void setCurrency(String v) { currency = v; }
   public String getIdempotencyKey() { return idempotencyKey; }

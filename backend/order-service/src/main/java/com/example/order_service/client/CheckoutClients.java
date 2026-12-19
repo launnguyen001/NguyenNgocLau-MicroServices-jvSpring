@@ -19,16 +19,19 @@ public class CheckoutClients {
   private final RestClient user;
   private final RestClient shipping;
   private final String inventoryToken;
+  private final String internalToken;
 
   public CheckoutClients(RestClient.Builder builder,
       @Value("${services.product-service.base-url}") String productUrl,
       @Value("${services.product-service.inventory-token:}") String inventoryToken,
       @Value("${services.user-service.base-url}") String userUrl,
-      @Value("${services.shipping-service.base-url}") String shippingUrl) {
+      @Value("${services.shipping-service.base-url}") String shippingUrl,
+      @Value("${services.internal.token:}") String internalToken) {
     this.product = builder.clone().baseUrl(productUrl).build();
     this.user = builder.clone().baseUrl(userUrl).build();
     this.shipping = builder.clone().baseUrl(shippingUrl).build();
     this.inventoryToken = inventoryToken;
+    this.internalToken = internalToken;
   }
 
   public Sku sku(UUID id) { return get(product, "/api/v1/skus/{id}", Sku.class, id); }
@@ -61,6 +64,18 @@ public class CheckoutClients {
   public Address address(UUID addressId) {
     return callerGet(user, "/api/v1/me/addresses/{id}", Address.class, addressId);
   }
+  public boolean cancelShipment(UUID orderId, UUID customerId) {
+    if (internalToken == null || internalToken.isBlank())
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "INTERNAL_SERVICE_TOKEN is required for shipment cancellation.");
+    try {
+      var result = shipping.post().uri("/api/v1/shipments/orders/{id}/cancel", orderId)
+        .header("X-Internal-Service-Token", internalToken).body(Map.of("customerId", customerId))
+        .retrieve().body(ShipmentCancellation.class);
+      return result != null && result.cancelled();
+    } catch (RestClientResponseException ex) { throw upstream(ex); }
+      catch (RestClientException ex) { throw unavailable("Shipping Service", ex); }
+  }
+
   public boolean shipmentPickedUp(UUID orderId) {
     String token=currentToken();
     try { var result=shipping.get().uri("/api/v1/shipments/orders/{id}/picked-up",orderId)
@@ -111,9 +126,12 @@ public class CheckoutClients {
   }
 
   public void restock(UUID inventoryId, long quantity, String key) {
+    restock(inventoryId, quantity, key, "Order cancelled before carrier pickup");
+  }
+
+  public void restock(UUID inventoryId, long quantity, String key, String reason) {
     requireInventoryToken();
-    var body = Map.of("onHandDelta", quantity, "reason", "Order cancelled before carrier pickup",
-      "idempotencyKey", key);
+    var body = Map.of("onHandDelta", quantity, "reason", reason, "idempotencyKey", key);
     try { product.post().uri("/api/v1/inventories/{id}/adjustments", inventoryId)
       .headers(h -> h.setBearerAuth(inventoryToken)).body(body).retrieve().toBodilessEntity(); }
     catch (RestClientResponseException ex) { throw upstream(ex); }
@@ -166,6 +184,7 @@ public class CheckoutClients {
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
+  public record ShipmentCancellation(boolean cancelled) {}
   public record ShippingQuoteDetails(UUID id, String provider, long amount, String currency,
     boolean deliveryAvailable, Instant expiresAt, OrderDtos.ShippingRequest request) {}
 }

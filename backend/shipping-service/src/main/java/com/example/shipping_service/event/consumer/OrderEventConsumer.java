@@ -1,56 +1,100 @@
 package com.example.shipping_service.event.consumer;
 
-
-
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
-import tools.jackson.databind.*;
+import com.example.shipping_service.service.ShipmentCancellationService;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Creates an internal handoff record; GHN is not asked to create or track a parcel. */
 @Component
 public class OrderEventConsumer {
+  private static final Logger log = LoggerFactory.getLogger(OrderEventConsumer.class);
   private final ShipmentRepository shipments;
+  private final ShipmentCancellationService cancellations;
   private final ObjectMapper json;
-  public OrderEventConsumer(ShipmentRepository shipments,ObjectMapper json){this.shipments=shipments;this.json=json;}
 
-  @KafkaListener(topics="${app.events.order-created-topic}")
+  public OrderEventConsumer(ShipmentRepository shipments, ShipmentCancellationService cancellations,
+      ObjectMapper json) {
+    this.shipments = shipments;
+    this.cancellations = cancellations;
+    this.json = json;
+  }
+
   @Transactional
-  public void orderCreated(String payload) throws Exception {
-    JsonNode envelope=json.readTree(payload); JsonNode event=envelope.path("payload"); UUID orderId=UUID.fromString(event.path("orderId").asString());
-    if(!"PENDING".equals(event.path("status").asString()))return;
-    JsonNode address=event.path("address"); JsonNode items=event.path("items");
-    Map<UUID,List<JsonNode>> bySeller=new LinkedHashMap<>();
-    for(JsonNode item:items){UUID seller=UUID.fromString(item.path("sellerId").asString());bySeller.computeIfAbsent(seller,k->new ArrayList<>()).add(item);}
-    for(var entry:bySeller.entrySet()){
-      if(shipments.existsByOrderIdAndSellerId(orderId,entry.getKey()))continue;
-      ShipmentEntity shipment=new ShipmentEntity();shipment.setId(UUID.randomUUID());shipment.setOrderId(orderId);
-      shipment.setCustomerId(UUID.fromString(event.path("customerId").asString()));shipment.setSellerId(entry.getKey());
-      shipment.setProvider(event.path("shippingProvider").asString("GHN"));
-      shipment.setShippingQuoteId(event.hasNonNull("shippingQuoteId")?UUID.fromString(event.path("shippingQuoteId").asString()):null);
+  @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}")
+  public void orderConfirmed(String raw) throws Exception {
+    createOrAdvanceShipment(raw, "AWAITING_SELLER");
+  }
+
+  @Transactional
+  @KafkaListener(topics = "${app.events.order-ready-topic:order.ready.v1}")
+  public void orderReady(String raw) throws Exception {
+    createOrAdvanceShipment(raw, "READY_FOR_HANDOVER");
+  }
+
+  private void createOrAdvanceShipment(String raw, String requestedStatus) throws Exception {
+    JsonNode event = json.readTree(raw).path("payload");
+    String orderStatus = event.path("status").asString();
+    if ("AWAITING_SELLER".equals(requestedStatus) && !"CONFIRMED".equals(orderStatus)) return;
+    if ("READY_FOR_HANDOVER".equals(requestedStatus) && !"READY".equals(orderStatus)) return;
+
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    UUID customerId = UUID.fromString(event.path("customerId").asString());
+    String quoteIdValue = event.path("shippingQuoteId").asString(null);
+    UUID quoteId = quoteIdValue == null || quoteIdValue.isBlank() ? null : UUID.fromString(quoteIdValue);
+    JsonNode items = event.path("items");
+    if (!items.isArray() || items.isEmpty()) {
+      log.error("Order {} has no shipment items; cannot create handoff record.", orderId);
+      return;
+    }
+    UUID sellerId = UUID.fromString(items.get(0).path("sellerId").asString());
+    for (JsonNode item : items) {
+      if (!sellerId.equals(UUID.fromString(item.path("sellerId").asString()))) {
+        throw new IllegalStateException("Seller order contains items from more than one seller.");
+      }
+    }
+    if (cancellations.isOrderCancelled(orderId)) return;
+
+    ShipmentEntity shipment = shipments.findLockedByOrderIdAndSellerId(orderId, sellerId).orElse(null);
+    if (shipment == null) {
+      shipment = new ShipmentEntity();
+      shipment.setId(UUID.nameUUIDFromBytes(("shipment:" + orderId + ":" + sellerId)
+          .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+      shipment.setOrderId(orderId);
+      shipment.setCustomerId(customerId);
+      shipment.setSellerId(sellerId);
+      shipment.setProvider("ADMIN");
+      shipment.setShippingQuoteId(quoteId);
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
-      shipment.setStatus("READY_FOR_CARRIER");shipment.setAddressSnapshot(json.writeValueAsString(address));
-      shipment.setItemsSnapshot(json.writeValueAsString(entry.getValue()));shipment.setCreatedAt(Instant.now());shipment.setUpdatedAt(Instant.now());
+      shipment.setStatus(requestedStatus);
+      shipment.setAddressSnapshot(json.writeValueAsString(event.path("address")));
+      shipment.setItemsSnapshot(json.writeValueAsString(items));
+      shipment.setCreatedAt(Instant.now());
+      shipment.setUpdatedAt(Instant.now());
+      shipments.saveAndFlush(shipment);
+      return;
+    }
+
+    if ("READY_FOR_HANDOVER".equals(requestedStatus) && "AWAITING_SELLER".equals(shipment.getStatus())) {
+      shipment.setStatus("READY_FOR_HANDOVER");
+      shipment.setUpdatedAt(Instant.now());
       shipments.save(shipment);
     }
   }
 
-  @KafkaListener(topics="${app.events.order-cancelled-topic}")
-  @Transactional
-  public void orderCancelled(String payload) throws Exception {
-    JsonNode envelope=json.readTree(payload); UUID orderId=UUID.fromString(envelope.path("payload").path("orderId").asString());
-    for(ShipmentEntity shipment:shipments.findByOrderId(orderId)){
-      if(!Set.of("PICKED_UP","IN_TRANSIT","DELIVERED").contains(shipment.getStatus())){
-        shipment.setStatus("CANCELLED");shipment.setUpdatedAt(Instant.now());shipments.save(shipment);
-      }
-    }
+  @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
+  public void orderCancelled(String raw) throws Exception {
+    JsonNode event = json.readTree(raw).path("payload");
+    UUID orderId = UUID.fromString(event.path("orderId").asString());
+    UUID customerId = UUID.fromString(event.path("customerId").asString());
+    cancellations.cancelFromOrderEvent(orderId, customerId);
   }
 }

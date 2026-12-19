@@ -2,6 +2,8 @@ package com.example.user_service.controller;
 
 import com.example.user_service.dto.UserDirectoryDtos;
 import com.example.user_service.service.UserDirectoryService;
+import com.example.user_service.repository.SellerAddressRepository;
+import com.example.user_service.enums.SellerAddressType;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.List;
@@ -16,10 +18,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class InternalDirectoryController {
   private final UserDirectoryService directory;
   private final String internalToken;
+  private final SellerAddressRepository sellerAddresses;
 
-  public InternalDirectoryController(UserDirectoryService directory,
+  public InternalDirectoryController(UserDirectoryService directory, SellerAddressRepository sellerAddresses,
       @Value("${services.internal.token:}") String internalToken) {
     this.directory = directory;
+    this.sellerAddresses = sellerAddresses;
     this.internalToken = internalToken;
   }
 
@@ -52,6 +56,20 @@ public class InternalDirectoryController {
       @RequestHeader(value="X-Internal-Service-Token", required=false) String token) {
     authorize(token);
     return directory.adminNotificationRecipients();
+  }
+
+  @GetMapping("/sellers/{sellerId}/pickup-addresses/{addressId}")
+  public UserDirectoryDtos.SellerPickupAddress sellerPickupAddress(
+      @RequestHeader(value="X-Internal-Service-Token", required=false) String token,
+      @PathVariable UUID sellerId, @PathVariable UUID addressId) {
+    authorize(token);
+    var address = sellerAddresses.findByIdAndSellerProfile_Id(addressId, sellerId)
+      .filter(a -> a.getAddressType() == SellerAddressType.WAREHOUSE || a.getAddressType() == SellerAddressType.BUSINESS)
+      .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Seller pickup address not found."));
+    return new UserDirectoryDtos.SellerPickupAddress(address.getId(), address.getSellerId(),
+      address.getContactName(), address.getContactPhoneE164(), address.getCountryCode(),
+      address.getPostalCode(), address.getRegion(), address.getCity(), address.getDistrict(),
+      address.getWard(), address.getAddressLine1(), address.getAddressLine2());
   }
 
   private void authorize(String supplied) {
