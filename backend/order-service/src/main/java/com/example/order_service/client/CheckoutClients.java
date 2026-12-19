@@ -126,9 +126,12 @@ public class CheckoutClients {
   }
 
   public void restock(UUID inventoryId, long quantity, String key) {
+    restock(inventoryId, quantity, key, "Order cancelled before carrier pickup");
+  }
+
+  public void restock(UUID inventoryId, long quantity, String key, String reason) {
     requireInventoryToken();
-    var body = Map.of("onHandDelta", quantity, "reason", "Order cancelled before carrier pickup",
-      "idempotencyKey", key);
+    var body = Map.of("onHandDelta", quantity, "reason", reason, "idempotencyKey", key);
     try { product.post().uri("/api/v1/inventories/{id}/adjustments", inventoryId)
       .headers(h -> h.setBearerAuth(inventoryToken)).body(body).retrieve().toBodilessEntity(); }
     catch (RestClientResponseException ex) { throw upstream(ex); }
