@@ -16,9 +16,11 @@ export default function CustomerOrdersPage(){
   let cancelled=false;
   const list=orders.data?.content||[];
   Promise.all(list.map(async order=>{
+   const needsTracking=["CONFIRMED","PACKING","READY","PICKUP","COMPLETED","RETURN","CANT_DELIVER"].includes(order.status);
+   const needsReasons=order.status==="CANT_DELIVER";
    const [shipmentResult,reasonResult]=await Promise.allSettled([
-    api.shipping.get("/shipments/orders/"+order.id),
-    api.order.get("/orders/"+order.id+"/cant-deliver-reasons")
+    needsTracking?api.shipping.get("/shipments/orders/"+order.id):Promise.resolve(null),
+    needsReasons?api.order.get("/orders/"+order.id+"/cant-deliver-reasons"):Promise.resolve([])
    ]);
    return {
     id:order.id,
