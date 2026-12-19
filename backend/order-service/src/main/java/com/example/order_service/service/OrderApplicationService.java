@@ -175,6 +175,10 @@ public class OrderApplicationService {
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     if ("CANCELLED".equals(order.getStatus())) return response(order);
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (order.getMasterOrderId() != null && OrderStatus.PROCESSING == current) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "This seller order belongs to a checkout Saga still processing. Cancel the whole checkout via /api/v1/checkouts/{masterOrderId}/cancel.");
+    }
     if (!current.allowsCustomerCancellation())
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
     if (clients.shipmentPickedUp(orderId))
