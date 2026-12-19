@@ -2,11 +2,15 @@ package com.example.shipping_service.controller;
 import com.example.shipping_service.client.UserServiceMembershipClient;
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
+import com.example.shipping_service.service.ShipmentStatusService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
@@ -17,9 +21,25 @@ import org.springframework.web.server.ResponseStatusException;
 public class ShipmentOperationsController {
  private final ShipmentRepository shipments;
  private final UserServiceMembershipClient membershipClient;
- public ShipmentOperationsController(ShipmentRepository shipments, UserServiceMembershipClient membershipClient) {
-  this.shipments=shipments; this.membershipClient=membershipClient;
+ private final ShipmentStatusService statusService;
+ public ShipmentOperationsController(ShipmentRepository shipments, UserServiceMembershipClient membershipClient, ShipmentStatusService statusService) {
+  this.shipments=shipments; this.membershipClient=membershipClient; this.statusService=statusService;
  }
+ @PatchMapping("/{orderId}/status")
+ public ShipmentSummary updateStatus(@PathVariable UUID orderId, @Valid @RequestBody AdminStatusRequest request) {
+  var auth=SecurityContextHolder.getContext().getAuthentication();
+  if(auth==null||auth.getAuthorities().stream().noneMatch(a->"ROLE_ADMIN".equals(a.getAuthority())))
+   throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Admin access is required.");
+  if(!(auth instanceof JwtAuthenticationToken jwt))
+   throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Authenticated admin JWT is required.");
+  UUID adminId;
+  try { adminId=UUID.fromString(jwt.getToken().getSubject()); }
+  catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid admin subject.");}
+  ShipmentEntity updated=statusService.updateByAdmin(orderId,request.status().trim().toUpperCase(java.util.Locale.ROOT),
+    request.reasonCode(),request.reasonDescription(),request.note(),adminId);
+  return ShipmentSummary.from(updated);
+ }
+ public record AdminStatusRequest(@NotBlank String status,String reasonCode,String reasonDescription,String note) {}
  @GetMapping
  public List<ShipmentSummary> list(){
   var auth=SecurityContextHolder.getContext().getAuthentication();
