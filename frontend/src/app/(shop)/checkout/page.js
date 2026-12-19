@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import {
   Alert,
@@ -204,14 +204,14 @@ export default function CheckoutPage() {
     setQuoteBusy(false);
   }
 
-  async function removeCheckedOutItems(skuIds) {
+  const removeCheckedOutItems = useCallback(async (skuIds) => {
     try {
       await Promise.all(skuIds.map((skuId) => api.order.delete("/cart/items/" + skuId)));
       await cartQuery.reload();
     } catch {
       // The checkout is durable; cart cleanup is best-effort.
     }
-  }
+  }, [cartQuery.reload]);
 
   async function placeCheckout() {
     setSaving(true);
@@ -294,7 +294,7 @@ export default function CheckoutPage() {
       stopped = true;
       if (timer) window.clearTimeout(timer);
     };
-  }, [checkout?.id, checkout?.status, checkoutSkuIds]);
+  }, [checkout?.id, checkout?.status, checkoutSkuIds, removeCheckedOutItems]);
 
   async function cancelCheckout() {
     if (!checkout?.id || !isProcessing) return;
