@@ -62,9 +62,11 @@ class CheckoutSagaRecoveryServiceTest {
     when(steps.findById(stepId)).thenReturn(Optional.of(step));
     when(logs.existsById(any(UUID.class))).thenReturn(false);
     when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
+    ObjectMapper json = mock(ObjectMapper.class);
+    when(json.writeValueAsString(any())).thenReturn("{}");
 
     CheckoutSagaRecoveryService recovery = new CheckoutSagaRecoveryService(
-        sagas, steps, logs, transitions, jdbc, new ObjectMapper());
+        sagas, steps, logs, transitions, jdbc, json);
     recovery.retryFailedCompensations();
 
     assertEquals(SagaStatus.COMPENSATING.name(), saga.getStatus());
