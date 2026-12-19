@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientResponseException;
 
 @Service
 public class ShipmentCreationService {
@@ -68,11 +69,18 @@ public class ShipmentCreationService {
       results.created(shipmentId, response.path("data").path("order_code").asString());
     } catch (InvalidShipmentException ex) {
       results.failed(shipmentId, ex.code, ex.getMessage(), ex.responsibleParty);
+    } catch (RestClientResponseException ex) {
+      if (ex.getStatusCode().is4xxClientError()) {
+        results.failed(shipmentId, "GHN_HTTP_" + ex.getStatusCode().value(),
+            ex.getResponseBodyAsString().isBlank() ? "GHN rejected shipment creation." : ex.getResponseBodyAsString(), "CARRIER");
+      } else {
+        log.warn("GHN returned a transient server error for shipment {}; it will be retried.", shipmentId, ex);
+      }
     } catch (ResponseStatusException ex) {
       // Configuration or trusted-directory errors are actionable and must not
       // be retried indefinitely as if GHN had a transient network outage.
-      results.failed(shipmentId, "PICKUP_DIRECTORY_UNAVAILABLE",
-          ex.getReason() == null ? "Could not read the seller pickup address." : ex.getReason(), "PLATFORM");
+      results.failed(shipmentId, "SELLER_PICKUP_ADDRESS_UNAVAILABLE",
+          ex.getReason() == null ? "Could not read the seller pickup address." : ex.getReason(), ex.getStatusCode().value() == 422 ? "SELLER" : "PLATFORM");
     } catch (Exception ex) {
       // A timeout can occur after GHN accepted the order. Keep CREATE_PENDING
       // and retry with the same client_order_code (shipment UUID), which GHN
