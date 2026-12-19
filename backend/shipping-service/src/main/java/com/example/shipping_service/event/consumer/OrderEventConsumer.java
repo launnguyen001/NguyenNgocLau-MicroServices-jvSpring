@@ -3,10 +3,9 @@ package com.example.shipping_service.event.consumer;
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
 import com.example.shipping_service.service.ShipmentCreationService;
+import com.example.shipping_service.service.ShipmentCancellationService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import java.time.Instant;
-import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,10 +17,12 @@ public class OrderEventConsumer {
   private static final Logger log = LoggerFactory.getLogger(OrderEventConsumer.class);
   private final ShipmentRepository shipments;
   private final ShipmentCreationService creation;
+  private final ShipmentCancellationService cancellations;
   private final ObjectMapper json;
 
-  public OrderEventConsumer(ShipmentRepository shipments, ShipmentCreationService creation, ObjectMapper json) {
-    this.shipments = shipments; this.creation = creation; this.json = json;
+  public OrderEventConsumer(ShipmentRepository shipments, ShipmentCreationService creation,
+      ShipmentCancellationService cancellations, ObjectMapper json) {
+    this.shipments = shipments; this.creation = creation; this.cancellations = cancellations; this.json = json;
   }
 
   /**
@@ -76,12 +77,6 @@ public class OrderEventConsumer {
   public void orderCancelled(String payload) throws Exception {
     JsonNode envelope = json.readTree(payload);
     UUID orderId = UUID.fromString(envelope.path("payload").path("orderId").asString());
-    for (ShipmentEntity shipment : shipments.findByOrderId(orderId)) {
-      if (!Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURNED", "CREATED").contains(shipment.getStatus())) {
-        shipment.setStatus("CANCELLED");
-        shipment.setUpdatedAt(Instant.now());
-        shipments.save(shipment);
-      }
-    }
+    cancellations.cancelFromOrderEvent(orderId);
   }
 }
