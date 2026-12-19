@@ -54,8 +54,7 @@ public class CarrierStatusService {
         && !"CANCELLED".equals(next)) {
       publishStatus(shipment, "CREATED", now);
     }
-    if (Set.of("DELIVERED", "RETURNED").contains(next)
-        && !Set.of("PICKED_UP", "IN_TRANSIT").contains(current)) {
+    if (Set.of("DELIVERED", "RETURNED").contains(next) && !"PICKED_UP".equals(current)) {
       publishStatus(shipment, "PICKED_UP", now);
     }
 
