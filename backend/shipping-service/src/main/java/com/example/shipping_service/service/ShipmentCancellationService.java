@@ -33,10 +33,9 @@ public class ShipmentCancellationService {
     return true;
   }
 
-  public void cancelFromOrderEvent(UUID orderId) {
+  public void cancelFromOrderEvent(UUID orderId, UUID customerId) {
     for (ShipmentEntity shipment : shipments.findByOrderId(orderId)) cancelOne(shipment);
-    shipments.findByOrderId(orderId).stream().findFirst()
-        .ifPresent(shipment -> recordCancellation(orderId, shipment.getCustomerId()));
+    recordCancellation(orderId, customerId);
   }
 
   public boolean isOrderCancelled(UUID orderId) {
