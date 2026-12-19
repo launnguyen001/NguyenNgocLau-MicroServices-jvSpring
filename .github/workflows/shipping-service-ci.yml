@@ -7,6 +7,7 @@ on:
       - "backend/shipping-service/**"
       - "backend/order-service/src/main/java/**"
       - "backend/user-service/src/main/java/**"
+      - "frontend/**"
       - ".github/workflows/shipping-service-ci.yml"
   pull_request:
     branches: [main, user]
@@ -67,3 +68,19 @@ jobs:
           cache-dependency-path: backend/${{ matrix.service }}/pom.xml
       - name: Compile service and test sources
         run: mvn -B -f backend/${{ matrix.service }}/pom.xml -DskipTests package
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Lint frontend
+        run: npm run lint --prefix frontend
+      - name: Build frontend
+        run: npm run build --prefix frontend
