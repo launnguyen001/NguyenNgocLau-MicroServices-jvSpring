@@ -41,7 +41,7 @@ public class ShippingConfig {
   }
   @Bean SecurityFilterChain shippingSecurity(HttpSecurity http, JwtAuthenticationConverter shippingJwtConverter) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-      .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/api/v1/shipping/webhooks/**").permitAll()
+      .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health").permitAll()
         .requestMatchers(HttpMethod.POST, "/api/v1/shipments/orders/*/cancel").permitAll()
         .anyRequest().authenticated())
       .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(shippingJwtConverter))).build();
