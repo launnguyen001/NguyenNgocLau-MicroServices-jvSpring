@@ -34,8 +34,10 @@ public class OrderPersistence {
   }
   @Transactional
   public void markShippingStatus(UUID orderId, String shipmentStatus) {
+    // Transit is not proof of carrier handover. The customer-visible PICKUP
+    // state is entered only from GHN's explicit "picked" callback.
     String next = switch (shipmentStatus) {
-      case "PICKED_UP", "IN_TRANSIT" -> "PICKUP";
+      case "PICKED_UP" -> "PICKUP";
       case "DELIVERED" -> "COMPLETED";
       case "RETURNED" -> "RETURN";
       default -> null;
