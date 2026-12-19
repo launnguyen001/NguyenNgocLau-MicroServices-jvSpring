@@ -16,6 +16,7 @@ const FILTERS = [
   { value: "PACKING", label: "Đang đóng gói" },
   { value: "READY", label: "Sẵn sàng bàn giao" },
   { value: "PICKUP", label: "Đã lấy hàng" },
+  { value: "IN_TRANSIT", label: "Đang vận chuyển" },
   { value: "CANT_DELIVER", label: "Không thể giao" },
   { value: "CANCELLED", label: "Đã hủy" },
   { value: "COMPLETED", label: "Đã giao" },
@@ -54,10 +55,46 @@ export default function AdminOrdersPage() {
     }
   }
 
+  async function updateShipment(shipment, nextStatus) {
+    let reasonCode = "";
+    let reasonDescription = "";
+    if (nextStatus === "CANT_DELIVER") {
+      reasonCode = window.prompt("Mã lý do không thể giao (ví dụ: CUSTOMER_UNREACHABLE):") || "";
+      if (!reasonCode.trim()) return;
+      reasonDescription = window.prompt("Mô tả lý do không thể giao:") || "";
+      if (!reasonDescription.trim()) return;
+    }
+    const labels = {
+      PICKED_UP: "xác nhận đã tiếp nhận hàng",
+      IN_TRANSIT: "xác nhận đang vận chuyển",
+      DELIVERED: "xác nhận giao hàng thành công",
+      CANT_DELIVER: "xác nhận không thể giao và giải phóng tồn kho",
+    };
+    if (!window.confirm(`Admin ${labels[nextStatus]} cho đơn #${shipment.orderId.slice(0, 8)}?`)) return;
+    setBusy(shipment.orderId);
+    setNotice(null);
+    try {
+      await api.shipping.patch(`/shipments/operations/${shipment.orderId}/status`, {
+        status: nextStatus,
+        reasonCode: reasonCode.trim() || null,
+        reasonDescription: reasonDescription.trim() || null,
+        note: "Cập nhật bởi Admin trên trang quản trị vận chuyển",
+      });
+      setNotice({ tone: "success", message: nextStatus === "CANT_DELIVER"
+        ? "Đã ghi nhận CANT_DELIVER. Order Service sẽ xử lý release/restock inventory."
+        : "Đã cập nhật trạng thái vận chuyển: " + nextStatus });
+      await Promise.all([orders.reload(), shipping.reload()]);
+    } catch (error) {
+      setNotice({ tone: "danger", message: error.message });
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <div>
       <PageHeader eyebrow="Quản trị marketplace" title="Đơn hàng & vận chuyển"
-        description="Theo dõi toàn bộ đơn hàng, hỗ trợ xác nhận/hủy ở cấp quản trị. Trạng thái vận chuyển vẫn do GHN webhook và Shipping Service quyết định." />
+        description="Theo dõi đơn hàng. Seller xử lý xác nhận và đóng gói; Admin trực tiếp cập nhật các mốc vận chuyển trong Shipping Service." />
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {(orders.error || shipping.error) && <Alert tone="danger" className="mt-5">{orders.error?.message || shipping.error?.message}</Alert>}
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
@@ -110,14 +147,29 @@ export default function AdminOrdersPage() {
       </Card>
 
       <Card className="mt-5 overflow-hidden">
-        <div className="border-b border-slate-100 p-4"><h2 className="font-bold">Shipment toàn marketplace</h2><p className="mt-1 text-xs text-slate-500">Dữ liệu tracking chỉ đọc; không chỉnh sửa carrier status từ màn hình quản trị đơn.</p></div>
+        <div className="border-b border-slate-100 p-4"><h2 className="font-bold">Điều phối vận chuyển toàn marketplace</h2><p className="mt-1 text-xs text-slate-500">GHN chỉ cung cấp báo giá. Admin cập nhật PICKED_UP, IN_TRANSIT, DELIVERED hoặc CANT_DELIVER tại đây.</p></div>
         <NanoReveal
           loading={shipping.loading}
           className="p-4"
           label="Đang tải shipment…"
           skeleton={<AdminTableSkeleton rows={3} cols={4} compactBanner label="Đang tải shipment…" />}
         >
-        {shipping.data?.length ? <div className="-m-4 divide-y divide-slate-100">{shipping.data.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Seller {item.sellerId} · {formatDateTime(item.updatedAt)}</div>{item.carrierOrderCode&&<div className="mt-1 text-xs text-slate-700">Mã vận đơn: <span className="font-mono">{item.carrierOrderCode}</span></div>}{item.createFailureDescription&&<div className="mt-1 text-xs text-rose-700">{item.createFailureDescription}</div>}</div><div className="flex items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} /></div></div>)}</div>
+        {shipping.data?.length ? <div className="-m-4 divide-y divide-slate-100">{shipping.data.map(item => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><b>{item.provider} · #{item.id.slice(0, 8)}</b><div className="mt-1 text-xs text-slate-500">Order {item.orderId} · Seller {item.sellerId} · {formatDateTime(item.updatedAt)}</div>{item.carrierOrderCode&&<div className="mt-1 text-xs text-slate-700">Mã vận đơn: <span className="font-mono">{item.carrierOrderCode}</span></div>}{item.createFailureDescription&&<div className="mt-1 text-xs text-rose-700">{item.createFailureDescription}</div>}</div><div className="flex flex-wrap items-center gap-3"><span className="text-sm">{formatMoney(item.shippingFee, "VND")}</span><StatusBadge status={item.status} />
+                <div className="flex flex-wrap gap-2">
+                  {item.status === "READY_FOR_HANDOVER" && <>
+                    <button className="btn btn-primary btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "PICKED_UP")}>Đã tiếp nhận hàng</button>
+                    <button className="btn btn-danger btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "CANT_DELIVER")}>Không thể giao</button>
+                  </>}
+                  {item.status === "PICKED_UP" && <>
+                    <button className="btn btn-primary btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "IN_TRANSIT")}>Đang vận chuyển</button>
+                    <button className="btn btn-danger btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "CANT_DELIVER")}>Không thể giao</button>
+                  </>}
+                  {item.status === "IN_TRANSIT" && <>
+                    <button className="btn btn-primary btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "DELIVERED")}>Đã giao thành công</button>
+                    <button className="btn btn-danger btn-sm" disabled={busy === item.orderId} onClick={() => updateShipment(item, "CANT_DELIVER")}>Không thể giao</button>
+                  </>}
+                </div>
+              </div></div>)}</div>
           : <div className="p-1"><EmptyState title="Chưa có shipment" /></div>}
         </NanoReveal>
       </Card>
