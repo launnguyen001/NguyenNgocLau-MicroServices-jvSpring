@@ -50,8 +50,8 @@ public class ShipmentStatusService {
     Instant now = Instant.now();
     shipment.setStatus(target);
     if ("CANT_DELIVER".equals(target)) {
-      shipment.setCreateFailureCode(trim(reasonCode, 80));
-      shipment.setCreateFailureDescription(trim(reasonDescription, 2000));
+      shipment.setFailureReasonCode(trim(reasonCode, 80));
+      shipment.setFailureReasonDescription(trim(reasonDescription, 2000));
     }
     shipment.setUpdatedAt(now);
     shipments.saveAndFlush(shipment);
