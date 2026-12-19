@@ -123,7 +123,7 @@ export default function SellerOrdersPage() {
                   </>}
                   {order.status === "CONFIRMED" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "PACKING")}>Bắt đầu đóng gói</button>}
                   {order.status === "PACKING" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "READY")}>Sẵn sàng bàn giao</button>}
-                  {["CONFIRMED","PACKING","READY","CANT_DELIVER"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>}
+                  {["CONFIRMED","PACKING","READY"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>}
                 </div>
               </div>
             </article>)}
