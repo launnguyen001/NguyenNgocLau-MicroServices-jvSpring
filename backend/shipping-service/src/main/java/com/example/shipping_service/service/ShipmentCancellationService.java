@@ -1,6 +1,5 @@
 package com.example.shipping_service.service;
 
-import com.example.shipping_service.client.CarrierQuoteClient;
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
 import java.time.Instant;
@@ -9,28 +8,23 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 @Service
 public class ShipmentCancellationService {
-  private static final Set<String> CARRIER_PICKED_OR_LATER =
-      Set.of("PICKED_UP", "IN_TRANSIT", "RETURNING", "DELIVERED", "RETURNED");
+  private static final Set<String> PICKED_OR_TERMINAL =
+      Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANT_DELIVER");
   private final ShipmentRepository shipments;
-  private final CarrierQuoteClient carrier;
   private final JdbcTemplate jdbc;
 
-  public ShipmentCancellationService(ShipmentRepository shipments, CarrierQuoteClient carrier, JdbcTemplate jdbc) {
-    this.shipments = shipments; this.carrier = carrier; this.jdbc = jdbc;
+  public ShipmentCancellationService(ShipmentRepository shipments, JdbcTemplate jdbc) {
+    this.shipments = shipments;
+    this.jdbc = jdbc;
   }
 
   public boolean cancelForCustomer(UUID orderId, UUID customerId) {
     List<ShipmentEntity> rows = shipments.findByOrderId(orderId);
-    // This method is called only by the trusted Order Service. Record a
-    // tombstone even before confirmation reaches Shipping to close the
-    // cross-topic order.confirmed/order.cancelled race.
     for (ShipmentEntity shipment : rows) {
-      if (!customerId.equals(shipment.getCustomerId())) return false;
-      if (!cancelOne(shipment)) return false;
+      if (!customerId.equals(shipment.getCustomerId()) || !cancelOne(shipment)) return false;
     }
     recordCancellation(orderId, customerId);
     return true;
@@ -56,15 +50,7 @@ public class ShipmentCancellationService {
   private boolean cancelOne(ShipmentEntity shipment) {
     String status = shipment.getStatus();
     if ("CANCELLED".equals(status)) return true;
-    if (CARRIER_PICKED_OR_LATER.contains(status)) return false;
-
-    if ("CREATED".equals(status)) {
-      if (shipment.getCarrierOrderCode() == null || shipment.getCarrierOrderCode().isBlank()) return false;
-      JsonNode response = carrier.cancelShipment(shipment.getCarrierOrderCode());
-      if (response == null || response.path("code").asInt() != 200
-          || !response.path("data").isArray() || response.path("data").size() == 0
-          || !response.path("data").get(0).path("result").asBoolean(false)) return false;
-    }
+    if (PICKED_OR_TERMINAL.contains(status)) return false;
     shipment.setStatus("CANCELLED");
     shipment.setUpdatedAt(Instant.now());
     shipments.save(shipment);
