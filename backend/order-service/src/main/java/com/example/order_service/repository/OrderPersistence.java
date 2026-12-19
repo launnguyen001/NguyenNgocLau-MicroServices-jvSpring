@@ -37,19 +37,20 @@ public class OrderPersistence {
   public void markShippingStatus(UUID orderId, String shipmentStatus, String reasonCode,
       String reasonDescription, String responsibleParty) {
     String next = switch (shipmentStatus) {
-      case "CREATED" -> "PACKING";
       case "PICKED_UP" -> "PICKUP";
+      case "IN_TRANSIT" -> "IN_TRANSIT";
       case "DELIVERED" -> "COMPLETED";
+      case "CANT_DELIVER", "CREATE_FAILED" -> "CANT_DELIVER";
       case "RETURNING", "RETURNED" -> "RETURN";
-      case "CREATE_FAILED" -> "CANT_DELIVER";
       default -> null;
     };
     if (next == null) return;
     String eligible = switch (next) {
-      case "PACKING" -> "('CONFIRMED','PACKING','CANT_DELIVER')";
-      case "PICKUP" -> "('PACKING','READY','PICKUP')";
-      case "COMPLETED", "RETURN" -> "('PICKUP')";
-      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY')";
+      case "PICKUP" -> "('READY','PICKUP')";
+      case "IN_TRANSIT" -> "('PICKUP','IN_TRANSIT')";
+      case "COMPLETED" -> "('IN_TRANSIT')";
+      case "RETURN" -> "('PICKUP','IN_TRANSIT')";
+      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP','IN_TRANSIT')";
       default -> "()";
     };
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
@@ -65,8 +66,8 @@ public class OrderPersistence {
           "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
         uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
         responsibleParty == null || responsibleParty.isBlank() ? "PLATFORM" : responsibleParty,
-        reasonCode == null || reasonCode.isBlank() ? "SHIPMENT_CREATE_FAILED" : reasonCode,
-        reasonDescription == null || reasonDescription.isBlank() ? "Carrier rejected shipment creation." : reasonDescription);
+        reasonCode == null || reasonCode.isBlank() ? "ADMIN_CANT_DELIVER" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Admin confirmed that this shipment cannot be delivered." : reasonDescription);
     }
   }
   private void resolveDeliveryReasons(UUID orderId, String action) {
