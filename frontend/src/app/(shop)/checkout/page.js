@@ -240,8 +240,10 @@ export default function CheckoutPage() {
       } else if (latest.status === "FAILED" || latest.status === "CANCELLED") {
         clearPersistedCheckout();
       }
-    }).catch(() => {
-      if (!stopped) clearPersistedCheckout();
+    }).catch((error) => {
+      if (stopped) return;
+      if (error?.status === 404) clearPersistedCheckout();
+      else setMessage("Chưa thể khôi phục trạng thái checkout. Hãy thử tải lại trang khi backend sẵn sàng.");
     });
     return () => { stopped = true; };
   }, [session?.userId, cartQuery.loading, checkout, removeCheckedOutItems, clearPersistedCheckout]);
