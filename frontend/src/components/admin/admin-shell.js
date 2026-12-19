@@ -29,7 +29,7 @@ const NAV_GROUPS = [
       { href: "/admin/inventory", label: "Tồn kho", icon: "layers" },
       { href: "/admin/reservations", label: "Reservation", icon: "calendar" },
       { href: "/admin/reviews", label: "Đánh giá", icon: "star" },
-      { href: "/admin/orders", label: "Đơn hàng", icon: "shopping-bag" },
+      { href: "/admin/orders", label: "Đơn hàng", icon: "box" },
       { href: "/admin/shipments", label: "Quản lý vận chuyển", icon: "truck" },
       { href: "/admin/kafka", label: "Kafka broker", icon: "database" },
     ],
