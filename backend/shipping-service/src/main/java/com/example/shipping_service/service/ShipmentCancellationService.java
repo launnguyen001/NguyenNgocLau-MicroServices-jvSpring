@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class ShipmentCancellationService {
   private static final Set<String> CARRIER_PICKED_OR_LATER =
-      Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "RETURNED");
+      Set.of("PICKED_UP", "IN_TRANSIT", "RETURNING", "DELIVERED", "RETURNED");
   private final ShipmentRepository shipments;
   private final CarrierQuoteClient carrier;
   private final JdbcTemplate jdbc;
