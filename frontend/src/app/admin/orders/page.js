@@ -46,7 +46,7 @@ export default function AdminOrdersPage() {
     setNotice(null);
     try {
       await api.order.patch(`/orders/operations/admin/${order.id}/status`, { status: nextStatus });
-      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn hàng. Shipping đang tạo vận đơn GHN." : nextStatus === "READY" ? "Đã đánh dấu sẵn sàng bàn giao." : "Đã hủy đơn và đồng bộ xử lý tồn kho." });
+      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn hàng; Seller có thể bắt đầu đóng gói." : nextStatus === "READY" ? "Đã đánh dấu sẵn sàng bàn giao cho Admin." : "Đã hủy đơn và đồng bộ xử lý tồn kho." });
       await Promise.all([orders.reload(), shipping.reload()]);
     } catch (error) {
       setNotice({ tone: "danger", message: error.message });
