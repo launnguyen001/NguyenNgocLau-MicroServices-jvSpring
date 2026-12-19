@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminOrdersSkeleton, AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
 import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
@@ -27,6 +27,7 @@ export default function SellerOrdersPage() {
   const { seller } = useSeller();
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
+  const [statusHistory, setStatusHistory] = useState({});
   const [status, setStatus] = useState("");
   const [keyword, setKeyword] = useState("");
   const orders = useAsync(
@@ -39,6 +40,15 @@ export default function SellerOrdersPage() {
     [seller?.id],
     Boolean(seller?.id),
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all((orders.data?.content || []).map(async order => {
+      try { return [order.id, await api.order.get("/orders/" + order.id + "/status-history")]; }
+      catch { return [order.id, []]; }
+    })).then(entries => { if (!cancelled) setStatusHistory(Object.fromEntries(entries)); });
+    return () => { cancelled = true; };
+  }, [orders.data]);
 
   const visibleOrders = useMemo(() => {
     const content = orders.data?.content || [];
@@ -59,11 +69,19 @@ export default function SellerOrdersPage() {
 
   async function updateOrder(order, nextStatus) {
     const action = nextStatus === "CONFIRMED" ? "xác nhận" : nextStatus === "PACKING" ? "bắt đầu đóng gói" : nextStatus === "READY" ? "đánh dấu sẵn sàng bàn giao" : "hủy";
+    let reasonCode = null;
+    let reasonDescription = null;
+    if (nextStatus === "CANCELLED") {
+      reasonCode = window.prompt("Mã lý do từ chối/hủy đơn (ví dụ: SELLER_OUT_OF_STOCK):") || "";
+      if (!reasonCode.trim()) return;
+      reasonDescription = window.prompt("Mô tả lý do hủy đơn:") || "";
+      if (!reasonDescription.trim()) return;
+    }
     if (!window.confirm(`Anh/chị xác nhận ${action} đơn #${order.id.slice(0, 8)}? Thao tác sẽ cập nhật tồn kho tương ứng.`)) return;
     setBusy(order.id);
     setNotice(null);
     try {
-      await api.order.patch(`/orders/operations/${order.id}/status`, { status: nextStatus });
+      await api.order.patch(`/orders/operations/${order.id}/status`, { status: nextStatus, reasonCode, reasonDescription });
       setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn. Hãy bắt đầu đóng gói khi sẵn sàng." : nextStatus === "PACKING" ? "Đơn hàng đã chuyển sang trạng thái đang đóng gói." : nextStatus === "READY" ? "Đã báo hàng sẵn sàng; Admin sẽ tiếp nhận và cập nhật các mốc vận chuyển." : "Đã hủy đơn và xử lý reservation tồn kho." });
       await Promise.all([orders.reload(), shipping.reload()]);
     } catch (error) {
@@ -127,6 +145,7 @@ export default function SellerOrdersPage() {
                   {["CONFIRMED","PACKING","READY"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>}
                 </div>
               </div>
+              {statusHistory[order.id]?.length>0&&<div className="mt-4 rounded-xl border border-slate-200 p-3"><b className="text-xs">Lịch sử trạng thái</b><ol className="mt-2 space-y-2">{statusHistory[order.id].map((entry,index)=><li key={index} className="border-l-2 border-slate-200 pl-3 text-xs"><b>{entry.fromStatus||"—"} → {entry.toStatus}</b><div className="text-slate-500">{entry.actorType} · {entry.eventType} · {formatDateTime(entry.createdAt)}</div>{entry.note&&<p className="text-slate-600">{entry.note}</p>}</li>)}</ol></div>}
             </article>)}
           </div> : <div><EmptyState title="Không có đơn phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm." /></div>}
         </NanoReveal>

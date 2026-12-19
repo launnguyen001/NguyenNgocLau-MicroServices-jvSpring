@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AdminOrdersSkeleton, AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
 import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { useAsync } from "@/lib/hooks";
@@ -30,8 +30,18 @@ export default function AdminOrdersPage() {
   const [keyword, setKeyword] = useState("");
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
+  const [statusHistory, setStatusHistory] = useState({});
   const orders = useAsync(() => api.order.get(qs("/orders/operations", { page, size: 50 })), [page]);
   const shipping = useAsync(() => api.shipping.get("/shipments/operations"), []);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all((orders.data?.content || []).map(async order => {
+      try { return [order.id, await api.order.get("/orders/" + order.id + "/status-history")]; }
+      catch { return [order.id, []]; }
+    })).then(entries => { if (!cancelled) setStatusHistory(Object.fromEntries(entries)); });
+    return () => { cancelled = true; };
+  }, [orders.data]);
+
   const visibleOrders = useMemo(() => (orders.data?.content || []).filter(order => {
     if (status && order.status !== status) return false;
     const q = keyword.trim().toLowerCase();
@@ -42,11 +52,19 @@ export default function AdminOrdersPage() {
 
   async function updateOrder(order, nextStatus) {
     const action = nextStatus === "CONFIRMED" ? "xác nhận" : nextStatus === "READY" ? "đánh dấu sẵn sàng bàn giao" : "hủy";
+    let reasonCode = null;
+    let reasonDescription = null;
+    if (nextStatus === "CANCELLED") {
+      reasonCode = window.prompt("Mã lý do hủy đơn (ví dụ: ADMIN_POLICY):") || "";
+      if (!reasonCode.trim()) return;
+      reasonDescription = window.prompt("Mô tả lý do hủy đơn:") || "";
+      if (!reasonDescription.trim()) return;
+    }
     if (!window.confirm(`Admin xác nhận ${action} đơn #${order.id.slice(0, 8)}? Hệ thống sẽ commit/release/restock tồn kho tương ứng.`)) return;
     setBusy(order.id);
     setNotice(null);
     try {
-      await api.order.patch(`/orders/operations/admin/${order.id}/status`, { status: nextStatus });
+      await api.order.patch(`/orders/operations/admin/${order.id}/status`, { status: nextStatus, reasonCode, reasonDescription });
       setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn hàng; Seller có thể bắt đầu đóng gói." : nextStatus === "READY" ? "Đã đánh dấu sẵn sàng bàn giao cho Admin." : "Đã hủy đơn và đồng bộ xử lý tồn kho." });
       await Promise.all([orders.reload(), shipping.reload()]);
     } catch (error) {

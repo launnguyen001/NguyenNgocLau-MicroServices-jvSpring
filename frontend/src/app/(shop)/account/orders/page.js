@@ -11,6 +11,7 @@ export default function CustomerOrdersPage(){
  const [busy,setBusy]=useState("");
  const [shipments,setShipments]=useState({});
  const [deliveryReasons,setDeliveryReasons]=useState({});
+ const [statusHistory,setStatusHistory]=useState({});
  const orders=useAsync(()=>api.order.get(qs("/orders",{page:0,size:100})),[session?.userId],Boolean(session?.userId));
  useEffect(()=>{
   let cancelled=false;
@@ -18,19 +19,22 @@ export default function CustomerOrdersPage(){
   Promise.all(list.map(async order=>{
    const needsTracking=["CONFIRMED","PACKING","READY","PICKUP","IN_TRANSIT","COMPLETED","RETURN","CANT_DELIVER"].includes(order.status);
    const needsReasons=["CANT_DELIVER","RETURN"].includes(order.status);
-   const [shipmentResult,reasonResult]=await Promise.allSettled([
+   const [shipmentResult,reasonResult,historyResult]=await Promise.allSettled([
     needsTracking?api.shipping.get("/shipments/orders/"+order.id):Promise.resolve(null),
-    needsReasons?api.order.get("/orders/"+order.id+"/cant-deliver-reasons"):Promise.resolve([])
+    needsReasons?api.order.get("/orders/"+order.id+"/cant-deliver-reasons"):Promise.resolve([]),
+    api.order.get("/orders/"+order.id+"/status-history")
    ]);
    return {
     id:order.id,
     shipment:shipmentResult.status==="fulfilled"?shipmentResult.value:null,
-    reasons:reasonResult.status==="fulfilled"?reasonResult.value:[]
+    reasons:reasonResult.status==="fulfilled"?reasonResult.value:[],
+    history:historyResult.status==="fulfilled"?historyResult.value:[]
    };
   })).then(results=>{
    if(cancelled)return;
    setShipments(Object.fromEntries(results.map(item=>[item.id,item.shipment])));
    setDeliveryReasons(Object.fromEntries(results.map(item=>[item.id,item.reasons])));
+   setStatusHistory(Object.fromEntries(results.map(item=>[item.id,item.history])));
   });
   return ()=>{cancelled=true;};
  },[orders.data]);
@@ -53,8 +57,16 @@ export default function CustomerOrdersPage(){
      {["PENDING","CONFIRMED","PACKING","READY"].includes(order.status)&&<Button className="mt-3 w-full" variant="danger" size="sm" loading={busy===order.id} onClick={()=>cancel(order)}>Hủy đơn hàng</Button>}
      {shipments[order.id]?.status&&<p className="mt-3 text-xs text-slate-600">Trạng thái vận chuyển do Admin cập nhật: <b>{shipments[order.id].status}</b></p>}
      {deliveryReasons[order.id]?.length>0&&<div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-      <b>Lý do không thể giao hàng</b>
-      {deliveryReasons[order.id].map(reason=><p key={reason.id} className="mt-1">{reason.reasonDescription} · Mã: {reason.reasonCode} · Trách nhiệm: {reason.responsibleParty}</p>)}
+      <b>Lý do hủy / không thể giao hàng</b>
+      {deliveryReasons[order.id].map(reason=><p key={reason.id} className="mt-1">{reason.reasonDescription} · Mã: {reason.reasonCode} · Trách nhiệm: {reason.responsibleParty} · Xử lý: {reason.resolutionStatus}</p>)}
+     </div>}
+     {statusHistory[order.id]?.length>0&&<div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+      <b className="text-xs text-slate-800">Lịch sử trạng thái</b>
+      <ol className="mt-2 space-y-2">{statusHistory[order.id].map((entry,index)=><li key={index} className="border-l-2 border-slate-200 pl-3 text-xs">
+       <div className="font-semibold text-slate-800">{entry.fromStatus||"—"} → {entry.toStatus}</div>
+       <div className="text-slate-500">{entry.actorType} · {entry.eventType} · {formatDateTime(entry.createdAt)}</div>
+       {entry.note&&<p className="mt-1 text-slate-600">{entry.note}</p>}
+      </li>)}</ol>
      </div>}
      {["PICKUP","IN_TRANSIT","COMPLETED","CANT_DELIVER","RETURN"].includes(order.status)&&<p className="mt-3 text-xs text-slate-500">Đơn đã qua giai đoạn có thể hủy hoặc đã kết thúc; không thể hủy ở trạng thái này.</p>}
     </div></div>
