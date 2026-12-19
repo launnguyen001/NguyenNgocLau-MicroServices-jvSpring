@@ -34,7 +34,7 @@ public class ShipmentQueryController {
 
   @GetMapping("/{orderId}/picked-up")
   public Map<String,Boolean> pickedUp(@PathVariable UUID orderId){
-    return Map.of("pickedUp",shipments.existsByOrderIdAndStatusIn(orderId,List.of("PICKED_UP","IN_TRANSIT","DELIVERED","RETURNED")));
+    return Map.of("pickedUp",shipments.existsByOrderIdAndStatusIn(orderId,List.of("PICKED_UP","IN_TRANSIT","RETURNING","DELIVERED","RETURNED")));
   }
 
   public record ShipmentTrackingResponse(UUID orderId, String provider, String carrierOrderCode,
