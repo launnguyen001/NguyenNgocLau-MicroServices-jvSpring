@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import Icon from "@/components/icons";
 import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
 import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
 import { useAsync } from "@/lib/hooks";
@@ -144,7 +143,7 @@ export default function AdminShipmentsPage() {
                   {(NEXT_ACTIONS[item.status] || []).map(action => <Button key={action.status} size="sm" variant={action.tone === "danger" ? "danger" : "primary"}
                     disabled={busy === item.orderId} loading={busy === item.orderId}
                     onClick={() => requestStatus(item, action)}>{action.label}</Button>)}
-                  <Link href={`/admin/orders?keyword=${encodeURIComponent(item.orderId)}`} className="btn btn-secondary btn-sm">Chi tiết đơn</Link>
+                  <Link href="/admin/orders" className="btn btn-secondary btn-sm">Chi tiết đơn</Link>
                 </div>
               </div>
             </article>)}
