@@ -41,10 +41,29 @@ public class OrderShippingStatusService {
     if (target == null) return;
 
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
-    if (current == target || !current.canTransitionTo(target)) return;
+    if (current == target || current.isTerminal()) return;
+    if (!current.canTransitionTo(target)) {
+      if (progress(current) > progress(target)) return;
+      throw new IllegalStateException("Out-of-order shipment event: " + current + " -> " + target);
+    }
 
     if (target == OrderStatus.CANT_DELIVER) releaseInventory(order);
     persistence.markShippingStatus(orderId, shipmentStatus, reasonCode, reasonDescription, responsibleParty);
+  }
+
+  private int progress(OrderStatus status) {
+    return switch (status) {
+      case PROCESSING -> 0;
+      case PENDING -> 1;
+      case FAILED -> 2;
+      case CONFIRMED -> 3;
+      case PACKING -> 4;
+      case READY -> 5;
+      case PICKUP -> 6;
+      case IN_TRANSIT -> 7;
+      case COMPLETED -> 8;
+      case CANT_DELIVER, RETURN, CANCELLED -> 9;
+    };
   }
 
   private void releaseInventory(OrderEntity order) {
