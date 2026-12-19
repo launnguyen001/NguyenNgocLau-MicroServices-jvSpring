@@ -7,6 +7,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,6 +97,39 @@ public class OrderPersistence {
     jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
         uuidBytes(UUID.randomUUID()), uuidBytes(orderId), from, to, actor, event, note);
   }
+  @Transactional
+  public OrderEntity requestCancellation(OrderEntity order, String targetStatus, String actorType,
+      String reasonCode, String reasonDescription) {
+    if (order.getCancelRequestedStatus() != null) return order;
+    order.setCancelRequestedStatus(targetStatus);
+    order.setCancelRequestedActor(actorType);
+    order.setCancelReasonCode(reasonCode);
+    order.setCancelReasonDescription(reasonDescription);
+    OrderEntity saved = orders.saveAndFlush(order);
+    addHistory(saved.getId(), saved.getStatus(), saved.getStatus(), actorType,
+        "ORDER_CANCELLATION_REQUESTED", reasonDescription);
+    jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) VALUES (?,?,?,?,?,?,'PENDING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(saved.getId()), "ORDER", actorType, reasonCode, reasonDescription);
+    try {
+      Map<String,Object> payload = new java.util.LinkedHashMap<>();
+      payload.put("orderId", saved.getId());
+      payload.put("customerId", saved.getCustomerId());
+      payload.put("masterOrderId", saved.getMasterOrderId());
+      payload.put("targetStatus", targetStatus);
+      payload.put("actorType", actorType);
+      payload.put("reasonCode", reasonCode);
+      payload.put("reasonDescription", reasonDescription);
+      EventEnvelope<Map<String,Object>> envelope = EventEnvelope.of(
+          "order.cancel.requested.v1", "order-service", "ORDER", saved.getId(), payload);
+      jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",
+          uuidBytes(saved.getId()), "OrderCancellationRequested", "order.cancel.requested.v1",
+          json.writeValueAsString(envelope), Instant.now());
+    } catch (JacksonException ex) {
+      throw new IllegalStateException("Could not serialize order cancellation request.", ex);
+    }
+    return saved;
+  }
+
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {
       EventEnvelope<OrderEvent> envelope = EventEnvelope.of(

@@ -43,7 +43,7 @@ public class OrderOperationsService {
         || !clients.hasSellerPermission(sellerId, userId, "order:manage")) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller membership does not grant order:manage for this order.");
     }
-    return transition(order, nextStatus);
+    return transition(order, nextStatus, "SELLER", null, null);
   }
 
   @Transactional
@@ -52,10 +52,11 @@ public class OrderOperationsService {
     requireAuthority(jwt, "ROLE_ADMIN");
     OrderEntity order = lockOrder(orderId);
     singleSeller(order);
-    return transition(order, nextStatus);
+    return transition(order, nextStatus, "ADMIN", null, null);
   }
 
-  private OrderDtos.Response transition(OrderEntity order, String requestedStatus) {
+  private OrderDtos.Response transition(OrderEntity order, String requestedStatus, String actorType,
+      String reasonCode, String reasonDescription) {
     OrderStatus target;
     try {
       target = OrderStatus.valueOf(requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT));
@@ -92,9 +93,10 @@ public class OrderOperationsService {
       if (target == OrderStatus.CANT_DELIVER && !java.util.EnumSet.of(
           OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY).contains(current))
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller/Admin can only cancel before carrier pickup.");
-      return response(persistence.transition(order, target.name(),
-          target == OrderStatus.CANCELLED ? "OrderCancellationRequested" : "OrderCantDeliverRequested",
-          "order.cancel.requested.v1"));
+      if (reasonCode == null || reasonCode.isBlank() || reasonDescription == null || reasonDescription.isBlank())
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
+      return response(persistence.requestCancellation(order, target.name(), actorType,
+          reasonCode.trim(), reasonDescription.trim()));
     }
 
     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

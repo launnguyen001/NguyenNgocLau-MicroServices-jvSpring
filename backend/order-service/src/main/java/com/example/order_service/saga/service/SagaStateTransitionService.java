@@ -18,7 +18,7 @@ public class SagaStateTransitionService {
     SagaStatus.COMPENSATING, EnumSet.of(SagaStatus.FAILED, SagaStatus.CANCELLED, SagaStatus.COMPENSATION_FAILED, SagaStatus.MANUAL_REVIEW),
     SagaStatus.COMPENSATION_FAILED, EnumSet.of(SagaStatus.COMPENSATING, SagaStatus.MANUAL_REVIEW),
     SagaStatus.MANUAL_REVIEW, EnumSet.of(SagaStatus.COMPENSATING, SagaStatus.FAILED),
-    SagaStatus.COMPLETED, EnumSet.noneOf(SagaStatus.class),
+    SagaStatus.COMPLETED, EnumSet.of(SagaStatus.COMPENSATING),
     SagaStatus.FAILED, EnumSet.noneOf(SagaStatus.class),
     SagaStatus.CANCELLED, EnumSet.noneOf(SagaStatus.class)
   );

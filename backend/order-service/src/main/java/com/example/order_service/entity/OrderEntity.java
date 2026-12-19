@@ -19,6 +19,10 @@ public class OrderEntity {
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "master_order_id") private UUID masterOrderId;
   @Column(name = "customer_email", length = 320) private String customerEmail;
   @Column(nullable = false, length = 24) private String status;
+  @Column(name = "cancel_requested_status", length = 24) private String cancelRequestedStatus;
+  @Column(name = "cancel_requested_actor", length = 32) private String cancelRequestedActor;
+  @Column(name = "cancel_reason_code", length = 80) private String cancelReasonCode;
+  @Column(name = "cancel_reason_description", columnDefinition = "TEXT") private String cancelReasonDescription;
   @Column(nullable = false, precision = 19, scale = 4) private BigDecimal subtotal;
   @Column(name = "shipping_fee", nullable = false) private long shippingFee;
   @Column(name = "shipping_provider", nullable = false, length = 12) private String shippingProvider;
@@ -53,6 +57,14 @@ public class OrderEntity {
   public void setCustomerEmail(String v) { customerEmail = v; }
   public String getStatus() { return status; }
   public void setStatus(String v) { status = v; }
+  public String getCancelRequestedStatus() { return cancelRequestedStatus; }
+  public void setCancelRequestedStatus(String v) { cancelRequestedStatus = v; }
+  public String getCancelRequestedActor() { return cancelRequestedActor; }
+  public void setCancelRequestedActor(String v) { cancelRequestedActor = v; }
+  public String getCancelReasonCode() { return cancelReasonCode; }
+  public void setCancelReasonCode(String v) { cancelReasonCode = v; }
+  public String getCancelReasonDescription() { return cancelReasonDescription; }
+  public void setCancelReasonDescription(String v) { cancelReasonDescription = v; }
   public BigDecimal getSubtotal() { return subtotal; }
   public void setSubtotal(BigDecimal v) { subtotal = v; }
   public long getShippingFee() { return shippingFee; }

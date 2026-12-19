@@ -34,14 +34,14 @@ public class OrderOperationsController {
   @PatchMapping("/{id}/status")
   public OrderDtos.Response updateSellerStatus(@PathVariable UUID id,
       @Valid @RequestBody StatusRequest request) {
-    return operations.updateSellerStatus(id, request.status());
+    return operations.updateSellerStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
   }
 
   @PatchMapping("/admin/{id}/status")
   public OrderDtos.Response updateAdminStatus(@PathVariable UUID id,
       @Valid @RequestBody StatusRequest request) {
-    return operations.updateAdminStatus(id, request.status());
+    return operations.updateAdminStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
   }
 
-  public record StatusRequest(@NotBlank String status) {}
+  public record StatusRequest(@NotBlank String status, String reasonCode, String reasonDescription) {}
 }

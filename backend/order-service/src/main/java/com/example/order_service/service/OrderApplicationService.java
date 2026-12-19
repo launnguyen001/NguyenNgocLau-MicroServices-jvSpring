@@ -184,7 +184,8 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
     if (!clients.cancelShipment(orderId, customerId))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or refused cancellation.");
-    return response(persistence.transition(order, "CANCELLED", "OrderCancellationRequested", "order.cancel.requested.v1"));
+    return response(persistence.requestCancellation(order, "CANCELLED", "CUSTOMER",
+        "CUSTOMER_REQUESTED", "Customer requested order cancellation."));
   }
 
   private String addressLine(String line1, String line2) { return line2 == null || line2.isBlank() ? line1 : line1 + ", " + line2; }
