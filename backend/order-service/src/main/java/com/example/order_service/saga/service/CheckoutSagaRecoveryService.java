@@ -112,7 +112,7 @@ public class CheckoutSagaRecoveryService {
       retry.setSagaStepId(step.getId());
       retry.setAction("RELEASE_INVENTORY");
       retry.setStatus("COMMAND_QUEUED");
-      retry.setRetryCount(attempt);
+      retry.setRetryCount(failed.getRetryCount());
       compensations.save(retry);
 
       Map<String, Object> command = new LinkedHashMap<>();
