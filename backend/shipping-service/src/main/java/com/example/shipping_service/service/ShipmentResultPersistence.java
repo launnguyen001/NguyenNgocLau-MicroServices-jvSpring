@@ -26,10 +26,10 @@ public class ShipmentResultPersistence {
   }
 
   @Transactional
-  public void created(UUID shipmentId, String carrierOrderCode) {
+  public boolean created(UUID shipmentId, String carrierOrderCode) {
     ShipmentEntity shipment = shipments.findById(shipmentId).orElse(null);
-    if (shipment == null || "CREATED".equals(shipment.getStatus())
-        || SetTerminal.isTerminal(shipment.getStatus())) return;
+    if (shipment == null || "CANCELLED".equals(shipment.getStatus()) || "CREATED".equals(shipment.getStatus())
+        || SetTerminal.isTerminal(shipment.getStatus())) return false;
     shipment.setCarrierOrderCode(carrierOrderCode);
     shipment.setCreateFailureCode(null);
     shipment.setCreateFailureDescription(null);
@@ -37,6 +37,7 @@ public class ShipmentResultPersistence {
     shipment.setUpdatedAt(Instant.now());
     shipments.save(shipment);
     publish(shipment, "CREATED", null, null, null);
+    return true;
   }
 
   @Transactional
