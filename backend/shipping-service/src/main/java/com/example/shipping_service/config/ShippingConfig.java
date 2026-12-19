@@ -6,6 +6,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,7 +41,9 @@ public class ShippingConfig {
   }
   @Bean SecurityFilterChain shippingSecurity(HttpSecurity http, JwtAuthenticationConverter shippingJwtConverter) throws Exception {
     return http.csrf(AbstractHttpConfigurer::disable).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-      .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/api/v1/shipping/webhooks/**").permitAll().anyRequest().authenticated())
+      .authorizeHttpRequests(a -> a.requestMatchers("/actuator/health", "/api/v1/shipping/webhooks/**").permitAll()
+        .requestMatchers(HttpMethod.POST, "/api/v1/shipments/orders/*/cancel").permitAll()
+        .anyRequest().authenticated())
       .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(shippingJwtConverter))).build();
   }
 }
