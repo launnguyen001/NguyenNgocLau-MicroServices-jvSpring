@@ -72,7 +72,7 @@ public class NotificationEventConsumer {
   }
 
   @KafkaListener(
-      topicPattern = "order\\..*\\.v1",
+      topicPattern = "order\\.(created|confirmed|packing|ready|cancel\\.requested|cancelled|cant-deliver|picked-up|in-transit|completed|returned)\\.v1",
       groupId = "${app.kafka.order-notification-group-id:chat-order-notifications}")
   public void consumeOrderShipping(ConsumerRecord<String, String> record) {
     try {
