@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class CheckoutSagaRecoveryServiceTest {
   @Test
-  void failedCompensationIsRequeuedWithNewCommandIdAndSameReservation() {
+  void failedCompensationIsRequeuedWithNewCommandIdAndSameReservation() throws Exception {
     SagaInstanceRepository sagas = mock(SagaInstanceRepository.class);
     SagaStepRepository steps = mock(SagaStepRepository.class);
     SagaCompensationLogRepository logs = mock(SagaCompensationLogRepository.class);
