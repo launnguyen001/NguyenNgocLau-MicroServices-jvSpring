@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AdminOrdersSkeleton, AdminTableSkeleton, NanoReveal, SkeletonLine } from "@/components/nano-loading";
 import { Alert, Button, Card, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
@@ -148,7 +149,7 @@ export default function AdminOrdersPage() {
 
       <Card className="mt-5 flex flex-wrap items-center justify-between gap-3 p-4">
         <div><h2 className="font-bold text-slate-900">Điều phối vận chuyển</h2><p className="mt-1 text-xs text-slate-500">Mở màn hình chuyên biệt để Admin cập nhật trạng thái shipment thay đơn vị vận chuyển.</p></div>
-        <a href="/admin/shipments" className="btn btn-primary btn-sm">Mở quản lý vận chuyển</a>
+        <Link href="/admin/shipments" className="btn btn-primary btn-sm">Mở quản lý vận chuyển</Link>
       </Card>
     </div>
   );
