@@ -135,6 +135,7 @@ public class CheckoutSagaApplicationService {
       order.setShippingFee(quote.amount());
       order.setShippingProvider(quote.provider());
       order.setShippingQuoteId(quote.id());
+      order.setPickupAddressId(warehouse.id());
       order.setCurrency(currency);
       order.setIdempotencyKey(UUID.nameUUIDFromBytes((masterOrderId + ":idempotency:" + group.sellerId).getBytes(StandardCharsets.UTF_8)).toString());
       copyAddress(order, address);
