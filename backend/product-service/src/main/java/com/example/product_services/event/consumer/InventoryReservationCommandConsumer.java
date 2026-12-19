@@ -47,6 +47,9 @@ public class InventoryReservationCommandConsumer {
 
     Map<String, Object> result = baseResult("RESERVE", commandId, sagaId, masterOrderId, sellerOrderId, skuId);
     try {
+      if (quantity <= 0 || !expiresAt.isAfter(Instant.now())) {
+        throw new IllegalArgumentException("Reservation quantity must be positive and expiry must be in the future.");
+      }
       var reservation = reservations.reserve(new InventoryReservationDtos.CreateRequest(
           inventoryId, sellerOrderId, quantity, idempotencyKey, expiresAt));
       result.put("success", true);
