@@ -78,6 +78,10 @@ public class OrderOperationsService {
       return response(persistence.transition(order, target.name(), "OrderConfirmed", "order.confirmed.v1"));
     }
 
+    if (target == OrderStatus.PACKING) {
+      return response(persistence.transition(order, target.name(), "OrderPacking", "order.packing.v1"));
+    }
+
     if (target == OrderStatus.READY) {
       return response(persistence.transition(order, target.name(), "OrderReady", "order.ready.v1"));
     }
