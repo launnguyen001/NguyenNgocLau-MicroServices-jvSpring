@@ -58,7 +58,7 @@ Alternative transitions:
 - `PICKUP -> RETURN` when the carrier reports delivery failure and return handling begins.
 - Customer and seller cancellation is allowed before `PICKUP`; Order calls Shipping with the shared internal service token and commits cancellation only after GHN accepts carrier cancellation (or when no carrier shipment exists).
 - Seller marks `PACKING -> READY` after packing; carrier pickup may authoritatively overtake a delayed `READY` event and advance `PACKING -> PICKUP`.
-- Delivery failure reasons are resolved when a retry reaches `PACKING` or when the order is cancelled.
+- Delivery failure reasons are resolved when a retry reaches `PACKING`, the order is cancelled, or GHN confirms the parcel has returned to the seller.
 - Shipping consumes `order.confirmed.v1`, snapshots the selected seller pickup address ID, and obtains private sender contact details from User Service over the internal-token endpoint.
 - GHN create success maps `CONFIRMED -> PACKING`; GHN create rejection maps to `CANT_DELIVER` and records source, responsible party, code, and description in `cant_deliver_reasoning`.
 - Customer can read failure history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
