@@ -68,9 +68,9 @@ public class OrderOperationsService {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Illegal order transition: " + current + " -> " + target);
     }
-    if (clients.shipmentPickedUp(order.getId()) && target == OrderStatus.CANCELLED) {
+    if (target == OrderStatus.CANCELLED && !clients.cancelShipment(order.getId(), order.getCustomerId())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
-          "Carrier has already picked up this shipment; cancellation is no longer allowed.");
+          "Carrier has already picked up this shipment or GHN refused cancellation.");
     }
 
     if (target == OrderStatus.CONFIRMED) {
