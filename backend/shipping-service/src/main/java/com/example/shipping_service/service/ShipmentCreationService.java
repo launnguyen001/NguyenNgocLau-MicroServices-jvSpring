@@ -74,7 +74,7 @@ public class ShipmentCreationService {
         carrier.cancelShipment(carrierCode);
         return;
       }
-      results.created(shipmentId, carrierCode);
+      if (!results.created(shipmentId, carrierCode)) carrier.cancelShipment(carrierCode);
     } catch (InvalidShipmentException ex) {
       results.failed(shipmentId, ex.code, ex.getMessage(), ex.responsibleParty);
     } catch (RestClientResponseException ex) {
