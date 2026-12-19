@@ -47,27 +47,23 @@ Each seller quote is checked against the seller warehouse, destination snapshot,
 
 ## Seller order lifecycle
 
-`PROCESSING -> PENDING -> CONFIRMED -> PACKING -> READY -> PICKUP -> COMPLETED`
+`PROCESSING -> PENDING -> CONFIRMED -> PACKING -> READY -> PICKUP -> IN_TRANSIT -> COMPLETED`
 
-Alternative transitions:
+Alternative transitions and ownership:
 
 - `PROCESSING -> FAILED` when checkout reservation fails.
 - `PENDING -> FAILED` when a seller rejects its seller order.
-- `CONFIRMED/PACKING/READY -> CANT_DELIVER` when shipment creation or fulfilment cannot proceed.
-- `CANT_DELIVER -> PACKING` when a retry successfully creates the shipment.
-- `PICKUP -> RETURN` when the carrier reports delivery failure and return handling begins.
-- Customer and seller cancellation is allowed before `PICKUP`; Order calls Shipping with the shared internal service token and commits cancellation only after GHN accepts carrier cancellation (or when no carrier shipment exists).
-- Seller marks `PACKING -> READY` after packing; carrier pickup may authoritatively overtake a delayed `READY` event and advance `PACKING -> PICKUP`.
-- Delivery failure reasons are resolved when a retry reaches `PACKING`, the order is cancelled, or GHN confirms the parcel has returned to the seller.
-- Shipping consumes `order.confirmed.v1`, snapshots the selected seller pickup address ID, and obtains private sender contact details from User Service over the internal-token endpoint.
-- GHN create success maps `CONFIRMED -> PACKING`; GHN create rejection maps to `CANT_DELIVER` and records source, responsible party, code, and description in `cant_deliver_reasoning`.
-- Customer can read failure history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
-- GHN cancellation is requested synchronously before Order commits customer cancellation. A Shipping cancellation tombstone prevents a delayed confirmation event from creating a shipment after cancellation.
-- Transient GHN create failures remain `CREATE_PENDING` and retry with the same local shipment UUID as GHN `client_order_code`; permanent carrier rejection becomes `CREATE_FAILED`.
-- Shipment creation maps to `PACKING`; Order reaches `PICKUP` only from GHN's explicit `picked` callback or a later GHN state (delivery/return) that proves the parcel has already been picked up. Intermediate `IN_TRANSIT` callbacks alone do not advance Order to `PICKUP`.
-- GHN `delivery_fail` and return lifecycle callbacks map to `RETURN`; the carrier failure reason is also appended to `cant_deliver_reasoning`.
-- GHN webhooks are authenticated with the configured custom `X-Webhook-Secret` header and deduplicated by `OrderCode + Type + Time`; out-of-order delivery milestones are synthesized only when later GHN states prove those milestones occurred.
-- Customer cancellation is blocked after pickup.
+- Seller confirms `PENDING -> CONFIRMED`, starts packing with `CONFIRMED -> PACKING`, then marks `PACKING -> READY`.
+- Shipping consumes `order.confirmed.v1` to create an `AWAITING_SELLER` handoff record, and consumes `order.ready.v1` to move it to `READY_FOR_HANDOVER`.
+- Admin operates the Shipping Service API to update `READY_FOR_HANDOVER -> PICKED_UP -> IN_TRANSIT -> DELIVERED`, or move a pre-terminal state to `CANT_DELIVER`.
+- Shipping persists each Admin update and audit payload in the tracking history, then writes `shipment.status.v1` to its Outbox in the same transaction.
+- Order consumes shipment status events through its transactional Inbox. `PICKED_UP`, `IN_TRANSIT`, and `DELIVERED` map to `PICKUP`, `IN_TRANSIT`, and `COMPLETED` respectively.
+- `CANT_DELIVER` is terminal. Admin cannot retry, reopen, or cancel it.
+- When Admin sets `CANT_DELIVER`, Order reads each Product reservation. Active reservations are released; committed reservations are restocked using stable idempotency keys. If Product is unavailable, the Inbox transaction fails so the event can be retried.
+- The failure reason is stored in `cant_deliver_reasoning` with source `SHIPPING` and responsible party `ADMIN`. Customer can read the history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
+- Customer and seller cancellation is allowed before Admin marks `PICKED_UP`; Order calls Shipping with the internal service token and commits cancellation only after Shipping confirms the local shipment can be cancelled.
+- GHN is only called by the Shipping quote API. Shipment creation, cancellation, webhook status synchronization, and carrier retry are not part of the active workflow.
+- Customer cancellation is blocked after Admin marks `PICKED_UP`.
 
 ## Persistence
 
@@ -82,12 +78,9 @@ Alternative transitions:
 
 ## Remaining integration work
 
-- Frontend checkout must request one GHN quote per seller and switch from `POST /api/v1/orders` to `POST /api/v1/checkouts`.
-- Shipping now consumes `order.confirmed.v1` (not `order.created.v1`) and creates an idempotent internal shipment hand-off record only after seller confirmation. It does **not** yet call GHN's create-shipment API, and `READY_FOR_CARRIER` must not be treated as carrier acceptance or used to transition the order to `PACKING`.
-- Complete GHN create-shipment command/result handling. The current seller pickup response intentionally omits private `contact_name` and `contact_phone_e164`; Shipping needs a service-authenticated way to obtain and snapshot these fields (plus the selected warehouse address ID) without exposing seller contact data to customer checkout. On GHN acceptance, publish a shipment-created result so Order transitions `CONFIRMED -> PACKING`; on rejection, persist `cant_deliver_reasoning` and transition to `CANT_DELIVER`.
-- Keep `IN_TRANSIT` distinct from `PICKUP`: Order now enters `PICKUP` only on GHN's explicit `PICKED_UP` callback.
-- Add retry/recovery worker for `COMPENSATION_FAILED` and stale Saga steps.
-- Add integration tests for multi-seller success, one-seller reservation failure, late results, duplicate/out-of-order events, cancellation, and failed compensation.
-- Run Maven build and DDEV MariaDB/PostgreSQL/Redis/Kafka integration tests before merging.
+- Add DDEV end-to-end tests for multi-seller reservation success/failure, late and duplicate events, cancellation races, Admin shipping transitions, terminal `CANT_DELIVER` inventory restock, and failed compensation.
+- Add Admin controls for Saga `MANUAL_REVIEW` and recovery of stale reserve/outbox deliveries.
+- Run the full Order, Shipping, User, Product and frontend CI suites; verify the local MariaDB/PostgreSQL/Redis/Kafka workflow.
+- Validate Admin audit history and the Customer/Seller/Admin screens against realistic test data.
 
-This branch is an in-progress implementation. Do not treat it as production-ready until the remaining integration tests and operational recovery are complete.
+This branch remains in progress. Keep PR #9 Draft until the latest CI and DDEV integration tests pass.
