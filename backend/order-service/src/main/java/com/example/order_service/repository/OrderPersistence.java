@@ -33,23 +33,34 @@ public class OrderPersistence {
     return saved;
   }
   @Transactional
-  public void markShippingStatus(UUID orderId, String shipmentStatus) {
-    // Transit is not proof of carrier handover. The customer-visible PICKUP
-    // state is entered only from GHN's explicit "picked" callback.
+  public void markShippingStatus(UUID orderId, String shipmentStatus, String reasonCode,
+      String reasonDescription, String responsibleParty) {
     String next = switch (shipmentStatus) {
+      case "CREATED" -> "PACKING";
       case "PICKED_UP" -> "PICKUP";
       case "DELIVERED" -> "COMPLETED";
       case "RETURNED" -> "RETURN";
+      case "CREATE_FAILED" -> "CANT_DELIVER";
       default -> null;
     };
     if (next == null) return;
     String eligible = switch (next) {
+      case "PACKING" -> "('CONFIRMED','PACKING')";
       case "PICKUP" -> "('READY','PICKUP')";
       case "COMPLETED", "RETURN" -> "('PICKUP')";
+      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','CANT_DELIVER')";
       default -> "()";
     };
-    jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
+    int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
       next, uuidBytes(orderId));
+    if (changed > 0 && "CANT_DELIVER".equals(next)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
+          "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
+        responsibleParty == null || responsibleParty.isBlank() ? "PLATFORM" : responsibleParty,
+        reasonCode == null || reasonCode.isBlank() ? "SHIPMENT_CREATE_FAILED" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Carrier rejected shipment creation." : reasonDescription);
+    }
   }
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {
