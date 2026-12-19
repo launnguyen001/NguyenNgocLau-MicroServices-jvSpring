@@ -15,4 +15,5 @@ public interface ShipmentRepository extends JpaRepository<ShipmentEntity,UUID>{
   List<ShipmentEntity> findBySellerIdInOrderByCreatedAtDesc(Collection<UUID> sellerIds);
   List<ShipmentEntity> findAllByOrderByCreatedAtDesc();
   List<ShipmentEntity> findTop20ByStatusOrderByCreatedAtAsc(String status);
+  List<ShipmentEntity> findTop20ByStatusInOrderByCreatedAtAsc(Collection<String> statuses);
 }
