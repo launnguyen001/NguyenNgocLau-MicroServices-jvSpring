@@ -24,8 +24,8 @@ public class ShipmentOperationsController {
  public ShipmentOperationsController(ShipmentRepository shipments, UserServiceMembershipClient membershipClient, ShipmentStatusService statusService) {
   this.shipments=shipments; this.membershipClient=membershipClient; this.statusService=statusService;
  }
- @PatchMapping("/{orderId}/status")
- public ShipmentSummary updateStatus(@PathVariable UUID orderId, @Valid @RequestBody AdminStatusRequest request) {
+ @PatchMapping("/{shipmentId}/status")
+ public ShipmentSummary updateStatus(@PathVariable UUID shipmentId, @Valid @RequestBody AdminStatusRequest request) {
   var auth=SecurityContextHolder.getContext().getAuthentication();
   if(auth==null||auth.getAuthorities().stream().noneMatch(a->"ROLE_ADMIN".equals(a.getAuthority())))
    throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Admin access is required.");
@@ -34,7 +34,7 @@ public class ShipmentOperationsController {
   UUID adminId;
   try { adminId=UUID.fromString(jwt.getToken().getSubject()); }
   catch(IllegalArgumentException ex){throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid admin subject.");}
-  ShipmentEntity updated=statusService.updateByAdmin(orderId,request.status().trim().toUpperCase(java.util.Locale.ROOT),
+  ShipmentEntity updated=statusService.updateByAdmin(shipmentId,request.status().trim().toUpperCase(java.util.Locale.ROOT),
     request.reasonCode(),request.reasonDescription(),request.note(),adminId);
   return ShipmentSummary.from(updated);
  }

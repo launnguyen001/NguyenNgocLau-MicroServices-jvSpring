@@ -13,6 +13,7 @@ Base path: /api/v1. The service stores shipping quotes, creates seller-specific 
 - GET /shipments/operations requires ROLE_SELLER or ROLE_ADMIN.
 - Admin receives all shipments. Seller receives shipments only for seller IDs in the JWT seller_ids claim.
 - Response includes shipment ID, order ID, seller ID, provider, quote ID, fee, status, and timestamps.
+- PATCH /shipments/operations/{shipmentId}/status updates one shipment's delivery status as an Admin. Use the shipment ID from the operations response because one order can have multiple seller shipments.
 
 ## Carrier webhooks
 

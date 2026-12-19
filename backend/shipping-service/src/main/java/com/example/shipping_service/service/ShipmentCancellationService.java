@@ -2,6 +2,7 @@ package com.example.shipping_service.service;
 
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -45,7 +46,7 @@ public class ShipmentCancellationService {
   private void recordCancellation(UUID orderId, UUID customerId) {
     if (customerId == null) return;
     jdbc.update("INSERT INTO shipment_order_cancellations(order_id,customer_id,cancelled_at) VALUES (?,?,?) " +
-        "ON CONFLICT (order_id) DO NOTHING", orderId, customerId, Instant.now());
+        "ON CONFLICT (order_id) DO NOTHING", orderId, customerId, Timestamp.from(Instant.now()));
   }
 
   private boolean cancelOne(ShipmentEntity shipment) {

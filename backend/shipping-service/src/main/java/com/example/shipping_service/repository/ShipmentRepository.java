@@ -18,6 +18,9 @@ public interface ShipmentRepository extends JpaRepository<ShipmentEntity,UUID>{
   @Query("select s from ShipmentEntity s where s.orderId = :orderId")
   Optional<ShipmentEntity> findLockedByOrderId(@Param("orderId") UUID orderId);
   @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select s from ShipmentEntity s where s.id = :shipmentId")
+  Optional<ShipmentEntity> findLockedByShipmentId(@Param("shipmentId") UUID shipmentId);
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select s from ShipmentEntity s where s.orderId = :orderId and s.sellerId = :sellerId")
   Optional<ShipmentEntity> findLockedByOrderIdAndSellerId(@Param("orderId") UUID orderId, @Param("sellerId") UUID sellerId);
   List<ShipmentEntity> findByOrderId(UUID orderId);

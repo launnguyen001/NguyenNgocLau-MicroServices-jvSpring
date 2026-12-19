@@ -4,6 +4,7 @@ import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.event.EventEnvelope;
 import com.example.shipping_service.repository.ShipmentRepository;
 import tools.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,9 +33,9 @@ public class ShipmentStatusService {
   }
 
   @Transactional
-  public ShipmentEntity updateByAdmin(UUID orderId, String target, String reasonCode,
+  public ShipmentEntity updateByAdmin(UUID shipmentId, String target, String reasonCode,
       String reasonDescription, String note, UUID adminId) {
-    ShipmentEntity shipment = shipments.findLockedByOrderId(orderId)
+    ShipmentEntity shipment = shipments.findLockedByShipmentId(shipmentId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found."));
     String current = shipment.getStatus();
     if (target == null || !java.util.Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANT_DELIVER").contains(target)) {
@@ -73,10 +74,10 @@ public class ShipmentStatusService {
     try {
       String serialized = json.writeValueAsString(payload);
       jdbc.update("INSERT INTO shipment_tracking_events(id,shipment_id,provider,provider_status,shipment_status,occurred_at,payload) VALUES (?,?,?,?,?,?,?)",
-          UUID.randomUUID(), shipment.getId(), "ADMIN", target, target, now, serialized);
+          UUID.randomUUID(), shipment.getId(), "ADMIN", target, target, Timestamp.from(now), serialized);
       var envelope = EventEnvelope.of(statusTopic, "shipping-service", "SHIPMENT", shipment.getId(), payload);
       jdbc.update("INSERT INTO shipping_outbox(aggregate_id,event_key,payload,created_at) VALUES (?,?,?,?)",
-          shipment.getId(), statusTopic, json.writeValueAsString(envelope), now);
+          shipment.getId(), statusTopic, json.writeValueAsString(envelope), Timestamp.from(now));
     } catch (Exception ex) {
       throw new IllegalStateException("Could not persist admin shipment status event.", ex);
     }

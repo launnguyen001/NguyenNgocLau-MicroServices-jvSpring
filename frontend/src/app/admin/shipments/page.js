@@ -66,7 +66,7 @@ export default function AdminShipmentsPage() {
     setBusy(item.orderId);
     setNotice(null);
     try {
-      await api.shipping.patch(`/shipments/operations/${item.orderId}/status`, {
+      await api.shipping.patch(`/shipments/operations/${item.id}/status`, {
         status,
         reasonCode: failure?.reasonCode?.trim() || null,
         reasonDescription: failure?.reasonDescription?.trim() || null,
