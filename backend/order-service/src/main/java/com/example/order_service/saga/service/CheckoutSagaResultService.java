@@ -143,6 +143,32 @@ public class CheckoutSagaResultService {
   }
 
   @Transactional
+  public void requestOrderCancellation(UUID orderId, String targetStatus, String actorType,
+      String reasonCode, String reasonDescription) {
+    OrderEntity order = orders.findLockedById(orderId).orElseThrow();
+    if (order.getCancelRequestedStatus() == null) return;
+    SagaInstanceEntity saga = sagas.findByMasterOrderId(order.getMasterOrderId()).orElseThrow();
+    if (SagaStatus.COMPLETED.name().equals(saga.getStatus())) {
+      transitions.transition(saga, SagaStatus.COMPENSATING);
+    } else if (!SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.CONFLICT, "Checkout Saga is not in a cancellable state.");
+    }
+    for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
+      if (!orderId.equals(step.getSellerOrderId())) {
+        if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
+          step.setStatus(SagaStepStatus.COMPENSATED.name());
+          steps.save(step);
+        }
+      } else if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
+        enqueueRelease(saga, step, order.getMasterOrderId(), orderId, step.getSkuId(), step.getReservationId());
+      }
+    }
+    sagas.save(saga);
+    finishCompensationIfPossible(saga, masters.findById(order.getMasterOrderId()).orElseThrow(), saga.getId());
+  }
+
+  @Transactional
   public void handleReleaseResult(UUID commandId, UUID sagaId, UUID masterOrderId,
       boolean success, String failureReason) {
     SagaCompensationLogEntity log = compensations.findById(commandId).orElse(null);
@@ -183,7 +209,11 @@ public class CheckoutSagaResultService {
 
   private void enqueueRelease(SagaInstanceEntity saga, SagaStepEntity step, UUID masterOrderId,
       UUID sellerOrderId, UUID skuId, UUID reservationId) {
-    if (reservationId == null) return;
+    if (reservationId == null) {
+      step.setStatus(SagaStepStatus.COMPENSATED.name());
+      steps.save(step);
+      return;
+    }
     UUID commandId = UUID.nameUUIDFromBytes((saga.getId() + ":release:" + step.getId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     if (compensations.existsById(commandId)) return;
     SagaCompensationLogEntity log = new SagaCompensationLogEntity();
@@ -217,7 +247,22 @@ public class CheckoutSagaResultService {
         transitions.transition(saga, SagaStatus.COMPENSATION_FAILED);
         return;
       }
-      if ("CANCELLED".equals(master.getStatus())) {
+      OrderEntity requestedOrder = orders.findAllByMasterOrderIdOrderByCreatedAtAsc(master.getId()).stream()
+          .filter(value -> value.getCancelRequestedStatus() != null).findFirst().orElse(null);
+      if (requestedOrder != null) {
+        String previous = requestedOrder.getStatus();
+        String target = requestedOrder.getCancelRequestedStatus();
+        requestedOrder.setStatus(target);
+        requestedOrder.setCancelRequestedStatus(null);
+        orders.saveAndFlush(requestedOrder);
+        jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+            uuidBytes(UUID.randomUUID()), uuidBytes(requestedOrder.getId()), previous, target,
+            requestedOrder.getCancelRequestedActor(), "ORDER_CANCELLATION_COMPLETED",
+            requestedOrder.getCancelReasonDescription());
+        jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
+            uuidBytes(requestedOrder.getId()));
+        transitions.transition(saga, SagaStatus.CANCELLED);
+      } else if ("CANCELLED".equals(master.getStatus())) {
         transitions.transition(saga, SagaStatus.CANCELLED);
       } else {
         transitions.transition(saga, SagaStatus.FAILED);
