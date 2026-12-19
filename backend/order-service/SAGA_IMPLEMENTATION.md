@@ -73,7 +73,9 @@ Alternative transitions:
 ## Remaining integration work
 
 - Frontend checkout must request one GHN quote per seller and switch from `POST /api/v1/orders` to `POST /api/v1/checkouts`.
-- Seller confirmation must trigger the Shipping create-shipment command; verify Shipping consumes `order.confirmed.v1` and maps its response to `PACKING`.
+- Shipping now consumes `order.confirmed.v1` (not `order.created.v1`) and creates an idempotent internal shipment hand-off record only after seller confirmation. It does **not** yet call GHN's create-shipment API, and `READY_FOR_CARRIER` must not be treated as carrier acceptance or used to transition the order to `PACKING`.
+- Complete GHN create-shipment command/result handling. The current seller pickup response intentionally omits private `contact_name` and `contact_phone_e164`; Shipping needs a service-authenticated way to obtain and snapshot these fields (plus the selected warehouse address ID) without exposing seller contact data to customer checkout. On GHN acceptance, publish a shipment-created result so Order transitions `CONFIRMED -> PACKING`; on rejection, persist `cant_deliver_reasoning` and transition to `CANT_DELIVER`.
+- Keep `IN_TRANSIT` distinct from `PICKUP`: Order now enters `PICKUP` only on GHN's explicit `PICKED_UP` callback.
 - Add retry/recovery worker for `COMPENSATION_FAILED` and stale Saga steps.
 - Add integration tests for multi-seller success, one-seller reservation failure, late results, duplicate/out-of-order events, cancellation, and failed compensation.
 - Run Maven build and DDEV MariaDB/PostgreSQL/Redis/Kafka integration tests before merging.
