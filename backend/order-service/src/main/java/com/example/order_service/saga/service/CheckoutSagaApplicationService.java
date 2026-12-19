@@ -43,10 +43,11 @@ public class CheckoutSagaApplicationService {
   private final JdbcTemplate jdbc;
   private final ObjectMapper json;
   private final long reservationTtlSeconds;
+  private final CheckoutSagaResultService sagaResults;
 
   public CheckoutSagaApplicationService(MasterOrderRepository masterOrders, OrderRepository orders,
       SagaInstanceRepository sagas, SagaStepRepository steps, CheckoutClients clients,
-      JdbcTemplate jdbc, ObjectMapper json,
+      JdbcTemplate jdbc, ObjectMapper json, CheckoutSagaResultService sagaResults,
       @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
     this.masterOrders = masterOrders;
     this.orders = orders;
@@ -55,6 +56,7 @@ public class CheckoutSagaApplicationService {
     this.clients = clients;
     this.jdbc = jdbc;
     this.json = json;
+    this.sagaResults = sagaResults;
     this.reservationTtlSeconds = reservationTtlSeconds;
   }
 
@@ -214,6 +216,16 @@ public class CheckoutSagaApplicationService {
     }
     steps.saveAllAndFlush(sagaSteps);
 
+    return response(master);
+  }
+
+  @Transactional
+  public CheckoutDtos.Response cancel(UUID masterOrderId) {
+    UUID customerId = callerId();
+    sagaResults.cancelCheckout(masterOrderId, customerId);
+    MasterOrderEntity master = masterOrders.findById(masterOrderId)
+        .filter(value -> value.getCustomerId().equals(customerId))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Checkout not found."));
     return response(master);
   }
 
