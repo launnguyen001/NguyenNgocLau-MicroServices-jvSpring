@@ -165,17 +165,17 @@ public class ShipmentCreationService {
     body.put("is_new_from_address", true);
     body.put("is_new_to_address", true);
     body.put("from_name", pickup.contactName());
-    body.put("from_phone", pickup.contactPhoneE164());
+    body.put("from_phone", carrierPhone(pickup.contactPhoneE164()));
     body.put("from_address", fromAddress);
     body.put("from_ward_name", quote.pickupWard());
     body.put("from_province_name", quote.pickupProvince());
     body.put("return_name", pickup.contactName());
-    body.put("return_phone", pickup.contactPhoneE164());
+    body.put("return_phone", carrierPhone(pickup.contactPhoneE164()));
     body.put("return_address", fromAddress);
     body.put("return_ward_name", quote.pickupWard());
     body.put("return_province_name", quote.pickupProvince());
     body.put("to_name", recipient.path("recipientName").asString());
-    body.put("to_phone", recipient.path("recipientPhone").asString());
+    body.put("to_phone", carrierPhone(recipient.path("recipientPhone").asString()));
     body.put("to_address", toAddress);
     body.put("to_ward_name", recipient.path("ward").asString());
     body.put("to_province_name", recipient.path("city").asString());
@@ -190,6 +190,11 @@ public class ShipmentCreationService {
     return body;
   }
 
+  private String carrierPhone(String value) {
+    String digits = value == null ? "" : value.replaceAll("\\D", "");
+    if (digits.startsWith("84") && digits.length() >= 11) return "0" + digits.substring(2);
+    return digits;
+  }
   private int positiveDimension(Integer value, int fallback) {
     return value == null || value <= 0 ? fallback : Math.min(value, 200);
   }
