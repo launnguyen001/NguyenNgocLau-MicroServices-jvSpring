@@ -100,7 +100,7 @@ public class ShipmentCreationService {
 
   @Scheduled(fixedDelayString = "${SHIPPING_CREATE_RETRY_MILLIS:30000}")
   public void retryPending() {
-    for (ShipmentEntity shipment : shipments.findTop20ByStatusOrderByCreatedAtAsc("CREATE_PENDING")) {
+    for (ShipmentEntity shipment : shipments.findTop20ByStatusInOrderByCreatedAtAsc(List.of("CREATE_PENDING", "READY_FOR_CARRIER"))) {
       create(shipment.getId());
     }
   }
