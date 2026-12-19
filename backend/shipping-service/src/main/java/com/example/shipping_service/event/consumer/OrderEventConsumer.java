@@ -39,7 +39,7 @@ public class OrderEventConsumer {
     UUID pickupAddressId = UUID.fromString(event.path("pickupAddressId").asString());
     UUID quoteId = UUID.fromString(event.path("shippingQuoteId").asString());
     JsonNode items = event.path("items");
-    if (!items.isArray() || items.isEmpty()) {
+    if (!items.isArray() || items.size() == 0) {
       log.error("Confirmed order {} has no shipment items; ignoring event.", orderId);
       return;
     }
@@ -62,7 +62,7 @@ public class OrderEventConsumer {
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
       shipment.setStatus("CREATE_PENDING");
       JsonNode address = event.path("address").deepCopy();
-      ((com.fasterxml.jackson.databind.node.ObjectNode) address).put("pickupAddressId", pickupAddressId.toString());
+      ((tools.jackson.databind.node.ObjectNode) address).put("pickupAddressId", pickupAddressId.toString());
       shipment.setAddressSnapshot(json.writeValueAsString(address));
       shipment.setItemsSnapshot(json.writeValueAsString(items));
       shipment.setCreatedAt(Instant.now());
