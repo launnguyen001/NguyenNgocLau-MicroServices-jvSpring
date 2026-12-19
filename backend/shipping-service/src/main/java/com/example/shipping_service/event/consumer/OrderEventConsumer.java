@@ -37,9 +37,13 @@ public class OrderEventConsumer {
 
     UUID orderId = UUID.fromString(event.path("orderId").asString());
     JsonNode address = event.path("address");
-    MapBySeller itemsBySeller = groupItems(event.path("items"));
+    var itemsBySeller = new LinkedHashMap<UUID, List<JsonNode>>();
+    for (JsonNode item : event.path("items")) {
+      UUID sellerId = UUID.fromString(item.path("sellerId").asString());
+      itemsBySeller.computeIfAbsent(sellerId, ignored -> new ArrayList<>()).add(item);
+    }
 
-    for (var entry : itemsBySeller.entries().entrySet()) {
+    for (var entry : itemsBySeller.entrySet()) {
       if (shipments.existsByOrderIdAndSellerId(orderId, entry.getKey())) continue;
 
       ShipmentEntity shipment = new ShipmentEntity();
@@ -51,8 +55,7 @@ public class OrderEventConsumer {
       shipment.setShippingQuoteId(event.hasNonNull("shippingQuoteId")
           ? UUID.fromString(event.path("shippingQuoteId").asString()) : null);
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
-      // This is an internal hand-off state, not confirmation that GHN accepted
-      // a carrier shipment. The carrier-create command/result is a separate step.
+      // Internal hand-off only. This is not proof that GHN accepted a shipment.
       shipment.setStatus("READY_FOR_CARRIER");
       shipment.setAddressSnapshot(json.writeValueAsString(address));
       shipment.setItemsSnapshot(json.writeValueAsString(entry.getValue()));
@@ -75,15 +78,4 @@ public class OrderEventConsumer {
       }
     }
   }
-
-  private MapBySeller groupItems(JsonNode items) {
-    var grouped = new LinkedHashMap<UUID, List<JsonNode>>();
-    for (JsonNode item : items) {
-      UUID sellerId = UUID.fromString(item.path("sellerId").asString());
-      grouped.computeIfAbsent(sellerId, ignored -> new ArrayList<>()).add(item);
-    }
-    return new MapBySeller(grouped);
-  }
-
-  private record MapBySeller(LinkedHashMap<UUID, List<JsonNode>> entries) {}
 }
