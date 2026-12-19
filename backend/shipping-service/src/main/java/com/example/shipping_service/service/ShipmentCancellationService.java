@@ -24,17 +24,16 @@ public class ShipmentCancellationService {
 
   @Transactional
   public boolean cancelForCustomer(UUID orderId, UUID customerId) {
-    List<ShipmentEntity> rows = shipments.findByOrderId(orderId);
-    for (ShipmentEntity shipment : rows) {
-      if (!customerId.equals(shipment.getCustomerId()) || !cancelOne(shipment)) return false;
-    }
+    ShipmentEntity shipment = shipments.findLockedByOrderId(orderId).orElse(null);
+    if (shipment != null && (!customerId.equals(shipment.getCustomerId()) || !cancelOne(shipment))) return false;
     recordCancellation(orderId, customerId);
     return true;
   }
 
   @Transactional
   public void cancelFromOrderEvent(UUID orderId, UUID customerId) {
-    for (ShipmentEntity shipment : shipments.findByOrderId(orderId)) cancelOne(shipment);
+    ShipmentEntity shipment = shipments.findLockedByOrderId(orderId).orElse(null);
+    if (shipment != null) cancelOne(shipment);
     recordCancellation(orderId, customerId);
   }
 
