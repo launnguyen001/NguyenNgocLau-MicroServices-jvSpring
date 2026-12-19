@@ -45,7 +45,7 @@ public class CantDeliverReasoningController {
     catch (IllegalArgumentException ex) { throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid customer subject."); }
     var auth = SecurityContextHolder.getContext().getAuthentication();
     boolean admin = auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-    var order = orders.findWithItemsById(orderId).orElseThrow(
+    var order = orders.findById(orderId).orElseThrow(
         () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     boolean customer = order.getCustomerId().equals(customerId);
     boolean seller = false;
