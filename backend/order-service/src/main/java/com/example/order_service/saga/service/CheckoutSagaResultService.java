@@ -147,9 +147,10 @@ public class CheckoutSagaResultService {
   @Transactional
   public void requestOrderCancellation(UUID orderId, String targetStatus, String actorType,
       String reasonCode, String reasonDescription) {
+    OrderEntity snapshot = orders.findById(orderId).orElseThrow();
+    SagaInstanceEntity saga = sagas.findLockedByMasterOrderId(snapshot.getMasterOrderId()).orElseThrow();
     OrderEntity order = orders.findLockedById(orderId).orElseThrow();
     if (order.getCancelRequestedStatus() == null) return;
-    SagaInstanceEntity saga = sagas.findLockedByMasterOrderId(order.getMasterOrderId()).orElseThrow();
     if (SagaStatus.COMPLETED.name().equals(saga.getStatus())) {
       transitions.transition(saga, SagaStatus.COMPENSATING);
     } else if (!SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
