@@ -107,6 +107,11 @@ public class OrderPersistence {
         reasonDescription == null || reasonDescription.isBlank() ? "Shipment entered the return process." : reasonDescription);
     }
   }
+  @Transactional
+  public void resolveShipmentReturn(UUID orderId) {
+    resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
+  }
+
   private void resolveDeliveryReasons(UUID orderId, String action) {
     jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action=?,resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
         action, uuidBytes(orderId));

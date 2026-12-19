@@ -36,12 +36,18 @@ public class OrderShippingStatusService {
       case "IN_TRANSIT" -> OrderStatus.IN_TRANSIT;
       case "DELIVERED" -> OrderStatus.COMPLETED;
       case "CANT_DELIVER", "CREATE_FAILED" -> OrderStatus.CANT_DELIVER;
+      case "RETURNING", "RETURNED" -> OrderStatus.RETURN;
       default -> null;
     };
     if (target == null) return;
 
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
-    if (current == target || current.isTerminal()) return;
+    if (current == target || current.isTerminal()) {
+      if (current == OrderStatus.RETURN && "RETURNED".equals(shipmentStatus)) {
+        persistence.resolveShipmentReturn(orderId);
+      }
+      return;
+    }
     if (!current.canTransitionTo(target)) {
       if (progress(current) > progress(target)) return;
       throw new IllegalStateException("Out-of-order shipment event: " + current + " -> " + target);

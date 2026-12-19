@@ -81,6 +81,16 @@ public class CheckoutSagaResultService {
       jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
           uuidBytes(UUID.randomUUID()), uuidBytes(order.getId()), order.getStatus(), order.getStatus(),
           "CUSTOMER", "CHECKOUT_CANCELLATION_REQUESTED", "Customer requested cancellation while inventory release is pending.");
+      Map<String, Object> requestPayload = new LinkedHashMap<>();
+      requestPayload.put("orderId", order.getId());
+      requestPayload.put("customerId", order.getCustomerId());
+      requestPayload.put("targetStatus", "CANCELLED");
+      requestPayload.put("actorType", "CUSTOMER");
+      requestPayload.put("reasonCode", "CUSTOMER_REQUESTED");
+      requestPayload.put("reasonDescription", "Customer cancelled checkout; inventory release is pending.");
+      requestPayload.put("items", order.getItems().stream()
+          .map(item -> Map.of("sellerId", item.getSellerId())).toList());
+      enqueue("order.cancel.requested.v1", order.getId(), requestPayload);
     }
     for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
       if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
