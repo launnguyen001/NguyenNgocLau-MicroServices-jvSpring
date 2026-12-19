@@ -28,6 +28,13 @@ public class CarrierQuoteClient {
     @Value("${services.ghn.shop-id}") String ghnShopId) {
     this.http=builder.clone().build(); this.ghnUrl=ghnUrl; this.ghnToken=ghnToken; this.ghnShopId=ghnShopId;
   }
+  public JsonNode createShipment(Map<String, Object> body) {
+    require(ghnToken,"GHN_API_TOKEN"); require(ghnShopId,"GHN_SHOP_ID");
+    return http.post().uri(URI.create(ghnUrl+"/shiip/public-api/v2/shipping-order/create"))
+      .headers(h -> { h.set("Content-Type","application/json"); h.set("Token",ghnToken); h.set("ShopId",ghnShopId); })
+      .body(body).retrieve().body(JsonNode.class);
+  }
+
   public QuoteResult quote(ShippingQuoteDtos.Request r) {
     return switch (r.provider()) { case "GHN" -> ghn(r); default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unsupported carrier."); };
   }
