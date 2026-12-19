@@ -1,7 +1,6 @@
 package com.example.order_service.saga.service;
 
 import com.example.order_service.entity.MasterOrderEntity;
-import com.example.order_service.client.CheckoutClients;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.event.EventEnvelope;
@@ -38,12 +37,11 @@ public class CheckoutSagaResultService {
   private final JdbcTemplate jdbc;
   private final ObjectMapper json;
   private final SagaStateTransitionService transitions;
-  private final CheckoutClients clients;
 
   public CheckoutSagaResultService(SagaInstanceRepository sagas, SagaStepRepository steps,
       SagaCompensationLogRepository compensations, MasterOrderRepository masters,
       OrderRepository orders, JdbcTemplate jdbc, ObjectMapper json,
-      SagaStateTransitionService transitions, CheckoutClients clients) {
+      SagaStateTransitionService transitions) {
     this.sagas = sagas;
     this.steps = steps;
     this.compensations = compensations;
@@ -52,7 +50,6 @@ public class CheckoutSagaResultService {
     this.jdbc = jdbc;
     this.json = json;
     this.transitions = transitions;
-    this.clients = clients;
   }
 
   @Transactional
@@ -155,53 +152,6 @@ public class CheckoutSagaResultService {
     }
     steps.saveAndFlush(step);
     finishCompensationIfPossible(saga, master, sagaId);
-  }
-
-  @Transactional
-  public void requestOrderCancellation(UUID orderId, String targetStatus, String actorType,
-      String reasonCode, String reasonDescription) {
-    OrderEntity snapshot = orders.findById(orderId).orElseThrow();
-    if (snapshot.getMasterOrderId() == null) {
-      // Legacy single-order checkout has no Saga rows; perform idempotent Product
-      // reservation release synchronously and only then publish the final state.
-      OrderEntity legacyOrder = orders.findLockedById(orderId).orElseThrow();
-      if (legacyOrder.getCancelRequestedStatus() == null) return;
-      for (OrderItemEntity item : legacyOrder.getItems()) {
-        if (item.getReservationId() != null) clients.release(item.getReservationId());
-      }
-      String previous = legacyOrder.getStatus();
-      String target = legacyOrder.getCancelRequestedStatus();
-      legacyOrder.setStatus(target);
-      legacyOrder.setCancelRequestedStatus(null);
-      orders.saveAndFlush(legacyOrder);
-      addOrderHistory(legacyOrder.getId(), previous, target, legacyOrder.getCancelRequestedActor(),
-          "ORDER_CANCELLATION_COMPLETED", legacyOrder.getCancelReasonDescription());
-      publishCancellationCompleted(legacyOrder);
-      jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
-          uuidBytes(legacyOrder.getId()));
-      return;
-    }
-    SagaInstanceEntity saga = sagas.findLockedByMasterOrderId(snapshot.getMasterOrderId()).orElseThrow();
-    OrderEntity order = orders.findLockedById(orderId).orElseThrow();
-    if (order.getCancelRequestedStatus() == null) return;
-    if (SagaStatus.COMPLETED.name().equals(saga.getStatus())) {
-      transitions.transition(saga, SagaStatus.COMPENSATING);
-    } else if (!SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
-      throw new org.springframework.web.server.ResponseStatusException(
-          org.springframework.http.HttpStatus.CONFLICT, "Checkout Saga is not in a cancellable state.");
-    }
-    for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
-      if (!orderId.equals(step.getSellerOrderId())) {
-        if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
-          step.setStatus(SagaStepStatus.COMPENSATED.name());
-          steps.save(step);
-        }
-      } else if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
-        enqueueRelease(saga, step, order.getMasterOrderId(), orderId, step.getSkuId(), step.getReservationId());
-      }
-    }
-    sagas.save(saga);
-    finishCompensationIfPossible(saga, masters.findById(order.getMasterOrderId()).orElseThrow(), saga.getId());
   }
 
   @Transactional

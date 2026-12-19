@@ -55,10 +55,13 @@ public class CheckoutSagaRecoveryService {
   public void retryFailedCompensations() {
     List<SagaInstanceEntity> failedSagas =
         sagas.findTop20ByStatusOrderByUpdatedAtAsc(SagaStatus.COMPENSATION_FAILED.name());
-    for (SagaInstanceEntity saga : failedSagas) recover(saga);
+    for (SagaInstanceEntity saga : failedSagas) recover(saga, false);
+    for (SagaInstanceEntity saga : sagas.findTop20ByStatusOrderByUpdatedAtAsc(SagaStatus.MANUAL_REVIEW.name())) {
+      if ("COMPENSATION_RETRY_EXHAUSTED".equals(saga.getFailureCode())) recover(saga, true);
+    }
   }
 
-  private void recover(SagaInstanceEntity saga) {
+  private void recover(SagaInstanceEntity saga, boolean retryAfterManualReview) {
     List<SagaCompensationLogEntity> failedLogs =
         compensations.findBySagaIdAndStatusOrderByCreatedAtAsc(saga.getId(), "COMPENSATION_FAILED");
     Map<UUID, SagaCompensationLogEntity> latestByStep = new LinkedHashMap<>();
@@ -73,10 +76,15 @@ public class CheckoutSagaRecoveryService {
     }
 
     for (SagaCompensationLogEntity failed : latestByStep.values()) {
-      if (failed.getRetryCount() >= MAX_COMPENSATION_RETRIES) {
+      if (failed.getRetryCount() >= MAX_COMPENSATION_RETRIES && !retryAfterManualReview) {
         transitions.transition(saga, SagaStatus.MANUAL_REVIEW);
-        saga.setFailureCode("COMPENSATION_RETRY_EXHAUSTED");
-        saga.setFailureReason("Inventory release exceeded " + MAX_COMPENSATION_RETRIES + " automatic retries.");
+        if (failed.getRetryCount() > MAX_COMPENSATION_RETRIES) {
+          saga.setFailureCode("COMPENSATION_RECOVERY_RETRY_FAILED");
+          saga.setFailureReason("Inventory release still failed after the one-time retry from manual review.");
+        } else {
+          saga.setFailureCode("COMPENSATION_RETRY_EXHAUSTED");
+          saga.setFailureReason("Inventory release exceeded " + MAX_COMPENSATION_RETRIES + " automatic retries.");
+        }
         sagas.save(saga);
         log.error("Checkout Saga {} requires manual compensation review.", saga.getId());
         return;
@@ -84,6 +92,10 @@ public class CheckoutSagaRecoveryService {
     }
 
     transitions.transition(saga, SagaStatus.COMPENSATING);
+    if (retryAfterManualReview) {
+      saga.setFailureCode("COMPENSATION_RECOVERY_ATTEMPTED");
+      saga.setFailureReason("Retrying inventory release once after the cause of manual review was corrected.");
+    }
     sagas.save(saga);
     for (SagaCompensationLogEntity failed : latestByStep.values()) {
       SagaStepEntity step = steps.findById(failed.getSagaStepId()).orElseThrow();

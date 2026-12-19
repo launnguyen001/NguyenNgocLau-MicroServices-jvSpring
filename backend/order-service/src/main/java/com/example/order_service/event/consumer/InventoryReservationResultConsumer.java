@@ -1,6 +1,7 @@
 package com.example.order_service.event.consumer;
 
 import com.example.order_service.event.inbox.OrderInboxService;
+import com.example.order_service.saga.service.OrderCancellationSagaService;
 import com.example.order_service.saga.service.CheckoutSagaResultService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -13,12 +14,14 @@ public class InventoryReservationResultConsumer {
   private final ObjectMapper json;
   private final OrderInboxService inbox;
   private final CheckoutSagaResultService results;
+  private final OrderCancellationSagaService cancellations;
 
   public InventoryReservationResultConsumer(ObjectMapper json, OrderInboxService inbox,
-      CheckoutSagaResultService results) {
+      CheckoutSagaResultService results, OrderCancellationSagaService cancellations) {
     this.json = json;
     this.inbox = inbox;
     this.results = results;
+    this.cancellations = cancellations;
   }
 
   @KafkaListener(topics = "${app.events.inventory-reservation-result-topic:inventory.reserve.result.v1}",
@@ -47,7 +50,11 @@ public class InventoryReservationResultConsumer {
             skuId, success, reservationId, failure);
       } else if ("RELEASE".equals(action)) {
         String failure = payload.path("failureReason").asString(null);
-        results.handleReleaseResult(commandId, sagaId, masterOrderId, success, failure);
+        if (cancellations.ownsReleaseCommand(commandId)) {
+          cancellations.handleReleaseResult(commandId, success, failure);
+        } else {
+          results.handleReleaseResult(commandId, sagaId, masterOrderId, success, failure);
+        }
       }
     });
   }

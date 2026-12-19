@@ -182,8 +182,6 @@ public class OrderApplicationService {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Checkout is still processing. Cancel the checkout using its master order endpoint.");
     if (!current.allowsCustomerCancellation())
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
-    if (!clients.cancelShipment(orderId, customerId))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or refused cancellation.");
     return response(persistence.requestCancellation(order, "CANCELLED", "CUSTOMER",
         "CUSTOMER_REQUESTED", "Customer requested order cancellation."));
   }

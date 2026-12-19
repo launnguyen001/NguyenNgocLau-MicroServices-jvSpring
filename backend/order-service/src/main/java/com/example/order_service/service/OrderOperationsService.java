@@ -77,11 +77,6 @@ public class OrderOperationsService {
         && (reasonCode == null || reasonCode.isBlank() || reasonDescription == null || reasonDescription.isBlank())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
     }
-    if ((target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER) && !clients.cancelShipment(order.getId(), order.getCustomerId())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT,
-          "Carrier has already picked up this shipment or GHN refused cancellation.");
-    }
-
     if (target == OrderStatus.CONFIRMED) {
       for (OrderItemEntity item : order.getItems()) clients.commit(item.getReservationId());
       return response(persistence.transition(order, target.name(), "OrderConfirmed", "order.confirmed.v1"));

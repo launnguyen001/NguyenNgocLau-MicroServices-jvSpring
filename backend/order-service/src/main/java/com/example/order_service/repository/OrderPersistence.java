@@ -158,6 +158,46 @@ public class OrderPersistence {
     return saved;
   }
 
+  @Transactional
+  public void rejectCancellation(OrderEntity order, String note) {
+    order.setCancelRequestedStatus(null);
+    order.setCancelRequestedActor(null);
+    order.setCancelReasonCode(null);
+    order.setCancelReasonDescription(null);
+    orders.saveAndFlush(order);
+    addHistory(order.getId(), order.getStatus(), order.getStatus(), "SYSTEM",
+        "ORDER_CANCELLATION_REJECTED", note);
+    jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='SHIPMENT_CANCELLATION_REFUSED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
+        uuidBytes(order.getId()));
+  }
+
+  @Transactional
+  public OrderEntity completeCancellation(OrderEntity order) {
+    String target = order.getCancelRequestedStatus();
+    if (target == null) return order;
+    String previous = order.getStatus();
+    order.setStatus(target);
+    order.setCancelRequestedStatus(null);
+    OrderEntity saved = orders.saveAndFlush(order);
+    addHistory(saved.getId(), previous, target, saved.getCancelRequestedActor(),
+        "ORDER_CANCELLATION_COMPLETED", saved.getCancelReasonDescription());
+    jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
+        uuidBytes(saved.getId()));
+
+    Map<String, Object> payload = new java.util.LinkedHashMap<>();
+    payload.put("orderId", saved.getId());
+    payload.put("customerId", saved.getCustomerId());
+    payload.put("status", target);
+    payload.put("actorType", saved.getCancelRequestedActor());
+    payload.put("reasonCode", saved.getCancelReasonCode());
+    payload.put("reasonDescription", saved.getCancelReasonDescription());
+    payload.put("items", saved.getItems().stream()
+        .map(item -> Map.of("sellerId", item.getSellerId())).toList());
+    String topic = "CANT_DELIVER".equals(target) ? "order.cant-deliver.v1" : "order.cancelled.v1";
+    addEvent(saved, payload, topic);
+    return saved;
+  }
+
   private void addEvent(OrderEntity order, String eventType, String topic) {
     addEvent(order, OrderEvent.from(order), eventType, topic);
   }

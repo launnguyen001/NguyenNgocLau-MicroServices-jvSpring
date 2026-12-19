@@ -59,9 +59,9 @@ Alternative transitions and ownership:
 - Shipping persists each Admin update and audit payload in the tracking history, then writes `shipment.status.v1` to its Outbox in the same transaction.
 - Order consumes shipment status events through its transactional Inbox. `PICKED_UP`, `IN_TRANSIT`, and `DELIVERED` map to `PICKUP`, `IN_TRANSIT`, and `COMPLETED` respectively.
 - `CANT_DELIVER` is terminal. Admin cannot retry, reopen, or cancel it.
-- When Admin sets `CANT_DELIVER`, Order reads each Product reservation. Active reservations are released; committed reservations are restocked using stable idempotency keys. If Product is unavailable, the Inbox transaction fails so the event can be retried.
+- When Admin sets `CANT_DELIVER`, Order records a cancellation request and starts a per-order cancellation Saga from the shipment status event. Active reservations are released; committed reservations are restocked by Product. Order updates the terminal status only after Product confirms every release. Failed Product results are retried independently for that seller order.
 - The failure reason is stored in `cant_deliver_reasoning` with source `SHIPPING` and responsible party `ADMIN`. Customer can read the history through `GET /api/v1/orders/{orderId}/cant-deliver-reasons`.
-- Customer and seller cancellation is allowed before Admin marks `PICKED_UP`; Order calls Shipping with the internal service token and commits cancellation only after Shipping confirms the local shipment can be cancelled.
+- Customer, seller, and Admin order cancellation is handled by a durable per-order cancellation Saga, separate from the master checkout Saga. For `PENDING` orders, it skips Shipping because no shipment exists. For later cancellable orders, it calls Shipping with the internal service token and queues Product release only after Shipping confirms cancellation. The Admin `CANT_DELIVER` action from Shipments enters the same per-order Saga after Shipping has already recorded the delivery failure. Cancelling one seller order does not terminalize the checkout Saga or change the other seller orders' reservation steps.
 - GHN is only called by the Shipping quote API. Shipment creation, cancellation, webhook status synchronization, and carrier retry are not part of the active workflow.
 - Customer cancellation is blocked after Admin marks `PICKED_UP`.
 
@@ -72,6 +72,7 @@ Alternative transitions and ownership:
 - `saga_instances`: durable checkout orchestration state with optimistic locking.
 - `saga_steps`: one inventory reserve/release step per SKU.
 - `saga_compensation_logs`: durable release command history.
+- `order_cancellation_sagas` and `order_cancellation_saga_steps`: independent cancellation progress and Product release results per seller order.
 - `order_outbox`: atomic command/event publication.
 - `order_inbox`: duplicate event protection.
 - `cant_deliver_reasoning`: auditable source, responsible party, reason, and resolution history.
