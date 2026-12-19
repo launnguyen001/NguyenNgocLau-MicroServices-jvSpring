@@ -17,6 +17,7 @@ import org.hibernate.type.SqlTypes;
 public class OrderEntity {
   @Id @JdbcTypeCode(SqlTypes.BINARY) private UUID id;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "customer_id", nullable = false) private UUID customerId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "master_order_id") private UUID masterOrderId;
   @Column(name = "customer_email", length = 320) private String customerEmail;
   @Column(nullable = false, length = 24) private String status;
   @Column(nullable = false, precision = 19, scale = 4) private BigDecimal subtotal;
@@ -46,6 +47,8 @@ public class OrderEntity {
   public void setId(UUID v) { id = v; }
   public UUID getCustomerId() { return customerId; }
   public void setCustomerId(UUID v) { customerId = v; }
+  public UUID getMasterOrderId() { return masterOrderId; }
+  public void setMasterOrderId(UUID v) { masterOrderId = v; }
   public String getCustomerEmail() { return customerEmail; }
   public void setCustomerEmail(String v) { customerEmail = v; }
   public String getStatus() { return status; }
