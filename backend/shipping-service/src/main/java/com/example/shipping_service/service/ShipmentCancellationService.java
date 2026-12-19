@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -21,6 +22,7 @@ public class ShipmentCancellationService {
     this.jdbc = jdbc;
   }
 
+  @Transactional
   public boolean cancelForCustomer(UUID orderId, UUID customerId) {
     List<ShipmentEntity> rows = shipments.findByOrderId(orderId);
     for (ShipmentEntity shipment : rows) {
@@ -30,6 +32,7 @@ public class ShipmentCancellationService {
     return true;
   }
 
+  @Transactional
   public void cancelFromOrderEvent(UUID orderId, UUID customerId) {
     for (ShipmentEntity shipment : shipments.findByOrderId(orderId)) cancelOne(shipment);
     recordCancellation(orderId, customerId);
