@@ -1,0 +1,3 @@
+ALTER TABLE master_orders
+  ADD COLUMN shipping_total BIGINT NOT NULL DEFAULT 0,
+  ADD COLUMN total_amount DECIMAL(19,4) NOT NULL DEFAULT 0;
