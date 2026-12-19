@@ -14,6 +14,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, UUID> {
   List<OrderEntity> findAllByMasterOrderIdOrderByCreatedAtAsc(UUID masterOrderId);
   @EntityGraph(attributePaths = "items") Optional<OrderEntity> findByCustomerIdAndIdempotencyKey(UUID customerId, String key);
   @EntityGraph(attributePaths = "items") Optional<OrderEntity> findByIdAndCustomerId(UUID id, UUID customerId);
+  boolean existsByIdAndCustomerId(UUID id, UUID customerId);
   @EntityGraph(attributePaths = "items")
   org.springframework.data.domain.Page<OrderEntity> findByCustomerIdOrderByCreatedAtDesc(UUID customerId, org.springframework.data.domain.Pageable pageable);
   @EntityGraph(attributePaths = "items")
