@@ -15,6 +15,7 @@ on:
       - "backend/shipping-service/**"
       - "backend/order-service/src/main/java/**"
       - "backend/user-service/src/main/java/**"
+      - "frontend/**"
       - ".github/workflows/shipping-service-ci.yml"
 
 jobs:
