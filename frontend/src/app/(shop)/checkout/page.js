@@ -229,7 +229,6 @@ export default function CheckoutPage() {
     if (!session?.userId || cartQuery.loading || checkout) return undefined;
     const checkoutId = window.localStorage.getItem(CHECKOUT_ID_KEY);
     if (!checkoutId) return undefined;
-    let stopped = false;
     let savedSkus = [];
     try {
       savedSkus = JSON.parse(window.localStorage.getItem(CHECKOUT_SKUS_KEY) || "[]");
@@ -238,7 +237,6 @@ export default function CheckoutPage() {
     }
     setCheckoutSkuIds(savedSkus);
     router.replace("/checkout/processing/" + encodeURIComponent(checkoutId));
-    return () => { stopped = true; };
   }, [session?.userId, cartQuery.loading, checkout, router]);
 
   async function placeCheckout() {
