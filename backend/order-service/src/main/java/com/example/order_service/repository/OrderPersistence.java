@@ -49,7 +49,7 @@ public class OrderPersistence {
       case "PACKING" -> "('CONFIRMED','PACKING','CANT_DELIVER')";
       case "PICKUP" -> "('PACKING','READY','PICKUP')";
       case "COMPLETED", "RETURN" -> "('PICKUP')";
-      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP')";
+      case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY')";
       default -> "()";
     };
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
@@ -57,7 +57,7 @@ public class OrderPersistence {
     if (changed > 0 && "PACKING".equals(next)) {
       resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
     }
-    if (changed > 0 && "CANT_DELIVER".equals(next)) {
+    if (changed > 0 && ("CANT_DELIVER".equals(next) || "RETURN".equals(next))) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
         uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
