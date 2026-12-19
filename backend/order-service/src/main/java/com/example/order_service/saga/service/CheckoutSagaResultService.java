@@ -53,6 +53,42 @@ public class CheckoutSagaResultService {
   }
 
   @Transactional
+  public void cancelCheckout(UUID masterOrderId, UUID customerId) {
+    MasterOrderEntity master = masters.findById(masterOrderId)
+        .filter(value -> value.getCustomerId().equals(customerId))
+        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND, "Checkout not found."));
+    if ("CANCELLED".equals(master.getStatus())) return;
+    if (!"PROCESSING".equals(master.getStatus())) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.CONFLICT,
+          "Checkout can only be cancelled while inventory reservation is processing. After checkout succeeds, cancel seller orders separately.");
+    }
+    SagaInstanceEntity saga = sagas.findByMasterOrderId(masterOrderId).orElseThrow();
+    if (!SagaStatus.RUNNING.name().equals(saga.getStatus())) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.CONFLICT, "Checkout Saga is not cancellable in its current state.");
+    }
+    transitions.transition(saga, SagaStatus.CANCEL_REQUESTED);
+    transitions.transition(saga, SagaStatus.COMPENSATING);
+    master.setStatus("CANCELLED");
+    masters.save(master);
+    for (OrderEntity order : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId)) {
+      order.setStatus("CANCELLED");
+      orders.save(order);
+    }
+    for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
+      if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
+        OrderEntity order = orders.findLockedById(step.getSellerOrderId()).orElseThrow();
+        OrderItemEntity item = order.getItems().stream()
+            .filter(value -> value.getSkuId().equals(step.getSkuId())).findFirst().orElseThrow();
+        enqueueRelease(saga, step, masterOrderId, order.getId(), item.getSkuId(), step.getReservationId());
+      }
+    }
+    finishCompensationIfPossible(saga, master, saga.getId());
+  }
+
+  @Transactional
   public void handleReserveResult(UUID commandId, UUID sagaId, UUID masterOrderId,
       UUID sellerOrderId, UUID skuId, boolean success, UUID reservationId, String failureReason) {
     SagaStepEntity step = steps.findByCommandId(commandId).orElse(null);
@@ -181,9 +217,13 @@ public class CheckoutSagaResultService {
         transitions.transition(saga, SagaStatus.COMPENSATION_FAILED);
         return;
       }
-      transitions.transition(saga, SagaStatus.FAILED);
-      master.setStatus("FAILED");
-      masters.save(master);
+      if ("CANCELLED".equals(master.getStatus())) {
+        transitions.transition(saga, SagaStatus.CANCELLED);
+      } else {
+        transitions.transition(saga, SagaStatus.FAILED);
+        master.setStatus("FAILED");
+        masters.save(master);
+      }
     }
   }
 
