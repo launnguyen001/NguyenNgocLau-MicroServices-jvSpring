@@ -18,7 +18,7 @@ public class OrderItemEntity {
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "listing_id", nullable = false) private UUID listingId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "seller_id", nullable = false) private UUID sellerId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
-  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "reservation_id", nullable = false) private UUID reservationId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "reservation_id", nullable = true) private UUID reservationId;
   @Column(nullable = false) private long quantity;
   @Column(name = "unit_price", nullable = false, precision = 19, scale = 4) private BigDecimal unitPrice;
   @Column(nullable = false, length = 3) private String currency;
