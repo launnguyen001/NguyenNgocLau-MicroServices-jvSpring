@@ -71,12 +71,9 @@ public class CheckoutSagaResultService {
     }
     transitions.transition(saga, SagaStatus.CANCEL_REQUESTED);
     transitions.transition(saga, SagaStatus.COMPENSATING);
-    master.setStatus("CANCELLED");
+    // Keep the public order state unchanged until every successful reservation has been released.
+    master.setStatus("CANCELLATION_PENDING");
     masters.save(master);
-    for (OrderEntity order : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(masterOrderId)) {
-      order.setStatus("CANCELLED");
-      orders.save(order);
-    }
     for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
       if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
         OrderEntity order = orders.findLockedById(step.getSellerOrderId()).orElseThrow();
@@ -261,6 +258,18 @@ public class CheckoutSagaResultService {
             requestedOrder.getCancelReasonDescription());
         jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
             uuidBytes(requestedOrder.getId()));
+        transitions.transition(saga, SagaStatus.CANCELLED);
+      } else if ("CANCELLATION_PENDING".equals(master.getStatus())) {
+        master.setStatus("CANCELLED");
+        masters.save(master);
+        for (OrderEntity sellerOrder : orders.findAllByMasterOrderIdOrderByCreatedAtAsc(master.getId())) {
+          String previous = sellerOrder.getStatus();
+          sellerOrder.setStatus("CANCELLED");
+          orders.save(sellerOrder);
+          jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+              uuidBytes(UUID.randomUUID()), uuidBytes(sellerOrder.getId()), previous, "CANCELLED",
+              "CUSTOMER", "CHECKOUT_CANCELLATION_COMPLETED", "Customer cancelled checkout; inventory release completed.");
+        }
         transitions.transition(saga, SagaStatus.CANCELLED);
       } else if ("CANCELLED".equals(master.getStatus())) {
         transitions.transition(saga, SagaStatus.CANCELLED);
