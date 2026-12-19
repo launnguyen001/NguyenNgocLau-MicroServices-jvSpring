@@ -59,20 +59,38 @@ public class OrderPersistence {
       case "PICKUP" -> "('READY','PICKUP')";
       case "IN_TRANSIT" -> "('PICKUP','IN_TRANSIT')";
       case "COMPLETED" -> "('IN_TRANSIT')";
-      case "RETURN" -> "('PICKUP','IN_TRANSIT')";
+      case "RETURN" -> "('PICKUP','IN_TRANSIT','RETURN')";
       case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP','IN_TRANSIT')";
       default -> "()";
     };
-    String previousStatus = jdbc.query("SELECT status FROM customer_orders WHERE id=?", rs -> rs.next() ? rs.getString(1) : null, uuidBytes(orderId));
+    String previousStatus = jdbc.query("SELECT status FROM customer_orders WHERE id=?",
+        rs -> rs.next() ? rs.getString(1) : null, uuidBytes(orderId));
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
-      next, uuidBytes(orderId));
-    if (changed > 0) addHistory(orderId, previousStatus, next, "SHIPPING", shipmentStatus, reasonDescription);
-    if (changed > 0 && "PACKING".equals(next)) {
-      resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
+        next, uuidBytes(orderId));
+    if (changed > 0) {
+      addHistory(orderId, previousStatus, next, "SHIPPING", shipmentStatus, reasonDescription);
+      if ("PACKING".equals(next)) resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
+      OrderEntity saved = orders.findById(orderId).orElseThrow();
+      Map<String, Object> payload = new java.util.LinkedHashMap<>();
+      payload.put("orderId", saved.getId());
+      payload.put("customerId", saved.getCustomerId());
+      payload.put("status", saved.getStatus());
+      payload.put("shipmentStatus", shipmentStatus);
+      payload.put("responsibleParty", responsibleParty);
+      payload.put("reasonCode", reasonCode);
+      payload.put("reasonDescription", reasonDescription);
+      payload.put("items", saved.getItems().stream().map(item -> Map.of("sellerId", item.getSellerId())).toList());
+      String topic = switch (next) {
+        case "PICKUP" -> "order.picked-up.v1";
+        case "IN_TRANSIT" -> "order.in-transit.v1";
+        case "COMPLETED" -> "order.completed.v1";
+        case "CANT_DELIVER" -> "order.cant-deliver.v1";
+        case "RETURN" -> "order.returned.v1";
+        default -> "order.status.changed.v1";
+      };
+      addEvent(saved, payload, topic);
     }
-    if ("RETURNED".equals(shipmentStatus)) {
-      resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
-    }
+    if ("RETURNED".equals(shipmentStatus)) resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
     if (changed > 0 && "CANT_DELIVER".equals(next)) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,resolution_action,resolved_at,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'RESOLVED','INVENTORY_RELEASED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
@@ -131,9 +149,15 @@ public class OrderPersistence {
   }
 
   private void addEvent(OrderEntity order, String eventType, String topic) {
+    addEvent(order, OrderEvent.from(order), eventType, topic);
+  }
+  private void addEvent(OrderEntity order, Object eventPayload, String topic) {
+    addEvent(order, eventPayload, topic, topic);
+  }
+  private void addEvent(OrderEntity order, Object eventPayload, String eventType, String topic) {
     try {
-      EventEnvelope<OrderEvent> envelope = EventEnvelope.of(
-          topic, "order-service", "ORDER", order.getId(), OrderEvent.from(order));
+      EventEnvelope<Object> envelope = EventEnvelope.of(
+          topic, "order-service", "ORDER", order.getId(), eventPayload);
       String payload = json.writeValueAsString(envelope);
       jdbc.update("INSERT INTO order_outbox (aggregate_id,event_type,event_key,payload,created_at) VALUES (?,?,?,?,?)",
         uuidBytes(order.getId()), eventType, topic, payload, Instant.now());

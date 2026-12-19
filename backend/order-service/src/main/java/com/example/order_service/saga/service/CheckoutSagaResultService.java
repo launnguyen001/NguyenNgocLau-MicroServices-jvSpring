@@ -166,6 +166,7 @@ public class CheckoutSagaResultService {
       orders.saveAndFlush(legacyOrder);
       addOrderHistory(legacyOrder.getId(), previous, target, legacyOrder.getCancelRequestedActor(),
           "ORDER_CANCELLATION_COMPLETED", legacyOrder.getCancelReasonDescription());
+      publishCancellationCompleted(legacyOrder);
       jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
           uuidBytes(legacyOrder.getId()));
       return;
@@ -288,6 +289,7 @@ public class CheckoutSagaResultService {
             requestedOrder.getCancelReasonDescription());
         jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
             uuidBytes(requestedOrder.getId()));
+        publishCancellationCompleted(requestedOrder);
         transitions.transition(saga, SagaStatus.CANCELLED);
       } else if ("CANCELLATION_PENDING".equals(master.getStatus())) {
         master.setStatus("CANCELLED");
@@ -299,6 +301,10 @@ public class CheckoutSagaResultService {
           jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
               uuidBytes(UUID.randomUUID()), uuidBytes(sellerOrder.getId()), previous, "CANCELLED",
               "CUSTOMER", "CHECKOUT_CANCELLATION_COMPLETED", "Customer cancelled checkout; inventory release completed.");
+          sellerOrder.setCancelRequestedActor("CUSTOMER");
+          sellerOrder.setCancelReasonCode("CUSTOMER_REQUESTED");
+          sellerOrder.setCancelReasonDescription("Customer cancelled checkout; inventory release completed.");
+          publishCancellationCompleted(sellerOrder);
         }
         transitions.transition(saga, SagaStatus.CANCELLED);
       } else if ("CANCELLED".equals(master.getStatus())) {
@@ -309,6 +315,21 @@ public class CheckoutSagaResultService {
         masters.save(master);
       }
     }
+  }
+
+  private void publishCancellationCompleted(OrderEntity order) {
+    String target = order.getStatus();
+    String topic = "CANT_DELIVER".equals(target) ? "order.cant-deliver.v1" : "order.cancelled.v1";
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("orderId", order.getId());
+    payload.put("customerId", order.getCustomerId());
+    payload.put("status", target);
+    payload.put("actorType", order.getCancelRequestedActor());
+    payload.put("reasonCode", order.getCancelReasonCode());
+    payload.put("reasonDescription", order.getCancelReasonDescription());
+    payload.put("items", order.getItems().stream()
+        .map(item -> Map.of("sellerId", item.getSellerId())).toList());
+    enqueue(topic, order.getId(), payload);
   }
 
   private void markSellerOrdersFailed(UUID masterOrderId) {
