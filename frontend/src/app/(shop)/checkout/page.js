@@ -156,7 +156,6 @@ export default function CheckoutPage() {
   async function requestShippingQuotes() {
     setQuoteBusy(true);
     setQuoteState(null);
-    setFailures([]);
     if (!chosenAddress) {
       setQuoteState({ key: quoteKey, results: [], failures: [{ error: "Hãy chọn địa chỉ nhận hàng." }] });
       setQuoteBusy(false);
@@ -346,47 +345,30 @@ export default function CheckoutPage() {
   return (
     <div className="shop-container py-10">
       <PageHeader
-        eyebrow="Checkout"
+        eyebrow="Checkout Saga"
         title="Xác nhận đơn hàng"
-        description="Mỗi nhà bán và kho xuất hàng được tạo thành một đơn riêng để báo giá vận chuyển từ đúng vị trí SKU."
+        description="Một checkout có thể gồm nhiều seller. Mỗi seller order chỉ lấy hàng từ một kho; Order Service giữ tồn kho bằng Saga trước khi xác nhận."
       />
       {message && (
         <Alert className="mt-5" tone={checkout?.status === "PENDING" ? "success" : checkout?.status === "FAILED" ? "danger" : "info"}>
           {message}
         </Alert>
       )}
-      {addresses.error && (
-        <Alert className="mt-5" tone="danger">
-          {addresses.error.message}
-        </Alert>
-      )}
-      {cartQuery.error && !created.length && (
-        <Alert className="mt-5" tone="danger">
-          {cartQuery.error.message}
-        </Alert>
-      )}
-      {pickupAddressQuery.loading && (
-        <Alert className="mt-5" tone="info">Đang tải địa chỉ kho đã gán cho SKU để báo giá.</Alert>
-      )}
+      {addresses.error && <Alert className="mt-5" tone="danger">{addresses.error.message}</Alert>}
+      {cartQuery.error && !checkout && <Alert className="mt-5" tone="danger">{cartQuery.error.message}</Alert>}
+      {pickupAddressQuery.loading && <Alert className="mt-5" tone="info">Đang tải địa chỉ kho đã gán cho SKU để báo giá.</Alert>}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1fr_360px]">
         <Card className="space-y-5 p-5">
           <div>
             <h2 className="font-bold">Địa chỉ nhận hàng</h2>
-            {addresses.loading ? (
-              <LoadingPanel label="Đang tải địa chỉ..." rows={2} />
-            ) : (
-              <Select
-                className="mt-2"
-                value={addressId}
-                disabled={isProcessing || isAccepted}
-                onChange={(event) => setAddressId(event.target.value)}
-              >
+            {addresses.loading ? <LoadingPanel label="Đang tải địa chỉ..." rows={2} /> : (
+              <Select className="mt-2" value={addressId} disabled={isProcessing || isAccepted}
+                onChange={(event) => setAddressId(event.target.value)}>
                 <option value="">Chọn địa chỉ</option>
                 {(addresses.data || []).map((address) => (
                   <option key={address.id} value={address.id}>
-                    {address.recipientName} · {address.city}, {address.district} ·{" "}
-                    {address.addressLine1}
+                    {address.recipientName} · {address.city}, {address.district} · {address.addressLine1}
                     {address.defaultShipping ? " (Mặc định)" : ""}
                   </option>
                 ))}
@@ -394,74 +376,46 @@ export default function CheckoutPage() {
             )}
             {!addresses.loading && !addresses.data?.length && (
               <p className="mt-2 text-sm text-rose-600">
-                Bạn chưa có địa chỉ giao hàng. Hãy thêm tại{" "}
-                <Link className="underline" href="/account">
-                  Tài khoản
-                </Link>
-                .
+                Bạn chưa có địa chỉ giao hàng. Hãy thêm tại <Link className="underline" href="/account">Tài khoản</Link>.
               </p>
             )}
           </div>
 
           <div>
             <h2 className="font-bold">Đóng gói</h2>
-            <label className="label mt-2">
-              Khối lượng ước tính mỗi sản phẩm (gram)
-            </label>
-            <input
-              className="input max-w-xs"
-              type="number"
-              min="100"
-              value={weight}
-              disabled={isProcessing || isAccepted}
-              onChange={(event) => setWeight(event.target.value)}
-            />
-            <p className="field-help">
-              Kích thước mặc định 20 × 15 × 10 cm. Seller cần cấu hình trọng
-              lượng/kích thước thực tế để có phí vận chuyển chính xác.
-            </p>
+            <label className="label mt-2">Khối lượng ước tính mỗi sản phẩm (gram)</label>
+            <input className="input max-w-xs" type="number" min="100" value={weight}
+              disabled={isProcessing || isAccepted} onChange={(event) => setWeight(event.target.value)} />
+            <p className="field-help">Kích thước mặc định 20 × 15 × 10 cm. Seller cần cấu hình trọng lượng/kích thước thực tế để phí vận chuyển chính xác.</p>
           </div>
 
           <div>
-            <h2 className="font-bold">Nhà bán, kho và sản phẩm</h2>
+            <h2 className="font-bold">Seller, kho và sản phẩm</h2>
             <div className="mt-3 space-y-3">
               {groups.map((group) => (
-                <div
-                  key={group.key}
-                  className="rounded-xl border border-slate-200 p-3"
-                >
-                  <div className="font-semibold text-slate-900">
-                    Seller {group.sellerId.slice(0, 8)}
-                  </div>
+                <div key={group.key} className="rounded-xl border border-slate-200 p-3">
+                  <div className="font-semibold text-slate-900">Seller {group.sellerId.slice(0, 8)}</div>
                   {group.items.map((item) => (
-                    <div
-                      key={item.skuId}
-                      className="mt-2 flex justify-between gap-3 text-sm"
-                    >
-                      <span>
-                        {item.productName} · {item.skuLabel} × {item.quantity}
-                      </span>
-                      <span>
-                        {formatMoney(
-                          Number(item.price) * item.quantity,
-                          item.currency,
-                        )}
-                      </span>
+                    <div key={item.skuId} className="mt-2 flex justify-between gap-3 text-sm">
+                      <span>{item.productName} · {item.skuLabel} × {item.quantity}</span>
+                      <span>{formatMoney(Number(item.price) * item.quantity, item.currency)}</span>
                     </div>
                   ))}
                   <div className="mt-2 text-xs text-slate-500">
-                    {group.warehouseAddressId
-                      ? "Nguồn hàng: kho đã gán cho SKU"
-                      : "Nguồn hàng: SKU chưa gán kho — dùng địa chỉ WAREHOUSE/BUSINESS mặc định của seller nếu có"}
+                    {group.warehouseAddressIds.length === 1
+                      ? "Kho xuất hàng: " + group.warehouseAddressId.slice(0, 8)
+                      : group.warehouseAddressIds.length > 1
+                        ? "Lỗi: seller có SKU thuộc nhiều kho trong cùng checkout."
+                        : "SKU chưa được gán kho xuất hàng."}
                   </div>
                   {currentQuoteState?.results.find((entry) => entry.groupKey === group.key) && (
                     <div className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                      Phí vận chuyển GHN (dev): <b>{formatMoney(currentQuoteState.results.find((entry) => entry.groupKey === group.key).quote.amount, "VND")}</b>
+                      Phí vận chuyển GHN: <b>{formatMoney(currentQuoteState.results.find((entry) => entry.groupKey === group.key).quote.amount, "VND")}</b>
                     </div>
                   )}
                   {currentQuoteState?.failures.find((entry) => entry.groupKey === group.key)?.error && (
                     <div className="mt-2 text-sm text-rose-700">
-                      Chưa báo giá được: {currentQuoteState.failures.find((entry) => entry.groupKey === group.key).error}
+                      {currentQuoteState.failures.find((entry) => entry.groupKey === group.key).error}
                     </div>
                   )}
                 </div>
@@ -472,50 +426,38 @@ export default function CheckoutPage() {
 
         <Card className="h-fit p-5">
           <h2 className="font-bold">Tổng thanh toán</h2>
+          <div className="mt-3 flex justify-between text-sm text-slate-500"><span>Số seller orders</span><span>{groups.length}</span></div>
           <div className="mt-3 flex justify-between text-sm text-slate-500">
-            <span>Số đơn dự kiến</span>
-            <span>{groups.length}</span>
-          </div>
-          <div className="mt-3 flex justify-between text-sm text-slate-500">
-            <span>Phí vận chuyển</span>
-            <span>{shippingTotal == null ? "Chưa báo giá" : formatMoney(shippingTotal, "VND")}</span>
+            <span>Phí vận chuyển</span><span>{shippingTotal == null ? "Chưa báo giá" : formatMoney(shippingTotal, "VND")}</span>
           </div>
           <div className="mt-3 flex justify-between text-sm text-slate-500">
             <span>Tạm tính hàng hoá</span>
-            <span>
-              {cartQuery.data?.currency
-                ? formatMoney(cartQuery.data.subtotal, cartQuery.data.currency)
-                : cart.length
-                  ? "Nhiều loại tiền tệ"
-                  : formatMoney(0, "VND")}
-            </span>
+            <span>{cartQuery.data?.currency ? formatMoney(cartQuery.data.subtotal, cartQuery.data.currency) : cart.length ? "Nhiều loại tiền tệ" : formatMoney(0, "VND")}</span>
           </div>
           <p className="mt-3 text-xs leading-5 text-slate-500">
-            Lấy báo giá trực tiếp từ GHN dev qua Shipping Service trước. Mỗi seller/kho có
-            một báo giá riêng; khi báo giá hết hạn hoặc thay đổi địa chỉ, hãy
-            báo giá lại trước khi đặt đơn.
+            Lấy báo giá GHN riêng cho từng seller. Checkout chỉ được gửi khi mọi seller có báo giá còn hạn.
           </p>
-          <Button
-            className="mt-5 w-full"
-            loading={quoteBusy}
-            disabled={
-              !cart.length || addresses.loading || cartQuery.loading ||
-              pickupAddressQuery.loading || !addressId || saving || isProcessing || isAccepted
-            }
-            onClick={requestShippingQuotes}
-          >
+          <Button className="mt-5 w-full" loading={quoteBusy}
+            disabled={!cart.length || addresses.loading || cartQuery.loading || pickupAddressQuery.loading ||
+              !addressId || saving || isProcessing || isAccepted}
+            onClick={requestShippingQuotes}>
             Báo giá vận chuyển <Icon name="arrowRight" size={16} />
           </Button>
-          <Button
-            className="mt-2 w-full"
-            variant="primary"
-            loading={saving}
+          <Button className="mt-2 w-full" variant="primary" loading={saving}
             disabled={!quoteReady || quoteBusy || saving || !cart.length || isProcessing || isAccepted}
-            onClick={placeCheckout}
-          >
-            Xác nhận đặt hàng <Icon name="arrowRight" size={16} />
+            onClick={placeCheckout}>
+            Tạo checkout <Icon name="arrowRight" size={16} />
           </Button>
-          {checkout && (
+          {isProcessing && (
+            <Button className="mt-2 w-full" variant="danger" loading={cancelBusy} onClick={cancelCheckout}>
+              Hủy checkout đang xử lý
+            </Button>
+          )}
+          {isAccepted && <Link href="/account/orders" className="btn btn-secondary mt-2 w-full">Xem seller orders</Link>}
+        </Card>
+      </div>
+
+      {checkout && (
         <Card className="mt-5 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -537,16 +479,15 @@ export default function CheckoutPage() {
               </div>
             ))}
           </div>
-          {isProcessing && <Button className="mt-3" variant="danger" loading={cancelBusy} onClick={cancelCheckout}>Hủy checkout</Button>}
-          {isAccepted && <Link href="/account/orders" className="btn btn-secondary mt-3">Xem seller orders</Link>}
         </Card>
       )}
+
       {currentQuoteState?.failures.length > 0 && (
         <Card className="mt-5 p-5">
           <h2 className="font-bold text-rose-700">Không lấy được báo giá</h2>
           {currentQuoteState.failures.map((item, index) => (
-            <div key={`${item.groupKey || "checkout"}-${index}`} className="mt-2 text-sm text-rose-700">
-              {item.sellerId ? `Seller ${item.sellerId.slice(0, 8)} · ` : ""}{item.error}
+            <div key={(item.groupKey || "checkout") + "-" + index} className="mt-2 text-sm text-rose-700">
+              {item.sellerId ? "Seller " + item.sellerId.slice(0, 8) + " · " : ""}{item.error}
             </div>
           ))}
         </Card>
