@@ -1,6 +1,5 @@
 package com.example.order_service.entity;
 
-
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -24,6 +23,7 @@ public class OrderEntity {
   @Column(name = "shipping_fee", nullable = false) private long shippingFee;
   @Column(name = "shipping_provider", nullable = false, length = 12) private String shippingProvider;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "shipping_quote_id") private UUID shippingQuoteId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "pickup_address_id") private UUID pickupAddressId;
   @Column(nullable = false, length = 3) private String currency;
   @Column(name = "idempotency_key", nullable = false, unique = true, length = 160) private String idempotencyKey;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "address_id", nullable = false) private UUID addressId;
@@ -61,6 +61,8 @@ public class OrderEntity {
   public void setShippingProvider(String v) { shippingProvider = v; }
   public UUID getShippingQuoteId() { return shippingQuoteId; }
   public void setShippingQuoteId(UUID v) { shippingQuoteId = v; }
+  public UUID getPickupAddressId() { return pickupAddressId; }
+  public void setPickupAddressId(UUID v) { pickupAddressId = v; }
   public String getCurrency() { return currency; }
   public void setCurrency(String v) { currency = v; }
   public String getIdempotencyKey() { return idempotencyKey; }
