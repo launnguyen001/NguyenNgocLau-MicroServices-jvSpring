@@ -256,6 +256,8 @@ export default function CheckoutPage() {
       if (response.status === "PENDING") {
         await removeCheckedOutItems(skuIds);
         window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+      } else if (response.status === "FAILED" || response.status === "CANCELLED") {
+        window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
       }
     } catch (error) {
       setMessage(error.message || "Không thể khởi tạo checkout.");
@@ -280,6 +282,7 @@ export default function CheckoutPage() {
           window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
           setMessage("Checkout thành công. Tất cả seller orders đã được xác nhận tồn kho và đang chờ seller xử lý.");
         } else {
+          window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
           setMessage("Checkout kết thúc với trạng thái " + latest.status + ". Giỏ hàng vẫn được giữ để thử lại.");
         }
       } catch {
@@ -299,6 +302,7 @@ export default function CheckoutPage() {
     try {
       const result = await api.order.post("/checkouts/" + checkout.id + "/cancel", {});
       setCheckout(result);
+      if (result.status === "CANCELLED" || result.status === "FAILED") window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
       setMessage("Đã gửi yêu cầu hủy checkout; hệ thống đang hoàn tác các reservation đã thành công.");
     } catch (error) {
       setMessage(error.message || "Không thể hủy checkout.");
