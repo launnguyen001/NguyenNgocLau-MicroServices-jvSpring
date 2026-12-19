@@ -142,7 +142,7 @@ export default function SellerOrdersPage() {
                   </>}
                   {order.status === "CONFIRMED" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "PACKING")}>Bắt đầu đóng gói</button>}
                   {order.status === "PACKING" && <button className="btn btn-primary btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "READY")}>Sẵn sàng bàn giao</button>}
-                  {["CONFIRMED","PACKING","READY"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANCELLED")}>Hủy đơn</button>}
+                  {["CONFIRMED","PACKING","READY"].includes(order.status) && <button className="btn btn-danger btn-sm" disabled={busy === order.id} onClick={() => updateOrder(order, "CANT_DELIVER")}>Hủy đơn</button>}
                 </div>
               </div>
               {statusHistory[order.id]?.length>0&&<div className="mt-4 rounded-xl border border-slate-200 p-3"><b className="text-xs">Lịch sử trạng thái</b><ol className="mt-2 space-y-2">{statusHistory[order.id].map((entry,index)=><li key={index} className="border-l-2 border-slate-200 pl-3 text-xs"><b>{entry.fromStatus||"—"} → {entry.toStatus}</b><div className="text-slate-500">{entry.actorType} · {entry.eventType} · {formatDateTime(entry.createdAt)}</div>{entry.note&&<p className="text-slate-600">{entry.note}</p>}</li>)}</ol></div>}
