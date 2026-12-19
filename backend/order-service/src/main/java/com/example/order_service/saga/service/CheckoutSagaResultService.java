@@ -64,7 +64,7 @@ public class CheckoutSagaResultService {
           org.springframework.http.HttpStatus.CONFLICT,
           "Checkout can only be cancelled while inventory reservation is processing. After checkout succeeds, cancel seller orders separately.");
     }
-    SagaInstanceEntity saga = sagas.findByMasterOrderId(masterOrderId).orElseThrow();
+    SagaInstanceEntity saga = sagas.findLockedByMasterOrderId(masterOrderId).orElseThrow();
     if (!SagaStatus.RUNNING.name().equals(saga.getStatus())) {
       throw new org.springframework.web.server.ResponseStatusException(
           org.springframework.http.HttpStatus.CONFLICT, "Checkout Saga is not cancellable in its current state.");
@@ -93,12 +93,12 @@ public class CheckoutSagaResultService {
   @Transactional
   public void handleReserveResult(UUID commandId, UUID sagaId, UUID masterOrderId,
       UUID sellerOrderId, UUID skuId, boolean success, UUID reservationId, String failureReason) {
+    SagaInstanceEntity saga = sagas.findLockedById(sagaId).orElseThrow();
     SagaStepEntity step = steps.findByCommandId(commandId).orElse(null);
     if (step == null || !SagaStepTypeName.RESERVE.equals(step.getStepType())) return;
     if (!SagaStepStatus.COMMAND_QUEUED.name().equals(step.getStatus())
         && !SagaStepStatus.IN_PROGRESS.name().equals(step.getStatus())) return;
 
-    SagaInstanceEntity saga = sagas.findById(sagaId).orElseThrow();
     MasterOrderEntity master = masters.findById(masterOrderId).orElseThrow();
     if (success) {
       step.setStatus(SagaStepStatus.SUCCEEDED.name());
@@ -149,7 +149,7 @@ public class CheckoutSagaResultService {
       String reasonCode, String reasonDescription) {
     OrderEntity order = orders.findLockedById(orderId).orElseThrow();
     if (order.getCancelRequestedStatus() == null) return;
-    SagaInstanceEntity saga = sagas.findByMasterOrderId(order.getMasterOrderId()).orElseThrow();
+    SagaInstanceEntity saga = sagas.findLockedByMasterOrderId(order.getMasterOrderId()).orElseThrow();
     if (SagaStatus.COMPLETED.name().equals(saga.getStatus())) {
       transitions.transition(saga, SagaStatus.COMPENSATING);
     } else if (!SagaStatus.COMPENSATING.name().equals(saga.getStatus())) {
@@ -176,7 +176,7 @@ public class CheckoutSagaResultService {
     SagaCompensationLogEntity log = compensations.findById(commandId).orElse(null);
     if (log == null || !"COMMAND_QUEUED".equals(log.getStatus())) return;
     SagaStepEntity step = steps.findById(log.getSagaStepId()).orElseThrow();
-    SagaInstanceEntity saga = sagas.findById(sagaId).orElseThrow();
+    SagaInstanceEntity saga = sagas.findLockedById(sagaId).orElseThrow();
     MasterOrderEntity master = masters.findById(masterOrderId).orElseThrow();
     if (success) {
       log.setStatus("COMPENSATED");
