@@ -61,7 +61,11 @@ public class CantDeliverReasoningController {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found.");
     return jdbc.query("SELECT from_status,to_status,actor_type,event_type,note,created_at FROM order_status_history WHERE order_id=? ORDER BY created_at ASC",
       (rs, row) -> new StatusHistoryResponse(rs.getString("from_status"), rs.getString("to_status"),
-        rs.getString("actor_type"), rs.getString("event_type"), rs.getString("note"), rs.getTimestamp("created_at").toInstant()), orderId);
+        rs.getString("actor_type"), rs.getString("event_type"), rs.getString("note"), rs.getTimestamp("created_at").toInstant()), uuidBytes(orderId));
+  }
+
+  private byte[] uuidBytes(UUID id) {
+    return java.nio.ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
   }
 
   public record StatusHistoryResponse(String fromStatus, String toStatus, String actorType,
