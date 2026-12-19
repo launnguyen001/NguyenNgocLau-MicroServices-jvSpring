@@ -24,6 +24,6 @@ public final class CheckoutDtos {
   public record SellerOrderSummary(UUID id, UUID sellerId, String status,
       BigDecimal subtotal, long shippingFee, String currency) {}
 
-  public record Response(UUID id, String status, BigDecimal subtotal, String currency,
+  public record Response(UUID id, String status, BigDecimal subtotal, long shippingTotal, BigDecimal totalAmount, String currency,
       List<SellerOrderSummary> sellerOrders, Instant createdAt, Instant updatedAt) {}
 }
