@@ -28,7 +28,7 @@ public class ShipmentQueryController {
         .filter(s -> customerId.equals(s.getCustomerId())).findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found."));
     return new ShipmentTrackingResponse(shipment.getOrderId(), shipment.getProvider(), shipment.getCarrierOrderCode(),
-        shipment.getStatus(), shipment.getCreateFailureCode(), shipment.getCreateFailureDescription(),
+        shipment.getStatus(), shipment.getFailureReasonCode(), shipment.getFailureReasonDescription(),
         shipment.getCreatedAt(), shipment.getUpdatedAt());
   }
 
@@ -38,6 +38,6 @@ public class ShipmentQueryController {
   }
 
   public record ShipmentTrackingResponse(UUID orderId, String provider, String carrierOrderCode,
-      String status, String createFailureCode, String createFailureDescription,
+      String status, String failureReasonCode, String failureReasonDescription,
       java.time.Instant createdAt, java.time.Instant updatedAt) {}
 }
