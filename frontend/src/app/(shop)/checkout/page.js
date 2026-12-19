@@ -22,8 +22,9 @@ export default function CheckoutPage() {
   const [weight, setWeight] = useState(500);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [created, setCreated] = useState([]);
-  const [failures, setFailures] = useState([]);
+  const [checkout, setCheckout] = useState(null);
+  const [checkoutSkuIds, setCheckoutSkuIds] = useState([]);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const [quoteState, setQuoteState] = useState(null);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [clock, setClock] = useState(0);
@@ -57,30 +58,31 @@ export default function CheckoutPage() {
   const groups = useMemo(() => {
     const map = new Map();
     for (const item of cart) {
-      const warehouseKey = item.warehouseAddressId || "default";
-      const key = `${item.sellerId}:${warehouseKey}:${item.currency}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          sellerId: item.sellerId,
-          currency: item.currency,
-          warehouseAddressId: item.warehouseAddressId,
-          items: [],
-        });
-      }
-      map.get(key).items.push(item);
+      const key = String(item.sellerId) + ":" + String(item.currency);
+      if (!map.has(key)) map.set(key, {
+        key, sellerId: item.sellerId, currency: item.currency,
+        warehouseAddressIds: new Set(), items: [],
+      });
+      const group = map.get(key);
+      if (item.warehouseAddressId) group.warehouseAddressIds.add(item.warehouseAddressId);
+      group.items.push(item);
     }
-    return [...map.values()];
+    return [...map.values()].map((group) => ({
+      ...group,
+      warehouseAddressIds: [...group.warehouseAddressIds],
+      warehouseAddressId: [...group.warehouseAddressIds][0] || null,
+    }));
   }, [cart]);
 
   const groupSignature = JSON.stringify(groups.map((group) => ({
     key: group.key,
+    warehouseAddressIds: group.warehouseAddressIds,
     items: group.items.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
   })));
   const quoteKey = JSON.stringify({ addressId, weight, groupSignature });
   const pickupAddressQuery = useAsync(
     async () => Promise.all(groups.map(async (group) => {
-      if (!group.warehouseAddressId) return { groupKey: group.key, address: null, error: "SKU chưa được gán địa chỉ kho." };
+      if (group.warehouseAddressIds.length !== 1) return { groupKey: group.key, address: null, error: group.warehouseAddressIds.length > 1 ? "Seller có SKU từ nhiều kho; hãy tách checkout theo kho." : "SKU chưa được gán địa chỉ kho." };
       try {
         const address = await api.user.get(
           `/sellers/${group.sellerId}/addresses/pickup?addressId=${encodeURIComponent(group.warehouseAddressId)}`,
@@ -109,6 +111,8 @@ export default function CheckoutPage() {
   const shippingTotal = quoteReady
     ? currentQuoteState.results.reduce((total, entry) => total + entry.quote.amount, 0)
     : null;
+  const isProcessing = checkout?.status === "PROCESSING";
+  const isAccepted = checkout?.status === "PENDING";
 
   function quoteRequestFor(group, pickup) {
     const quantity = group.items.reduce((total, item) => total + item.quantity, 0);
@@ -163,8 +167,21 @@ export default function CheckoutPage() {
       setQuoteBusy(false);
       return;
     }
-    const oversized = groups.find((group) => group.items.length > 50 ||
-      group.items.reduce((total, item) => total + item.quantity, 0) > 60);
+    if (cart.length > 50) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{ error: "Một checkout tối đa 50 SKU." }] });
+      setQuoteBusy(false);
+      return;
+    }
+    const invalidWarehouse = groups.find((group) => group.warehouseAddressIds.length !== 1);
+    if (invalidWarehouse) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{
+        groupKey: invalidWarehouse.key, sellerId: invalidWarehouse.sellerId,
+        error: invalidWarehouse.warehouseAddressIds.length > 1 ? "Một seller order không thể lấy hàng từ nhiều kho." : "SKU chưa được gán kho.",
+      }] });
+      setQuoteBusy(false);
+      return;
+    }
+    const oversized = groups.find((group) => group.items.reduce((total, item) => total + item.quantity, 0) > 60);
     if (oversized) {
       setQuoteState({ key: quoteKey, results: [], failures: [{ groupKey: oversized.key, sellerId: oversized.sellerId,
         error: "Mỗi đơn tối đa 50 SKU và 60 sản phẩm. Hãy giảm số lượng rồi báo giá lại." }] });
@@ -188,94 +205,107 @@ export default function CheckoutPage() {
     setQuoteBusy(false);
   }
 
-  async function placeOrders() {
+  async function removeCheckedOutItems(skuIds) {
+    try {
+      await Promise.all(skuIds.map((skuId) => api.order.delete("/cart/items/" + skuId)));
+      await cartQuery.reload();
+    } catch {
+      // The checkout is durable; cart cleanup is best-effort.
+    }
+  }
+
+  async function placeCheckout() {
     setSaving(true);
     setMessage("");
-    setCreated([]);
-    setFailures([]);
     const currentQuotes = quoteState?.key === quoteKey ? quoteState.results : [];
     const quoteFailures = quoteState?.key === quoteKey ? quoteState.failures : [];
     if (quoteFailures.length || currentQuotes.length !== groups.length) {
-      setMessage("Hãy lấy báo giá vận chuyển thành công cho tất cả nhóm hàng trước khi đặt đơn.");
+      setMessage("Hãy lấy báo giá vận chuyển thành công cho tất cả seller trước khi đặt checkout.");
       setSaving(false);
       return;
     }
     const expired = currentQuotes.some((entry) => !entry.quote.expiresAt || new Date(entry.quote.expiresAt).getTime() <= Date.now());
     if (expired) {
       setQuoteState(null);
-      setMessage("Báo giá đã hết hạn. Hãy lấy báo giá mới trước khi đặt đơn.");
+      setMessage("Báo giá đã hết hạn. Hãy lấy báo giá mới trước khi đặt checkout.");
       setSaving(false);
       return;
     }
-    const address = chosenAddress;
-    if (!address) {
+    if (!chosenAddress) {
       setMessage("Hãy chọn địa chỉ nhận hàng.");
       setSaving(false);
       return;
     }
-    let attempt = window.localStorage.getItem(
-      "nnl-marketplace.checkout-attempt",
-    );
+    let attempt = window.localStorage.getItem("nnl-marketplace.checkout-attempt");
     if (!attempt) {
       attempt = crypto.randomUUID();
       window.localStorage.setItem("nnl-marketplace.checkout-attempt", attempt);
     }
-    const successful = [];
-    const failed = [];
-    for (const group of groups) {
-      const quoted = currentQuotes.find((entry) => entry.groupKey === group.key);
-      const body = {
+    const skuIds = cart.map((item) => item.skuId);
+    setCheckoutSkuIds(skuIds);
+    try {
+      const response = await api.order.post("/checkouts", {
         addressId,
-        shippingQuoteId: quoted.quote.id,
-        items: group.items.map((item) => ({
-          skuId: item.skuId,
-          quantity: item.quantity,
+        items: cart.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
+        sellerShippingQuotes: currentQuotes.map((entry) => ({
+          sellerId: entry.sellerId,
+          shippingQuoteId: entry.quote.id,
         })),
-        shipping: {
-          provider: "GHN",
-          weightGrams:
-            Math.max(500, Number(weight) || 500) *
-            group.items.reduce((total, item) => total + item.quantity, 0),
-          lengthCm: 20,
-          widthCm: 15,
-          heightCm: 10,
-        },
-      };
-      try {
-        const order = await api.order.post("/orders", body, {
-          headers: {
-            "Idempotency-Key": `checkout:${attempt}:${group.sellerId}:${
-              group.warehouseAddressId || "default"
-            }:${group.currency}`,
-          },
-        });
-        successful.push(order);
-      } catch (error) {
-        failed.push({
-          sellerId: group.sellerId,
-          warehouseAddressId: group.warehouseAddressId,
-          error: error.message,
-        });
+      }, { headers: { "Idempotency-Key": "checkout:" + attempt } });
+      setCheckout(response);
+      setMessage("Checkout đã được tiếp nhận. Hệ thống đang giữ tồn kho cho tất cả seller.");
+      if (response.status === "PENDING") {
+        await removeCheckedOutItems(skuIds);
+        window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
       }
+    } catch (error) {
+      setMessage(error.message || "Không thể khởi tạo checkout.");
+    } finally {
+      setSaving(false);
     }
-    setCreated(successful);
-    setFailures(failed);
-    if (successful.length) {
+  }
+
+  useEffect(() => {
+    if (!checkout?.id || checkout.status !== "PROCESSING") return undefined;
+    let stopped = false;
+    let timer;
+    const poll = async () => {
       try {
-        await cartQuery.reload();
+        const latest = await api.order.get("/checkouts/" + checkout.id);
+        if (stopped) return;
+        setCheckout(latest);
+        if (latest.status === "PROCESSING") {
+          timer = window.setTimeout(poll, 2500);
+        } else if (latest.status === "PENDING") {
+          await removeCheckedOutItems(checkoutSkuIds);
+          window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
+          setMessage("Checkout thành công. Tất cả seller orders đã được xác nhận tồn kho và đang chờ seller xử lý.");
+        } else {
+          setMessage("Checkout kết thúc với trạng thái " + latest.status + ". Giỏ hàng vẫn được giữ để thử lại.");
+        }
       } catch {
-        // Order creation already succeeded; cart refresh is best-effort.
+        if (!stopped) timer = window.setTimeout(poll, 4000);
       }
+    };
+    poll();
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [checkout?.id, checkout?.status, checkoutSkuIds]);
+
+  async function cancelCheckout() {
+    if (!checkout?.id || !isProcessing) return;
+    setCancelBusy(true);
+    try {
+      const result = await api.order.post("/checkouts/" + checkout.id + "/cancel", {});
+      setCheckout(result);
+      setMessage("Đã gửi yêu cầu hủy checkout; hệ thống đang hoàn tác các reservation đã thành công.");
+    } catch (error) {
+      setMessage(error.message || "Không thể hủy checkout.");
+    } finally {
+      setCancelBusy(false);
     }
-    setMessage(
-      failed.length
-        ? `Đã tạo ${successful.length} đơn; còn ${failed.length} nhóm nhà bán/kho chưa đặt được. Kiểm tra lỗi bên dưới.`
-        : `Đặt hàng thành công: ${successful.length} đơn theo nhà bán và kho xuất hàng.`,
-    );
-    if (!failed.length) {
-      window.localStorage.removeItem("nnl-marketplace.checkout-attempt");
-    }
-    setSaving(false);
   }
 
   if (!ready) {
@@ -300,7 +330,7 @@ export default function CheckoutPage() {
       </div>
     );
   }
-  if (!cart.length && !created.length && !cartQuery.loading) {
+  if (!cart.length && !checkout && !cartQuery.loading) {
     return (
       <div className="shop-container py-10">
         <Card className="p-6">
@@ -321,7 +351,7 @@ export default function CheckoutPage() {
         description="Mỗi nhà bán và kho xuất hàng được tạo thành một đơn riêng để báo giá vận chuyển từ đúng vị trí SKU."
       />
       {message && (
-        <Alert className="mt-5" tone={created.length ? "success" : "warning"}>
+        <Alert className="mt-5" tone={checkout?.status === "PENDING" ? "success" : checkout?.status === "FAILED" ? "danger" : "info"}>
           {message}
         </Alert>
       )}
@@ -349,6 +379,7 @@ export default function CheckoutPage() {
               <Select
                 className="mt-2"
                 value={addressId}
+                disabled={isProcessing || isAccepted}
                 onChange={(event) => setAddressId(event.target.value)}
               >
                 <option value="">Chọn địa chỉ</option>
@@ -382,6 +413,7 @@ export default function CheckoutPage() {
               type="number"
               min="100"
               value={weight}
+              disabled={isProcessing || isAccepted}
               onChange={(event) => setWeight(event.target.value)}
             />
             <p className="field-help">
@@ -467,12 +499,8 @@ export default function CheckoutPage() {
             className="mt-5 w-full"
             loading={quoteBusy}
             disabled={
-              !cart.length ||
-              addresses.loading ||
-              cartQuery.loading ||
-              pickupAddressQuery.loading ||
-              !addressId ||
-              saving
+              !cart.length || addresses.loading || cartQuery.loading ||
+              pickupAddressQuery.loading || !addressId || saving || isProcessing || isAccepted
             }
             onClick={requestShippingQuotes}
           >
@@ -482,55 +510,35 @@ export default function CheckoutPage() {
             className="mt-2 w-full"
             variant="primary"
             loading={saving}
-            disabled={!quoteReady || quoteBusy || saving || !cart.length}
-            onClick={placeOrders}
+            disabled={!quoteReady || quoteBusy || saving || !cart.length || isProcessing || isAccepted}
+            onClick={placeCheckout}
           >
             Xác nhận đặt hàng <Icon name="arrowRight" size={16} />
           </Button>
-          {created.length > 0 && (
-            <Link
-              href="/account/orders"
-              className="btn btn-secondary mt-2 w-full"
-            >
-              Xem đơn hàng đã tạo
-            </Link>
-          )}
-        </Card>
-      </div>
-
-      {created.length > 0 && (
+          {checkout && (
         <Card className="mt-5 p-5">
-          <h2 className="font-bold">Đơn hàng đã tạo</h2>
-          {created.map((order) => (
-            <div
-              key={order.id}
-              className="mt-2 flex flex-wrap justify-between gap-2 text-sm"
-            >
-              <span className="font-mono">{order.id}</span>
-              <span>
-                {order.status} · Phí ship{" "}
-                {formatMoney(order.shippingFee, "VND")}
-              </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold">Checkout #{checkout.id.slice(0, 8)}</h2>
+              <p className="mt-1 text-xs text-slate-500">Trạng thái Saga: {checkout.status}</p>
             </div>
-          ))}
-        </Card>
-      )}
-
-      {failures.length > 0 && (
-        <Card className="mt-5 p-5">
-          <h2 className="font-bold text-rose-700">Nhóm chưa đặt được</h2>
-          {failures.map((item, index) => (
-            <div key={`${item.sellerId}-${index}`} className="mt-2 text-sm">
-              <b>
-                Seller {item.sellerId.slice(0, 8)}
-                {item.warehouseAddressId
-                  ? ` · kho ${item.warehouseAddressId.slice(0, 8)}`
-                  : ""}
-                :
-              </b>{" "}
-              {item.error}
-            </div>
-          ))}
+            {isProcessing && <span className="text-sm text-blue-700">Đang giữ tồn kho...</span>}
+          </div>
+          <div className="mt-3 flex flex-wrap justify-between gap-3 text-sm">
+            <span>Tiền hàng: {formatMoney(checkout.subtotal, checkout.currency || "VND")}</span>
+            <span>Vận chuyển: {formatMoney(checkout.shippingTotal, "VND")}</span>
+            <b>Tổng: {formatMoney(checkout.totalAmount, checkout.currency || "VND")}</b>
+          </div>
+          <div className="mt-4 space-y-2">
+            {(checkout.sellerOrders || []).map((order) => (
+              <div key={order.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-sm">
+                <span>Seller {order.sellerId?.slice(0, 8)} · #{order.id.slice(0, 8)}</span>
+                <b>{order.status}</b>
+              </div>
+            ))}
+          </div>
+          {isProcessing && <Button className="mt-3" variant="danger" loading={cancelBusy} onClick={cancelCheckout}>Hủy checkout</Button>}
+          {isAccepted && <Link href="/account/orders" className="btn btn-secondary mt-3">Xem seller orders</Link>}
         </Card>
       )}
       {currentQuoteState?.failures.length > 0 && (
