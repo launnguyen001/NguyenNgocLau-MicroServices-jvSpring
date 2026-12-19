@@ -3,7 +3,6 @@ package com.example.shipping_service.service;
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
