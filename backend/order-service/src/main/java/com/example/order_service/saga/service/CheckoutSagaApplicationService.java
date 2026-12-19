@@ -130,11 +130,11 @@ public class CheckoutSagaApplicationService {
 
     BigDecimal masterSubtotal = BigDecimal.ZERO;
     List<OrderEntity> sellerOrders = new ArrayList<>();
-    Map<UUID, ShippingQuoteDetails> validatedQuotes = new HashMap<>();
     for (SellerGroup group : groups.values()) {
       ShippingQuoteDetails quote = clients.shippingQuote(quoteIds.get(group.sellerId));
-      validateQuote(quote, address);
-      validatedQuotes.put(group.sellerId, quote);
+      SellerPickupAddress warehouse = clients.sellerPickupAddress(group.sellerId, group.warehouseId);
+      if (warehouse == null) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Seller warehouse is unavailable.");
+      validateQuote(quote, address, group, warehouse);
 
       UUID sellerOrderId = UUID.nameUUIDFromBytes((masterOrderId + ":seller:" + group.sellerId).getBytes(StandardCharsets.UTF_8));
       OrderEntity order = new OrderEntity();
@@ -247,7 +247,7 @@ public class CheckoutSagaApplicationService {
     }
   }
 
-  private void validateQuote(ShippingQuoteDetails quote, Address address) {
+  private void validateQuote(ShippingQuoteDetails quote, Address address, SellerGroup group, SellerPickupAddress warehouse) {
     if (quote == null || !quote.deliveryAvailable() || quote.expiresAt() == null || !quote.expiresAt().isAfter(Instant.now())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "A seller shipping quote is unavailable or expired.");
     }
@@ -255,10 +255,22 @@ public class CheckoutSagaApplicationService {
         || !"GHN".equals(quote.request().provider())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller shipping quote is not compatible with checkout.");
     }
-    if (!Objects.equals(quote.request().destinationDistrict(), address.district())
+    String pickupProvince = warehouse.city() == null ? warehouse.region() : warehouse.city();
+    String destinationProvince = address.city() == null ? address.region() : address.city();
+    long minimumWeight = group.items.values().stream().mapToLong(item -> item.quantity).sum() * 500L;
+    long declaredValue = group.subtotal().setScale(0, java.math.RoundingMode.CEILING).longValueExact();
+    if (group.items.values().stream().mapToLong(item -> item.quantity).sum() > 60
+        || quote.request().weightGrams() < minimumWeight
+        || !Objects.equals(quote.request().declaredValueVnd(), declaredValue)
+        || !Objects.equals(quote.request().pickupProvince(), pickupProvince)
+        || !Objects.equals(quote.request().pickupDistrict(), warehouse.district())
+        || !Objects.equals(quote.request().pickupWard(), warehouse.ward())
+        || !Objects.equals(quote.request().pickupAddress(), addressLine(warehouse.addressLine1(), warehouse.addressLine2()))
+        || !Objects.equals(quote.request().destinationProvince(), destinationProvince)
+        || !Objects.equals(quote.request().destinationDistrict(), address.district())
         || !Objects.equals(quote.request().destinationWard(), address.ward())
         || !Objects.equals(quote.request().destinationAddress(), addressLine(address.addressLine1(), address.addressLine2()))) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller shipping quote destination no longer matches the selected address.");
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller shipping quote no longer matches this seller warehouse, destination, or order value.");
     }
   }
 
@@ -309,8 +321,13 @@ public class CheckoutSagaApplicationService {
   private static final class SellerGroup {
     private final UUID sellerId;
     private final Map<UUID, PreparedItem> items = new TreeMap<>();
+    private UUID warehouseId;
     private SellerGroup(UUID sellerId) { this.sellerId = sellerId; }
     private void add(Sku sku, Listing listing, Inventory inventory, long quantity) {
+      if (warehouseId == null) warehouseId = sku.warehouseAddressId();
+      else if (!warehouseId.equals(sku.warehouseAddressId())) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A seller order cannot combine SKUs from different warehouses.");
+      }
       PreparedItem existing = items.get(sku.id());
       items.put(sku.id(), new PreparedItem(sku, listing, inventory,
           quantity + (existing == null ? 0 : existing.quantity)));
