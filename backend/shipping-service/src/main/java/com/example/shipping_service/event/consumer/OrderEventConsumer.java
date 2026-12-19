@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Creates an internal handoff record; GHN is not asked to create or track a parcel. */
 @Component
@@ -27,11 +28,13 @@ public class OrderEventConsumer {
     this.json = json;
   }
 
+  @Transactional
   @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}")
   public void orderConfirmed(String raw) throws Exception {
     createOrAdvanceShipment(raw, "AWAITING_SELLER");
   }
 
+  @Transactional
   @KafkaListener(topics = "${app.events.order-ready-topic:order.ready.v1}")
   public void orderReady(String raw) throws Exception {
     createOrAdvanceShipment(raw, "READY_FOR_HANDOVER");
