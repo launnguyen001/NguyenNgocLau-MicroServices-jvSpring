@@ -28,8 +28,13 @@ public class ShipmentResultPersistence {
   @Transactional
   public boolean created(UUID shipmentId, String carrierOrderCode) {
     ShipmentEntity shipment = shipments.findById(shipmentId).orElse(null);
-    if (shipment == null || "CANCELLED".equals(shipment.getStatus()) || "CREATED".equals(shipment.getStatus())
-        || SetTerminal.isTerminal(shipment.getStatus())) return false;
+    if (shipment == null) return false;
+    // Duplicate GHN acknowledgements are successful idempotent replays, not
+    // evidence that a concurrent cancellation won the race.
+    if ("CANCELLED".equals(shipment.getStatus())) return false;
+    if ("CREATED".equals(shipment.getStatus()) || "PICKED_UP".equals(shipment.getStatus())
+        || "IN_TRANSIT".equals(shipment.getStatus()) || "DELIVERED".equals(shipment.getStatus())
+        || "RETURNED".equals(shipment.getStatus())) return true;
     shipment.setCarrierOrderCode(carrierOrderCode);
     shipment.setCreateFailureCode(null);
     shipment.setCreateFailureDescription(null);
