@@ -70,7 +70,10 @@ public class OrderPersistence {
     if (changed > 0) {
       addHistory(orderId, previousStatus, next, "SHIPPING", shipmentStatus, reasonDescription);
       if ("PACKING".equals(next)) resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
+      // Keep the JPA first-level cache aligned with the direct JDBC status update.
       OrderEntity saved = orders.findById(orderId).orElseThrow();
+      saved.setStatus(next);
+      saved = orders.saveAndFlush(saved);
       Map<String, Object> payload = new java.util.LinkedHashMap<>();
       payload.put("orderId", saved.getId());
       payload.put("customerId", saved.getCustomerId());
