@@ -48,7 +48,8 @@ public class OrderEventConsumer {
 
     UUID orderId = UUID.fromString(event.path("orderId").asString());
     UUID customerId = UUID.fromString(event.path("customerId").asString());
-    UUID quoteId = UUID.fromString(event.path("shippingQuoteId").asString());
+    String quoteIdValue = event.path("shippingQuoteId").asString(null);
+    UUID quoteId = quoteIdValue == null || quoteIdValue.isBlank() ? null : UUID.fromString(quoteIdValue);
     JsonNode items = event.path("items");
     if (!items.isArray() || items.isEmpty()) {
       log.error("Order {} has no shipment items; cannot create handoff record.", orderId);
