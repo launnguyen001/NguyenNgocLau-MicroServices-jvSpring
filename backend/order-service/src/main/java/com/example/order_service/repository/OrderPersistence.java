@@ -61,13 +61,20 @@ public class OrderPersistence {
     if ("RETURNED".equals(shipmentStatus)) {
       resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
     }
-    if (changed > 0 && ("CANT_DELIVER".equals(next) || "RETURN".equals(next))) {
+    if (changed > 0 && "CANT_DELIVER".equals(next)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,resolution_action,resolved_at,created_at,updated_at) " +
+          "VALUES (?,?,?,?,?,?, 'RESOLVED','INVENTORY_RELEASED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
+        responsibleParty == null || responsibleParty.isBlank() ? "ADMIN" : responsibleParty,
+        reasonCode == null || reasonCode.isBlank() ? "ADMIN_CANT_DELIVER" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Admin confirmed that this shipment cannot be delivered." : reasonDescription);
+    } else if (changed > 0 && "RETURN".equals(next)) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
         uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
         responsibleParty == null || responsibleParty.isBlank() ? "PLATFORM" : responsibleParty,
-        reasonCode == null || reasonCode.isBlank() ? "ADMIN_CANT_DELIVER" : reasonCode,
-        reasonDescription == null || reasonDescription.isBlank() ? "Admin confirmed that this shipment cannot be delivered." : reasonDescription);
+        reasonCode == null || reasonCode.isBlank() ? "DELIVERY_RETURN" : reasonCode,
+        reasonDescription == null || reasonDescription.isBlank() ? "Shipment entered the return process." : reasonDescription);
     }
   }
   private void resolveDeliveryReasons(UUID orderId, String action) {
