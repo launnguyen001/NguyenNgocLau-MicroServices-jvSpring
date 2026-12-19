@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import {
@@ -16,7 +17,12 @@ import { useAsync } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 
+const CHECKOUT_ATTEMPT_KEY = "nnl-marketplace.checkout-attempt";
+const CHECKOUT_ID_KEY = "nnl-marketplace.checkout-id";
+const CHECKOUT_SKUS_KEY = "nnl-marketplace.checkout-skus";
+
 export default function CheckoutPage() {
+  const router = useRouter();
   const { session, ready, hasRole } = useAuth();
   const [addressId, setAddressId] = useState("");
   const [weight, setWeight] = useState(500);
@@ -231,22 +237,9 @@ export default function CheckoutPage() {
       savedSkus = [];
     }
     setCheckoutSkuIds(savedSkus);
-    api.order.get("/checkouts/" + checkoutId).then(async (latest) => {
-      if (stopped) return;
-      setCheckout(latest);
-      if (latest.status === "PENDING") {
-        await removeCheckedOutItems(savedSkus);
-        clearPersistedCheckout();
-      } else if (latest.status === "FAILED" || latest.status === "CANCELLED") {
-        clearPersistedCheckout();
-      }
-    }).catch((error) => {
-      if (stopped) return;
-      if (error?.status === 404) clearPersistedCheckout();
-      else setMessage("Chưa thể khôi phục trạng thái checkout. Hãy thử tải lại trang khi backend sẵn sàng.");
-    });
+    router.replace("/checkout/processing/" + encodeURIComponent(checkoutId));
     return () => { stopped = true; };
-  }, [session?.userId, cartQuery.loading, checkout, removeCheckedOutItems, clearPersistedCheckout]);
+  }, [session?.userId, cartQuery.loading, checkout, router]);
 
   async function placeCheckout() {
     setSaving(true);
@@ -289,6 +282,10 @@ export default function CheckoutPage() {
       }, { headers: { "Idempotency-Key": "checkout:" + attempt } });
       setCheckout(response);
       if (response.id) window.localStorage.setItem(CHECKOUT_ID_KEY, response.id);
+      if (response.status === "PROCESSING" && response.id) {
+        router.push("/checkout/processing/" + encodeURIComponent(response.id));
+        return;
+      }
       setMessage("Checkout đã được tiếp nhận. Hệ thống đang giữ tồn kho cho tất cả seller.");
       if (response.status === "PENDING") {
         await removeCheckedOutItems(skuIds);
