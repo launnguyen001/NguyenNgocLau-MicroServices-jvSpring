@@ -68,7 +68,7 @@ public class OrderOperationsService {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Illegal order transition: " + current + " -> " + target);
     }
-    if (target == OrderStatus.CANCELLED && !clients.cancelShipment(order.getId(), order.getCustomerId())) {
+    if ((target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER) && !clients.cancelShipment(order.getId(), order.getCustomerId())) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Carrier has already picked up this shipment or GHN refused cancellation.");
     }
@@ -86,26 +86,15 @@ public class OrderOperationsService {
       return response(persistence.transition(order, target.name(), "OrderReady", "order.ready.v1"));
     }
 
-    if (target == OrderStatus.CANCELLED) {
-      if (!current.allowsCustomerCancellation()) {
+    if (target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER) {
+      if (target == OrderStatus.CANCELLED && !current.allowsCustomerCancellation())
         throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be cancelled in its current state.");
-      }
-      for (OrderItemEntity item : order.getItems()) {
-        var reservation = clients.reservation(item.getReservationId());
-        if (reservation == null) {
-          throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
-        }
-        if ("ACTIVE".equals(reservation.reservationStatus())) {
-          clients.release(item.getReservationId());
-        } else if ("COMMITTED".equals(reservation.reservationStatus())) {
-          clients.restock(item.getInventoryId(), item.getQuantity(),
-              "order-cancel:" + order.getId() + ":" + item.getId());
-        } else if (!"RELEASED".equals(reservation.reservationStatus())
-            && !"EXPIRED".equals(reservation.reservationStatus())) {
-          throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not in a cancellable state.");
-        }
-      }
-      return response(persistence.transition(order, target.name(), "OrderCancelled", "order.cancelled.v1"));
+      if (target == OrderStatus.CANT_DELIVER && !java.util.EnumSet.of(
+          OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY).contains(current))
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller/Admin can only cancel before carrier pickup.");
+      return response(persistence.transition(order, target.name(),
+          target == OrderStatus.CANCELLED ? "OrderCancellationRequested" : "OrderCantDeliverRequested",
+          "order.cancel.requested.v1"));
     }
 
     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

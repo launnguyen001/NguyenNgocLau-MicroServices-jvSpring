@@ -178,22 +178,11 @@ public class OrderApplicationService {
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found."));
     if ("CANCELLED".equals(order.getStatus())) return response(order);
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
-    if (order.getMasterOrderId() != null && OrderStatus.PROCESSING == current) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT,
-          "This seller order belongs to a checkout Saga still processing. Cancel the whole checkout via /api/v1/checkouts/{masterOrderId}/cancel.");
-    }
     if (!current.allowsCustomerCancellation())
       throw new ResponseStatusException(HttpStatus.CONFLICT, "An order cannot be cancelled after carrier pickup or in its current terminal state.");
     if (!clients.cancelShipment(orderId, customerId))
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or GHN refused cancellation.");
-
-    for (OrderItemEntity item : order.getItems()) {
-      Reservation reservation = clients.reservation(item.getReservationId());
-      if (reservation == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
-      if ("ACTIVE".equals(reservation.reservationStatus())) clients.release(item.getReservationId());
-      else if ("COMMITTED".equals(reservation.reservationStatus())) clients.restock(item.getInventoryId(), item.getQuantity(), "cancel:" + item.getId());
-    }
-    return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "The carrier has picked up this order or refused cancellation.");
+    return response(persistence.transition(order, "CANCELLED", "OrderCancellationRequested", "order.cancel.requested.v1"));
   }
 
   private String addressLine(String line1, String line2) { return line2 == null || line2.isBlank() ? line1 : line1 + ", " + line2; }

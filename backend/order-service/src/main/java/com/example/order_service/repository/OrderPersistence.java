@@ -22,13 +22,16 @@ public class OrderPersistence {
   @Transactional
   public OrderEntity saveCreated(OrderEntity order) {
     var saved = orders.saveAndFlush(order);
+    addHistory(saved.getId(), null, saved.getStatus(), "SYSTEM", "ORDER_CREATED", null);
     addEvent(saved, "OrderCreated", "order.created.v1");
     return saved;
   }
   @Transactional
   public OrderEntity transition(OrderEntity order, String status, String eventType, String topic) {
+    String previousStatus = order.getStatus();
     order.setStatus(status);
     var saved = orders.saveAndFlush(order);
+    addHistory(saved.getId(), previousStatus, status, "SYSTEM", eventType, null);
     if ("CANCELLED".equals(status)) resolveDeliveryReasons(order.getId(), "ORDER_CANCELLED");
     addEvent(saved, eventType, topic);
     return saved;
@@ -53,8 +56,10 @@ public class OrderPersistence {
       case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP','IN_TRANSIT')";
       default -> "()";
     };
+    String previousStatus = jdbc.query("SELECT status FROM customer_orders WHERE id=?", rs -> rs.next() ? rs.getString(1) : null, uuidBytes(orderId));
     int changed = jdbc.update("UPDATE customer_orders SET status=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND status IN " + eligible,
       next, uuidBytes(orderId));
+    if (changed > 0) addHistory(orderId, previousStatus, next, "SHIPPING", shipmentStatus, reasonDescription);
     if (changed > 0 && "PACKING".equals(next)) {
       resolveDeliveryReasons(orderId, "RETRY_SUCCESS");
     }
@@ -80,6 +85,10 @@ public class OrderPersistence {
   private void resolveDeliveryReasons(UUID orderId, String action) {
     jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action=?,resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
         action, uuidBytes(orderId));
+  }
+  private void addHistory(UUID orderId, String from, String to, String actor, String event, String note) {
+    jdbc.update("INSERT INTO order_status_history(id,order_id,from_status,to_status,actor_type,event_type,note,created_at) VALUES (?,?,?,?,?,?,?,UTC_TIMESTAMP(6))",
+        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), from, to, actor, event, note);
   }
   private void addEvent(OrderEntity order, String eventType, String topic) {
     try {
