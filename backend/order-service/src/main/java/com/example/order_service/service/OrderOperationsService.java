@@ -33,7 +33,7 @@ public class OrderOperationsService {
   }
 
   @Transactional
-  public OrderDtos.Response updateSellerStatus(UUID orderId, String nextStatus) {
+  public OrderDtos.Response updateSellerStatus(UUID orderId, String nextStatus, String reasonCode, String reasonDescription) {
     JwtAuthenticationToken jwt = caller();
     requireAuthority(jwt, "ROLE_SELLER");
     OrderEntity order = lockOrder(orderId);
@@ -43,16 +43,16 @@ public class OrderOperationsService {
         || !clients.hasSellerPermission(sellerId, userId, "order:manage")) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller membership does not grant order:manage for this order.");
     }
-    return transition(order, nextStatus, "SELLER", null, null);
+    return transition(order, nextStatus, "SELLER", reasonCode, reasonDescription);
   }
 
   @Transactional
-  public OrderDtos.Response updateAdminStatus(UUID orderId, String nextStatus) {
+  public OrderDtos.Response updateAdminStatus(UUID orderId, String nextStatus, String reasonCode, String reasonDescription) {
     JwtAuthenticationToken jwt = caller();
     requireAuthority(jwt, "ROLE_ADMIN");
     OrderEntity order = lockOrder(orderId);
     singleSeller(order);
-    return transition(order, nextStatus, "ADMIN", null, null);
+    return transition(order, nextStatus, "ADMIN", reasonCode, reasonDescription);
   }
 
   private OrderDtos.Response transition(OrderEntity order, String requestedStatus, String actorType,
