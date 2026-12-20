@@ -35,7 +35,7 @@ public class OrderOperationsController {
   public org.springframework.http.ResponseEntity<OrderDtos.Response> updateSellerStatus(@PathVariable UUID id,
       @Valid @RequestBody StatusRequest request) {
     var response = operations.updateSellerStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
-    return "CONFIRMED".equalsIgnoreCase(request.status())
+    return "CONFIRMED".equalsIgnoreCase(request.status()) && "PENDING".equals(response.status())
         ? org.springframework.http.ResponseEntity.accepted().body(response)
         : org.springframework.http.ResponseEntity.ok(response);
   }
