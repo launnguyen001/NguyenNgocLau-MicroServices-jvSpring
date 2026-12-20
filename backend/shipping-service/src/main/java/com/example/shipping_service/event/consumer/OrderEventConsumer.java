@@ -33,12 +33,12 @@ public class OrderEventConsumer {
     this.json = json;
   }
 
-  @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}")
+  @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}", groupId = "${spring.kafka.consumer.group-id:shipping-service}")
   public void orderConfirmed(String raw) throws Exception {
     processOrderEvent(raw, "AWAITING_SELLER");
   }
 
-  @KafkaListener(topics = "${app.events.order-ready-topic:order.ready.v1}")
+  @KafkaListener(topics = "${app.events.order-ready-topic:order.ready.v1}", groupId = "${spring.kafka.consumer.group-id:shipping-service}")
   public void orderReady(String raw) throws Exception {
     processOrderEvent(raw, "READY_FOR_HANDOVER");
   }
@@ -50,6 +50,8 @@ public class OrderEventConsumer {
     String eventType = envelope.path("eventType").asString();
     String producer = envelope.path("producer").asString();
     UUID aggregateId = UUID.fromString(envelope.path("aggregateId").asString());
+    log.info("Received order event for shipment: eventId={}, eventType={}, aggregateId={}, payloadStatus={}, payloadOrderId={}",
+        eventId, eventType, aggregateId, event.path("status").asString(null), event.path("orderId").asString(null));
 
     boolean processed = inbox.processOnce(eventId, eventType, producer, aggregateId, raw,
         () -> createOrAdvanceShipment(event, requestedStatus));
@@ -64,8 +66,14 @@ public class OrderEventConsumer {
 
   private void createOrAdvanceShipment(JsonNode event, String requestedStatus) {
     String orderStatus = event.path("status").asString();
-    if ("AWAITING_SELLER".equals(requestedStatus) && !"CONFIRMED".equals(orderStatus)) return;
-    if ("READY_FOR_HANDOVER".equals(requestedStatus) && !"READY".equals(orderStatus)) return;
+    if ("AWAITING_SELLER".equals(requestedStatus) && !"CONFIRMED".equals(orderStatus)) {
+      log.warn("Ignoring order.confirmed event with unexpected status: orderId={}, status={}", event.path("orderId").asString(null), orderStatus);
+      return;
+    }
+    if ("READY_FOR_HANDOVER".equals(requestedStatus) && !"READY".equals(orderStatus)) {
+      log.warn("Ignoring order.ready event with unexpected status: orderId={}, status={}", event.path("orderId").asString(null), orderStatus);
+      return;
+    }
 
     UUID orderId = UUID.fromString(event.path("orderId").asString());
     cancellations.lockOrderForShipmentCreation(orderId);
@@ -84,7 +92,10 @@ public class OrderEventConsumer {
         throw new IllegalStateException("Seller order contains items from more than one seller.");
       }
     }
-    if (cancellations.isOrderCancelled(orderId)) return;
+    if (cancellations.isOrderCancelled(orderId)) {
+      log.warn("Skipping shipment creation because cancellation tombstone exists: orderId={}, eventStatus={}", orderId, orderStatus);
+      return;
+    }
 
     ShipmentEntity shipment = shipments.findLockedByOrderIdAndSellerId(orderId, sellerId).orElse(null);
     if (shipment == null) {
@@ -103,6 +114,8 @@ public class OrderEventConsumer {
       shipment.setCreatedAt(Instant.now());
       shipment.setUpdatedAt(Instant.now());
       shipments.saveAndFlush(shipment);
+      log.info("Created shipment from order event: orderId={}, shipmentId={}, sellerId={}, status={}",
+          orderId, shipment.getId(), sellerId, shipment.getStatus());
       return;
     }
 
@@ -119,7 +132,7 @@ public class OrderEventConsumer {
     }
   }
 
-  @KafkaListener(topics = "${app.events.order-cant-deliver-topic:order.cant-deliver.v1}")
+  @KafkaListener(topics = "${app.events.order-cant-deliver-topic:order.cant-deliver.v1}", groupId = "${spring.kafka.consumer.group-id:shipping-service}")
   public void orderCantDeliver(String raw) throws Exception {
     JsonNode envelope = json.readTree(raw);
     JsonNode event = envelope.path("payload");
@@ -145,7 +158,7 @@ public class OrderEventConsumer {
     }
   }
 
-  @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
+  @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}", groupId = "${spring.kafka.consumer.group-id:shipping-service}")
   public void orderCancelled(String raw) throws Exception {
     JsonNode envelope = json.readTree(raw);
     JsonNode event = envelope.path("payload");
