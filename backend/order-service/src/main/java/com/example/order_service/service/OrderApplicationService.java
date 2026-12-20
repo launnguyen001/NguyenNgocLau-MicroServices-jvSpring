@@ -74,6 +74,8 @@ public class OrderApplicationService {
         if (!"ACTIVE".equals(sku.skuStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU is not active: " + sku.id());
         Listing listing = clients.listing(sku.listingId());
         Product product = clients.product(listing.productId());
+        if (product == null || !listing.productId().equals(product.id()))
+          throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Product Service returned invalid product details for checkout.");
         orderSellerIds.add(listing.sellerId());
         if (orderSellerIds.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can contain items from only one seller. Checkout creates one order per seller.");
         if (!"APPROVED".equals(listing.listingStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
