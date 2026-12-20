@@ -90,8 +90,8 @@ public class OrderEventConsumer {
       shipment.setShippingQuoteId(quoteId);
       shipment.setShippingFee(event.path("shippingFee").asLong(0));
       shipment.setStatus(requestedStatus);
-      shipment.setAddressSnapshot(json.writeValueAsString(event.path("address")));
-      shipment.setItemsSnapshot(json.writeValueAsString(items));
+      shipment.setAddressSnapshot(serialize(event.path("address")));
+      shipment.setItemsSnapshot(serialize(items));
       shipment.setCreatedAt(Instant.now());
       shipment.setUpdatedAt(Instant.now());
       shipments.saveAndFlush(shipment);
@@ -102,6 +102,14 @@ public class OrderEventConsumer {
       shipment.setStatus("READY_FOR_HANDOVER");
       shipment.setUpdatedAt(Instant.now());
       shipments.save(shipment);
+    }
+  }
+
+  private String serialize(JsonNode node) {
+    try {
+      return json.writeValueAsString(node);
+    } catch (Exception ex) {
+      throw new IllegalStateException("Could not serialize shipment snapshot.", ex);
     }
   }
 
