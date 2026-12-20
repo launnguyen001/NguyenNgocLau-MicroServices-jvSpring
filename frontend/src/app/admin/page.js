@@ -198,7 +198,7 @@ export default function AdminDashboardPage() {
   const listingMap = useMemo(() => new Map((data?.listingsAll || []).map((l) => [l.id, l])), [data?.listingsAll]);
   const brandMap = useMemo(() => new Map((data?.brandsAll || []).map((b) => [b.id, b])), [data?.brandsAll]);
 
-  const revenueOrders = useMemo(() => (data?.orders || []).filter((o) => o.status !== "CANCELLED"), [data?.orders]);
+  const revenueOrders = useMemo(() => (data?.orders || []).filter((o) => o.status === "COMPLETED"), [data?.orders]);
   const totalRevenue = useMemo(() => revenueOrders.reduce((sum, o) => sum + toNumber(o.subtotal), 0), [revenueOrders]);
 
   const sellerRevenueRows = useMemo(() => {
@@ -309,11 +309,11 @@ export default function AdminDashboardPage() {
               trend={`${number(counts.reservations)} reservation`}
             />
             <StatCard
-              label="Doanh thu (đơn lấy được)"
+              label="Doanh thu đã ghi nhận"
               value={formatMoney(totalRevenue, "VND")}
               icon="chart"
               tone="rose"
-              trend={`${formatNumber(revenueOrders.length)} đơn không hủy (tối đa 100)`}
+              trend={`${formatNumber(revenueOrders.length)} đơn COMPLETED (tối đa 100)`}
             />
           </div>
 
