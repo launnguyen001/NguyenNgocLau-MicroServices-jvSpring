@@ -81,6 +81,7 @@ function Timeline({ entries }) {
 export default function SellerOrdersPage() {
   const { seller } = useSeller();
   const [busy, setBusy] = useState("");
+  const [confirmingOrderId, setConfirmingOrderId] = useState("");
   const [notice, setNotice] = useState(null);
   const [statusHistory, setStatusHistory] = useState({});
   const [filter, setFilter] = useState("all");
@@ -111,6 +112,33 @@ export default function SellerOrdersPage() {
     })).then((entries) => { if (!cancelled) setStatusHistory(Object.fromEntries(entries)); });
     return () => { cancelled = true; };
   }, [orders.data]);
+
+  // Seller confirmation is asynchronous: the API acknowledges the Saga command before
+  // Product commits reservations and Order transitions from PENDING to CONFIRMED.
+  useEffect(() => {
+    if (!confirmingOrderId) return undefined;
+    let cancelled = false;
+    let attempts = 0;
+    const timer = window.setInterval(async () => {
+      attempts += 1;
+      try {
+        await Promise.all([orders.reload(), shipping.reload()]);
+      } catch { /* Keep polling; the next refresh may recover. */ }
+      if (cancelled) return;
+      const current = (orders.data?.content || []).find((item) => item.id === confirmingOrderId);
+      if (current && current.status !== "PENDING") {
+        setConfirmingOrderId("");
+        setNotice({ tone: current.status === "CONFIRMED" ? "success" : "danger",
+          message: current.status === "CONFIRMED"
+            ? "Product đã commit reservation và đơn đã được xác nhận."
+            : `Trạng thái đơn đã thay đổi thành ${current.status}.` });
+      } else if (attempts >= 20) {
+        setConfirmingOrderId("");
+        setNotice({ tone: "warning", message: "Yêu cầu xác nhận vẫn chưa có kết quả sau 60 giây. Hãy làm mới và kiểm tra trạng thái Saga trước khi thử lại." });
+      }
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [confirmingOrderId, orders.data, orders.reload, shipping.reload]);
 
   const shipmentByOrder = useMemo(() => {
     const map = {};
@@ -289,7 +317,7 @@ export default function SellerOrdersPage() {
                       <div className="p-5">
                         <h3 className="text-sm font-semibold text-slate-900">Thao tác xử lý</h3>
                         <div className="mt-3 flex flex-wrap gap-2">
-                          {action && <Button size="sm" loading={busy === order.id && actionTarget?.order?.id === order.id} onClick={() => openAction(order, action.next, action.label)}>{action.label}</Button>}
+                          {action && <Button size="sm" disabled={!!confirmingOrderId && confirmingOrderId !== order.id} loading={busy === order.id || confirmingOrderId === order.id} onClick={() => openAction(order, action.next, action.label)}>{confirmingOrderId === order.id ? "Đang xác nhận…" : action.label}</Button>}
                           {order.status === "PENDING" && <Button variant="secondary" size="sm" disabled={busy === order.id} onClick={() => openAction(order, "CANT_DELIVER", "Từ chối đơn")}>Từ chối</Button>}
                           {["CONFIRMED", "PACKING", "READY"].includes(order.status) && <Button variant="danger" size="sm" disabled={busy === order.id} onClick={() => openAction(order, "CANT_DELIVER", "Hủy đơn")}>Hủy đơn</Button>}
                           <Button variant="secondary" size="sm" onClick={() => setOpenId(open ? null : order.id)}>{open ? "Ẩn lịch sử" : "Lịch sử trạng thái"}</Button>
