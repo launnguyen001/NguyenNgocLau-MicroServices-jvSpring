@@ -172,7 +172,7 @@ public class CheckoutClients {
 
   public record Sku(UUID id, UUID listingId, String sellerSku, BigDecimal price, String currency, String skuStatus, UUID warehouseAddressId) {}
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
-  public record Product(UUID id, String name, String slug) {}
+  public record Product(UUID id, UUID brandId, UUID categoryId, String name, String slug) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
   public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant committedAt, Instant releasedAt) {}
   public record SellerPickupAddress(UUID id, UUID sellerId, String addressType, String countryCode, String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}

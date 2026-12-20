@@ -13,11 +13,11 @@ import {
   StatusBadge,
   buttonClass,
 } from "@/components/ui";
+import RevenueDashboard from "@/components/revenue/revenue-dashboard";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/hooks";
-import { api, qs } from "@/lib/api";
-import { formatDateTime, formatMoney, formatNumber, shortId } from "@/lib/format";
-import { useMemo, useState } from "react";
+import { api } from "@/lib/api";
+import { formatDateTime, formatNumber } from "@/lib/format";
 
 async function safe(promise) {
   try {
@@ -79,53 +79,8 @@ const QUICK_ACTIONS = [
   },
 ];
 
-function toNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function SimpleBarChart({ rows, valueKey, labelKey, title, hint, onSelect, selectedKey, formatValue, emptyText = "Chưa có dữ liệu doanh thu." }) {
-  const max = Math.max(1, ...rows.map((row) => toNumber(row[valueKey])));
-  return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-        </div>
-        {selectedKey && <Badge tone="brand">Đang drilldown</Badge>}
-      </div>
-      <div className="mt-4 space-y-3">
-        {rows.length ? rows.map((row) => {
-          const value = toNumber(row[valueKey]);
-          const pct = Math.max(4, (value / max) * 100);
-          const active = selectedKey && selectedKey === row.key;
-          return (
-            <button
-              key={row.key || row[labelKey]}
-              type="button"
-              onClick={() => onSelect?.(row)}
-              className={`w-full rounded-xl border p-3 text-left transition ${active ? "border-brand-300 bg-brand-50/40" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"}`}
-            >
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate font-medium text-slate-800">{row[labelKey]}</span>
-                <span className="shrink-0 font-semibold text-slate-900">{formatValue(value)}</span>
-              </div>
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500" style={{ width: `${pct}%` }} />
-              </div>
-              {row.subLabel && <div className="mt-1.5 text-[11px] text-slate-500">{row.subLabel}</div>}
-            </button>
-          );
-        }) : <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">{emptyText}</div>}
-      </div>
-    </Card>
-  );
-}
-
 export default function AdminDashboardPage() {
   const { session } = useAuth();
-  const [selectedSeller, setSelectedSeller] = useState(null);
   const { data, loading, error, reload } = useAsync(async () => {
     const [
       products,
@@ -140,10 +95,6 @@ export default function AdminDashboardPage() {
       recentProducts,
       recentUsers,
       moderation,
-      ordersPage,
-      productsAll,
-      listingsAll,
-      brandsAll,
     ] = await Promise.all([
       safe(api.product.get("/products?size=1")),
       safe(api.product.get("/brands?size=1")),
@@ -157,10 +108,6 @@ export default function AdminDashboardPage() {
       safe(api.product.get("/products?size=5&sort=createdAt,desc")),
       safe(api.user.get("/users?size=5&sort=createdAt,desc")),
       safe(api.product.get("/admin/moderation/pending-counts")),
-      safe(api.order.get(qs("/orders/operations", { page: 0, size: 100 }))),
-      safe(api.product.get("/products?size=200&sort=createdAt,desc")),
-      safe(api.product.get("/listings?size=200&sort=createdAt,desc")),
-      safe(api.product.get("/brands?size=200&sort=name,asc")),
     ]);
     return {
       counts: {
@@ -177,71 +124,12 @@ export default function AdminDashboardPage() {
       recentProducts: recentProducts?.content || [],
       recentUsers: recentUsers?.content || [],
       moderationCounts: moderation || {},
-      orders: ordersPage?.content || [],
-      sellers: sellers?.content || [],
-      productsAll: productsAll?.content || [],
-      listingsAll: listingsAll?.content || [],
-      brandsAll: brandsAll?.content || [],
     };
   }, []);
 
   const counts = data?.counts || {};
   const moderationCounts = data?.moderationCounts || {};
   const number = (value) => (value === undefined ? "—" : formatNumber(value));
-
-  const sellerNameById = useMemo(() => {
-    const map = new Map();
-    (data?.sellers || []).forEach((s) => map.set(s.id, s.displayName || s.legalName || s.slug || shortId(s.id, 8)));
-    return map;
-  }, [data?.sellers]);
-  const productMap = useMemo(() => new Map((data?.productsAll || []).map((p) => [p.id, p])), [data?.productsAll]);
-  const listingMap = useMemo(() => new Map((data?.listingsAll || []).map((l) => [l.id, l])), [data?.listingsAll]);
-  const brandMap = useMemo(() => new Map((data?.brandsAll || []).map((b) => [b.id, b])), [data?.brandsAll]);
-
-  const revenueOrders = useMemo(() => (data?.orders || []).filter((o) => o.status !== "CANCELLED"), [data?.orders]);
-  const totalRevenue = useMemo(() => revenueOrders.reduce((sum, o) => sum + toNumber(o.subtotal), 0), [revenueOrders]);
-
-  const sellerRevenueRows = useMemo(() => {
-    const map = new Map();
-    for (const order of revenueOrders) {
-      for (const item of order.items || []) {
-        const sellerId = item.sellerId || "unknown";
-        const row = map.get(sellerId) || { key: sellerId, label: sellerNameById.get(sellerId) || shortId(sellerId, 8), revenue: 0, orders: new Set(), qty: 0 };
-        row.revenue += toNumber(item.unitPrice) * toNumber(item.quantity);
-        row.qty += toNumber(item.quantity);
-        row.orders.add(order.id);
-        map.set(sellerId, row);
-      }
-    }
-    return Array.from(map.values())
-      .map((row) => ({ ...row, subLabel: `${row.orders.size} đơn · ${formatNumber(row.qty)} sản phẩm` }))
-      .sort((a, b) => b.revenue - a.revenue);
-  }, [revenueOrders, sellerNameById]);
-
-  const selectedSellerRow = sellerRevenueRows.find((row) => row.key === selectedSeller) || null;
-  const sellerDrilldownRows = useMemo(() => {
-    if (!selectedSeller) return [];
-    const map = new Map();
-    for (const order of revenueOrders) {
-      for (const item of order.items || []) {
-        if ((item.sellerId || "unknown") !== selectedSeller) continue;
-        const listing = listingMap.get(item.listingId);
-        const product = listing ? productMap.get(listing.productId) : null;
-        const brandName = (product?.brandId && brandMap.get(product.brandId)?.name) || "Chưa rõ brand";
-        const key = `${product?.id || item.listingId || item.skuId}`;
-        const label = product?.name || listing?.title || item.skuLabel || shortId(item.skuId, 8);
-        const row = map.get(key) || { key, label, revenue: 0, qty: 0, orders: new Set(), brandName };
-        row.revenue += toNumber(item.unitPrice) * toNumber(item.quantity);
-        row.qty += toNumber(item.quantity);
-        row.orders.add(order.id);
-        map.set(key, row);
-      }
-    }
-    return Array.from(map.values())
-      .map((row) => ({ ...row, subLabel: `${row.brandName} · ${row.orders.size} đơn · SL ${formatNumber(row.qty)}` }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 8);
-  }, [revenueOrders, selectedSeller, listingMap, productMap, brandMap]);
 
   return (
     <div>
@@ -279,7 +167,7 @@ export default function AdminDashboardPage() {
         label="Đang tổng hợp dữ liệu bảng điều khiển…"
         skeleton={<AdminDashboardSkeleton label="Đang tổng hợp dữ liệu bảng điều khiển…" />}
       >
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Sản phẩm"
               value={number(counts.products)}
@@ -308,37 +196,18 @@ export default function AdminDashboardPage() {
               tone="amber"
               trend={`${number(counts.reservations)} reservation`}
             />
-            <StatCard
-              label="Doanh thu (đơn lấy được)"
-              value={formatMoney(totalRevenue, "VND")}
-              icon="chart"
-              tone="rose"
-              trend={`${formatNumber(revenueOrders.length)} đơn không hủy (tối đa 100)`}
-            />
           </div>
 
-          <div className="mt-6 grid gap-5 xl:grid-cols-2">
-            <SimpleBarChart
-              title="Doanh thu theo seller"
-              hint="Bấm vào seller để drilldown sản phẩm/brand đóng góp doanh thu. Nguồn: orders/operations (admin)."
-              rows={sellerRevenueRows}
-              valueKey="revenue"
-              labelKey="label"
-              selectedKey={selectedSeller}
-              onSelect={(row) => setSelectedSeller((prev) => (prev === row.key ? null : row.key))}
-              formatValue={(v) => formatMoney(v, "VND")}
-            />
-            <SimpleBarChart
-              title={selectedSellerRow ? `Drilldown seller · ${selectedSellerRow.label}` : "Drilldown theo seller"}
-              hint={selectedSellerRow ? "Top sản phẩm mang doanh thu cho seller đã chọn." : "Chọn một seller ở chart bên trái để xem chi tiết."}
-              rows={sellerDrilldownRows}
-              valueKey="revenue"
-              labelKey="label"
-              onSelect={() => {}}
-              formatValue={(v) => formatMoney(v, "VND")}
-              emptyText={selectedSellerRow ? "Seller này chưa có dòng sản phẩm trong dữ liệu đã tải." : "Chưa chọn seller."}
-            />
-          </div>
+          <section className="mt-8" id="revenue">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Trung tâm doanh thu</h2>
+                <p className="mt-0.5 text-xs text-slate-500">Metric, phân tích theo Seller/Brand/Danh mục và drill-down chi tiết ngay trong dashboard.</p>
+              </div>
+              <Link href="/admin/revenue" className={buttonClass("secondary", "sm")}>Mở trang chuyên sâu</Link>
+            </div>
+            <RevenueDashboard embedded />
+          </section>
 
           <Card className="mt-5 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">

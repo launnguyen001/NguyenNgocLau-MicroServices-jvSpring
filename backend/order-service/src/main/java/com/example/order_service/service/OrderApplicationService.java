@@ -73,6 +73,9 @@ public class OrderApplicationService {
         Sku sku = clients.sku(line.getKey());
         if (!"ACTIVE".equals(sku.skuStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU is not active: " + sku.id());
         Listing listing = clients.listing(sku.listingId());
+        Product product = clients.product(listing.productId());
+        if (product == null || !listing.productId().equals(product.id()))
+          throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Product Service returned invalid product details for checkout.");
         orderSellerIds.add(listing.sellerId());
         if (orderSellerIds.size() > 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An order can contain items from only one seller. Checkout creates one order per seller.");
         if (!"APPROVED".equals(listing.listingStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
@@ -89,7 +92,7 @@ public class OrderApplicationService {
         if (reservation == null || !("ACTIVE".equals(reservation.reservationStatus())))
           throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not active for SKU " + sku.id());
         reservations.add(reservation);
-        prepared.add(new PreparedItem(itemId, sku, listing, inventory, reservation, line.getValue()));
+        prepared.add(new PreparedItem(itemId, sku, listing, product, inventory, reservation, line.getValue()));
         subtotal = subtotal.add(sku.price().multiply(BigDecimal.valueOf(line.getValue())));
       }
       long totalQuantity = prepared.stream().mapToLong(PreparedItem::quantity).sum();
@@ -145,7 +148,8 @@ public class OrderApplicationService {
     for (PreparedItem value : prepared) {
       OrderItemEntity item = new OrderItemEntity(); item.setOrder(order); item.setSkuId(value.sku.id()); item.setListingId(value.listing.id());
       item.setId(value.itemId);
-      item.setSellerId(value.listing.sellerId()); item.setInventoryId(value.inventory.id()); item.setReservationId(value.reservation.id());
+      item.setSellerId(value.listing.sellerId()); item.setProductId(value.product.id());
+      item.setBrandId(value.product.brandId()); item.setCategoryId(value.product.categoryId()); item.setInventoryId(value.inventory.id()); item.setReservationId(value.reservation.id());
       item.setQuantity(value.quantity); item.setUnitPrice(value.sku.price()); item.setCurrency(value.sku.currency()); item.setSkuLabel(value.sku.sellerSku());
       order.getItems().add(item);
     }
@@ -208,8 +212,8 @@ public class OrderApplicationService {
       order.getShippingProvider(), order.getShippingQuoteId(), order.getCurrency(),
       order.getAddressId(), order.getRecipientName(), order.getRecipientPhone(), order.getCountryCode(), order.getPostalCode(), order.getRegion(),
       order.getCity(), order.getDistrict(), order.getWard(), order.getAddressLine1(), order.getAddressLine2(), order.getItems().stream()
-        .map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(), i.getListingId(), i.getSellerId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(), i.getSkuLabel())).toList(),
+        .map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(), i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(), i.getSkuLabel())).toList(),
       order.getCreatedAt(), order.getUpdatedAt());
   }
-  private record PreparedItem(UUID itemId, Sku sku, Listing listing, Inventory inventory, Reservation reservation, long quantity) {}
+  private record PreparedItem(UUID itemId, Sku sku, Listing listing, Product product, Inventory inventory, Reservation reservation, long quantity) {}
 }

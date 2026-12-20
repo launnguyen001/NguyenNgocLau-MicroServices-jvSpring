@@ -19,7 +19,7 @@ public final class OrderDtos {
     @PositiveOrZero Integer lengthCm, @PositiveOrZero Integer widthCm, @PositiveOrZero Integer heightCm,
     Integer fromDistrictId, String fromWardCode, Integer toDistrictId, String toWardCode) {}
   public record LineRequest(@NotNull UUID skuId, @Positive long quantity) {}
-  public record LineResponse(UUID id, UUID skuId, UUID listingId, UUID sellerId, long quantity,
+  public record LineResponse(UUID id, UUID skuId, UUID listingId, UUID productId, UUID sellerId, UUID brandId, UUID categoryId, long quantity,
     BigDecimal unitPrice, String currency, String skuLabel) {}
   public record Response(UUID id, UUID customerId, String status, BigDecimal subtotal, long shippingFee,
     String shippingProvider, UUID shippingQuoteId, String currency,
