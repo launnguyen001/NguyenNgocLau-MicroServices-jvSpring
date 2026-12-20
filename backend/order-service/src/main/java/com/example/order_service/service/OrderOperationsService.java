@@ -25,11 +25,14 @@ public class OrderOperationsService {
   private final OrderRepository orders;
   private final OrderPersistence persistence;
   private final CheckoutClients clients;
+  private final com.example.order_service.saga.service.SellerConfirmationSagaService confirmations;
 
-  public OrderOperationsService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients) {
+  public OrderOperationsService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients,
+      com.example.order_service.saga.service.SellerConfirmationSagaService confirmations) {
     this.orders = orders;
     this.persistence = persistence;
     this.clients = clients;
+    this.confirmations = confirmations;
   }
 
   @Transactional
@@ -78,8 +81,9 @@ public class OrderOperationsService {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
     }
     if (target == OrderStatus.CONFIRMED) {
-      for (OrderItemEntity item : order.getItems()) clients.commit(item.getReservationId());
-      return response(persistence.transition(order, target.name(), "OrderConfirmed", "order.confirmed.v1"));
+      confirmations.requestConfirmation(order, actorType);
+      // Keep the public status PENDING until Product confirms the inventory commit.
+      return response(order);
     }
 
     if (target == OrderStatus.PACKING) {
@@ -157,7 +161,7 @@ public class OrderOperationsService {
         o.getPostalCode(), o.getRegion(), o.getCity(), o.getDistrict(), o.getWard(),
         o.getAddressLine1(), o.getAddressLine2(),
         o.getItems().stream().map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(),
-            i.getListingId(), i.getSellerId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
+            i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
             i.getSkuLabel())).toList(), o.getCreatedAt(), o.getUpdatedAt());
   }
 }

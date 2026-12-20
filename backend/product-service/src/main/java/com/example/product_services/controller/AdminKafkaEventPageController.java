@@ -224,14 +224,28 @@ public class AdminKafkaEventPageController {
     if (topic.startsWith("user.") || topic.startsWith("seller.") || topic.startsWith("brand.")
         || topic.startsWith("category.") || topic.startsWith("product.") || topic.startsWith("listing."))
       return List.of("chat-notification-consumers");
-    if (topic.startsWith("order.") || topic.startsWith("shipment.")) {
-      List<String> groups = new ArrayList<>(List.of("chat-order-notifications"));
-      if (topic.equals("order.created.v1") || topic.equals("order.cancelled.v1"))
-        groups.addAll(List.of("shipping-service", "order-email-notifications"));
-      if (topic.equals("shipment.status.v1"))
-        groups.addAll(List.of("order-shipment-status", "order-email-notifications"));
+    if (topic.startsWith("inventory.")) {
+      if (topic.equals("inventory.reserve.command.v1")) return List.of("product-inventory-reservation");
+      if (topic.equals("inventory.commit.command.v1")) return List.of("product-inventory-commit");
+      if (topic.equals("inventory.release.command.v1")) return List.of("product-inventory-release");
+      if (topic.equals("inventory.reserve.result.v1")) return List.of("order-checkout-saga");
+      return List.of();
+    }
+    if (topic.startsWith("order.")) {
+      Set<String> chatTopics = Set.of(
+          "order.created.v1", "order.confirmed.v1", "order.packing.v1", "order.ready.v1",
+          "order.cancel.requested.v1", "order.cancelled.v1", "order.cant-deliver.v1",
+          "order.picked-up.v1", "order.in-transit.v1", "order.completed.v1", "order.returned.v1");
+      List<String> groups = new ArrayList<>();
+      if (chatTopics.contains(topic)) groups.add("chat-order-notifications");
+      if (Set.of("order.confirmed.v1", "order.ready.v1", "order.cancelled.v1",
+          "order.cant-deliver.v1").contains(topic)) groups.add("shipping-service");
+      if (Set.of("order.created.v1", "order.cancelled.v1").contains(topic))
+        groups.add("order-email-notifications");
       return groups;
     }
+    if (topic.equals("shipment.status.v1"))
+      return List.of("order-shipment-status", "order-email-notifications");
     return List.of();
   }
 

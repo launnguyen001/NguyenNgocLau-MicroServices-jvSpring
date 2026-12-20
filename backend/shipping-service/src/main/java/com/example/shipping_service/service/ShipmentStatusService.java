@@ -38,19 +38,21 @@ public class ShipmentStatusService {
     ShipmentEntity shipment = shipments.findLockedByShipmentId(shipmentId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Shipment not found."));
     String current = shipment.getStatus();
-    if (target == null || !java.util.Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANT_DELIVER").contains(target)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Admin can only update delivery milestones.");
+    if (target == null || !java.util.Set.of("PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANT_DELIVER", "RETURN").contains(target)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported shipment status.");
     }
     if (!canTransition(current, target)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Illegal shipment transition: " + current + " -> " + target);
     }
-    if ("CANT_DELIVER".equals(target) && (blank(reasonCode) || blank(reasonDescription))) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason code and description are required for CANT_DELIVER.");
+    if (("CANT_DELIVER".equals(target) || "RETURN".equals(target))
+        && (blank(reasonCode) || blank(reasonDescription))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "A reason code and description are required for CANT_DELIVER and RETURN.");
     }
 
     Instant now = Instant.now();
     shipment.setStatus(target);
-    if ("CANT_DELIVER".equals(target)) {
+    if ("CANT_DELIVER".equals(target) || "RETURN".equals(target)) {
       shipment.setFailureReasonCode(trim(reasonCode, 80));
       shipment.setFailureReasonDescription(trim(reasonDescription, 2000));
     }
@@ -65,7 +67,7 @@ public class ShipmentStatusService {
     payload.put("status", target);
     payload.put("responsibleParty", "ADMIN");
     payload.put("adminId", adminId);
-    if ("CANT_DELIVER".equals(target)) {
+    if ("CANT_DELIVER".equals(target) || "RETURN".equals(target)) {
       payload.put("reasonCode", trim(reasonCode, 80));
       payload.put("reasonDescription", trim(reasonDescription, 2000));
     }
@@ -88,8 +90,8 @@ public class ShipmentStatusService {
     return switch (current) {
       case "AWAITING_SELLER" -> target.equals("CANT_DELIVER");
       case "READY_FOR_HANDOVER" -> target.equals("PICKED_UP") || target.equals("CANT_DELIVER");
-      case "PICKED_UP" -> target.equals("IN_TRANSIT") || target.equals("CANT_DELIVER");
-      case "IN_TRANSIT" -> target.equals("DELIVERED") || target.equals("CANT_DELIVER");
+      case "IN_TRANSIT" -> target.equals("DELIVERED") || target.equals("CANT_DELIVER") || target.equals("RETURN");
+      case "PICKED_UP" -> target.equals("IN_TRANSIT") || target.equals("CANT_DELIVER") || target.equals("RETURN");
       default -> false;
     };
   }

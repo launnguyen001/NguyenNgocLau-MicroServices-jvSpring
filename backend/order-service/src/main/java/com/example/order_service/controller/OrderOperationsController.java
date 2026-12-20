@@ -32,15 +32,21 @@ public class OrderOperationsController {
   }
 
   @PatchMapping("/{id}/status")
-  public OrderDtos.Response updateSellerStatus(@PathVariable UUID id,
+  public org.springframework.http.ResponseEntity<OrderDtos.Response> updateSellerStatus(@PathVariable UUID id,
       @Valid @RequestBody StatusRequest request) {
-    return operations.updateSellerStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
+    var response = operations.updateSellerStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
+    return "CONFIRMED".equalsIgnoreCase(request.status()) && "PENDING".equals(response.status())
+        ? org.springframework.http.ResponseEntity.accepted().body(response)
+        : org.springframework.http.ResponseEntity.ok(response);
   }
 
   @PatchMapping("/admin/{id}/status")
-  public OrderDtos.Response updateAdminStatus(@PathVariable UUID id,
+  public org.springframework.http.ResponseEntity<OrderDtos.Response> updateAdminStatus(@PathVariable UUID id,
       @Valid @RequestBody StatusRequest request) {
-    return operations.updateAdminStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
+    var response = operations.updateAdminStatus(id, request.status(), request.reasonCode(), request.reasonDescription());
+    return "CONFIRMED".equalsIgnoreCase(request.status())
+        ? org.springframework.http.ResponseEntity.accepted().body(response)
+        : org.springframework.http.ResponseEntity.ok(response);
   }
 
   public record StatusRequest(@NotBlank String status, String reasonCode, String reasonDescription) {}

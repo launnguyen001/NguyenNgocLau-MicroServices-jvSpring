@@ -16,6 +16,9 @@ public class OrderItemEntity {
   @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "order_id", nullable = false) private OrderEntity order;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "sku_id", nullable = false) private UUID skuId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "listing_id", nullable = false) private UUID listingId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "product_id") private UUID productId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "brand_id") private UUID brandId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "category_id") private UUID categoryId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "seller_id", nullable = false) private UUID sellerId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "reservation_id", nullable = true) private UUID reservationId;
@@ -34,6 +37,12 @@ public class OrderItemEntity {
   public void setSkuId(UUID v) { skuId = v; }
   public UUID getListingId() { return listingId; }
   public void setListingId(UUID v) { listingId = v; }
+  public UUID getProductId() { return productId; }
+  public void setProductId(UUID v) { productId = v; }
+  public UUID getBrandId() { return brandId; }
+  public void setBrandId(UUID v) { brandId = v; }
+  public UUID getCategoryId() { return categoryId; }
+  public void setCategoryId(UUID v) { categoryId = v; }
   public UUID getSellerId() { return sellerId; }
   public void setSellerId(UUID v) { sellerId = v; }
   public UUID getInventoryId() { return inventoryId; }

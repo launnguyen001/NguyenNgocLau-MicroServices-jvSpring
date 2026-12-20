@@ -99,13 +99,15 @@ public class CheckoutClients {
       catch (RestClientException ex) { throw unavailable("Product inventory", ex); }
   }
 
-  public Reservation reserve(Inventory inventory, UUID orderId, long quantity, String key, Instant expiresAt) {
+  public Reservation reserve(Inventory inventory, UUID orderId, long quantity, String key) {
     requireInventoryToken();
-    var body = Map.of("inventoryId", inventory.id(), "orderId", orderId, "quantity", quantity,
-      "idempotencyKey", key, "expiresAt", expiresAt.toString());
+    var body = Map.of("inventoryId", inventory.id(), "orderId", orderId,
+        "quantity", quantity, "idempotencyKey", key);
     try {
-      return product.post().uri("/api/v1/inventory-reservations").headers(h -> h.setBearerAuth(inventoryToken))
-        .body(body).retrieve().body(Reservation.class);
+      var response = product.post().uri("/api/v1/inventory-reservations")
+          .headers(h -> h.setBearerAuth(inventoryToken)).body(body).retrieve()
+          .body(Reservation.class);
+      return response;
     } catch (RestClientResponseException ex) { throw upstream(ex); }
       catch (RestClientException ex) { throw unavailable("Product inventory reservation", ex); }
   }
@@ -117,13 +119,6 @@ public class CheckoutClients {
     catch (RestClientException ex) { throw unavailable("Product inventory release", ex); }
   }
 
-  public void commit(UUID reservationId) {
-    requireInventoryToken();
-    try { product.post().uri("/api/v1/inventory-reservations/{id}/commit", reservationId)
-      .headers(h -> h.setBearerAuth(inventoryToken)).retrieve().toBodilessEntity(); }
-    catch (RestClientResponseException ex) { throw upstream(ex); }
-    catch (RestClientException ex) { throw unavailable("Product inventory commit", ex); }
-  }
 
   public void restock(UUID inventoryId, long quantity, String key) {
     restock(inventoryId, quantity, key, "Order cancelled before carrier pickup");
@@ -177,9 +172,9 @@ public class CheckoutClients {
 
   public record Sku(UUID id, UUID listingId, String sellerSku, BigDecimal price, String currency, String skuStatus, UUID warehouseAddressId) {}
   public record Listing(UUID id, UUID productId, UUID sellerId, String title, String listingStatus) {}
-  public record Product(UUID id, String name, String slug) {}
+  public record Product(UUID id, UUID brandId, UUID categoryId, String name, String slug) {}
   public record Inventory(UUID id, UUID skuId, long availableQuantity, long version) {}
-  public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant expiresAt) {}
+  public record Reservation(UUID id, UUID inventoryId, UUID orderId, long quantity, String reservationStatus, Instant committedAt, Instant releasedAt) {}
   public record SellerPickupAddress(UUID id, UUID sellerId, String addressType, String countryCode, String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record Address(UUID id, UUID userId, String recipientName, String recipientPhoneE164, String countryCode,
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}

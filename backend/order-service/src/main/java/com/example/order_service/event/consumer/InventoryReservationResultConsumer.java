@@ -3,6 +3,7 @@ package com.example.order_service.event.consumer;
 import com.example.order_service.event.inbox.OrderInboxService;
 import com.example.order_service.saga.service.OrderCancellationSagaService;
 import com.example.order_service.saga.service.CheckoutSagaResultService;
+import com.example.order_service.saga.service.SellerConfirmationSagaService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
@@ -15,13 +16,16 @@ public class InventoryReservationResultConsumer {
   private final OrderInboxService inbox;
   private final CheckoutSagaResultService results;
   private final OrderCancellationSagaService cancellations;
+  private final SellerConfirmationSagaService confirmations;
 
   public InventoryReservationResultConsumer(ObjectMapper json, OrderInboxService inbox,
-      CheckoutSagaResultService results, OrderCancellationSagaService cancellations) {
+      CheckoutSagaResultService results, OrderCancellationSagaService cancellations,
+      SellerConfirmationSagaService confirmations) {
     this.json = json;
     this.inbox = inbox;
     this.results = results;
     this.cancellations = cancellations;
+    this.confirmations = confirmations;
   }
 
   @KafkaListener(topics = "${app.events.inventory-reservation-result-topic:inventory.reserve.result.v1}",
@@ -48,6 +52,10 @@ public class InventoryReservationResultConsumer {
         String failure = payload.path("failureReason").asString(null);
         results.handleReserveResult(commandId, sagaId, masterOrderId, sellerOrderId,
             skuId, success, reservationId, failure);
+      } else if ("COMMIT".equals(action)) {
+        UUID sellerOrderId = UUID.fromString(payload.path("sellerOrderId").asString());
+        String failure = payload.path("failureReason").asString(null);
+        confirmations.handleCommitResult(commandId, sellerOrderId, success, failure);
       } else if ("RELEASE".equals(action)) {
         String failure = payload.path("failureReason").asString(null);
         if (cancellations.ownsReleaseCommand(commandId)) {

@@ -51,8 +51,4 @@ public class InventoryReservationController {
     return service.release(id);
   }
 
-  @PostMapping("/{id}/commit")
-  public InventoryReservationDtos.Response commit(@PathVariable UUID id) {
-    return service.commit(id);
-  }
 }

@@ -66,7 +66,7 @@ export default function CheckoutProcessingPage() {
       try {
         const latest = await refreshCheckout();
         if (stopped) return;
-        if (latest.status === "PROCESSING") timer = window.setTimeout(poll, 2500);
+        if (["PROCESSING", "CANCELLATION_PENDING"].includes(latest.status)) timer = window.setTimeout(poll, 2500);
       } catch (requestError) {
         if (stopped) return;
         setError(requestError?.message || "Chưa thể tải trạng thái checkout.");
@@ -96,7 +96,8 @@ export default function CheckoutProcessingPage() {
     }
   }
 
-  const processing = !checkout || checkout.status === "PROCESSING";
+  const processing = !checkout || ["PROCESSING", "CANCELLATION_PENDING"].includes(checkout.status);
+  const cancellationPending = checkout?.status === "CANCELLATION_PENDING";
   const succeeded = checkout?.status === "PENDING";
   const failed = checkout?.status === "FAILED";
   const cancelled = checkout?.status === "CANCELLED";
@@ -109,7 +110,7 @@ export default function CheckoutProcessingPage() {
             <div className="order-2 sm:order-1">
               <div className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">Marketplace fulfillment</div>
               <h1 className="mt-3 text-2xl font-bold leading-tight sm:text-3xl">
-                {succeeded ? "Đã giữ hàng thành công!" : failed ? "Checkout chưa hoàn tất" : cancelled ? "Đã tiếp nhận yêu cầu hủy" : "Đơn hàng của bạn đang được xử lý"}
+                {succeeded ? "Đã giữ hàng thành công!" : failed ? "Checkout chưa hoàn tất" : cancelled ? "Đã hủy checkout" : cancellationPending ? "Đang hoàn tác tồn kho" : "Đơn hàng của bạn đang được xử lý"}
               </h1>
               <p className="mt-3 max-w-md text-sm leading-6 text-slate-300">
                 {succeeded
@@ -117,8 +118,10 @@ export default function CheckoutProcessingPage() {
                   : failed
                     ? "Một hoặc nhiều sản phẩm không thể được giữ tồn kho. Giỏ hàng của bạn vẫn được giữ để thử lại."
                     : cancelled
-                      ? "Yêu cầu hủy checkout đã được ghi nhận. Hệ thống đang hoàn tất các bước hoàn tác tồn kho."
-                      : "Cánh tay robot đang phối hợp các kiện hàng. Chúng tôi đang xác minh và giữ tồn kho từ từng nhà bán."}
+                      ? "Checkout đã được hủy và các bước hoàn tác đã hoàn tất."
+                      : cancellationPending
+                        ? "Yêu cầu hủy đã được ghi nhận. Hệ thống đang giải phóng các reservation; trang sẽ tự cập nhật khi hoàn tất."
+                        : "Cánh tay robot đang phối hợp các kiện hàng. Chúng tôi đang xác minh và giữ tồn kho từ từng nhà bán."}
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 {checkout && <StatusBadge status={checkout.status} />}
@@ -176,8 +179,10 @@ export default function CheckoutProcessingPage() {
             )}
 
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-              {processing ? (
+              {checkout?.status === "PROCESSING" ? (
                 <Button variant="danger" loading={cancelBusy} onClick={cancelCheckout}>Hủy checkout</Button>
+              ) : processing ? (
+                <span className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Đang hoàn tất yêu cầu hủy…</span>
               ) : <Link href="/account/orders" className="btn btn-secondary">Theo dõi đơn hàng</Link>}
               <Link href="/" target="_blank" rel="noopener noreferrer" className="btn btn-primary">
                 Tiếp tục mua sắm <span aria-hidden="true">↗</span>

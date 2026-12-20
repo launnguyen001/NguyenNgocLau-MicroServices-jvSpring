@@ -118,6 +118,8 @@ export default function CheckoutPage() {
     ? currentQuoteState.results.reduce((total, entry) => total + entry.quote.amount, 0)
     : null;
   const isProcessing = checkout?.status === "PROCESSING";
+  const isCancellationPending = checkout?.status === "CANCELLATION_PENDING";
+  const isCheckoutActive = isProcessing || isCancellationPending;
   const isAccepted = checkout?.status === "PENDING";
 
   function quoteRequestFor(group, pickup) {
@@ -299,7 +301,7 @@ export default function CheckoutPage() {
   }
 
   useEffect(() => {
-    if (!checkout?.id || checkout.status !== "PROCESSING") return undefined;
+    if (!checkout?.id || !["PROCESSING", "CANCELLATION_PENDING"].includes(checkout.status)) return undefined;
     let stopped = false;
     let timer;
     const poll = async () => {
@@ -307,7 +309,7 @@ export default function CheckoutPage() {
         const latest = await api.order.get("/checkouts/" + checkout.id);
         if (stopped) return;
         setCheckout(latest);
-        if (latest.status === "PROCESSING") {
+        if (["PROCESSING", "CANCELLATION_PENDING"].includes(latest.status)) {
           timer = window.setTimeout(poll, 2500);
         } else if (latest.status === "PENDING") {
           await removeCheckedOutItems(checkoutSkuIds);
@@ -399,7 +401,7 @@ export default function CheckoutPage() {
           <div>
             <h2 className="font-bold">Địa chỉ nhận hàng</h2>
             {addresses.loading ? <LoadingPanel label="Đang tải địa chỉ..." rows={2} /> : (
-              <Select className="mt-2" value={addressId} disabled={isProcessing || isAccepted}
+              <Select className="mt-2" value={addressId} disabled={isCheckoutActive || isAccepted}
                 onChange={(event) => setAddressId(event.target.value)}>
                 <option value="">Chọn địa chỉ</option>
                 {(addresses.data || []).map((address) => (
@@ -475,12 +477,12 @@ export default function CheckoutPage() {
           </p>
           <Button className="mt-5 w-full" loading={quoteBusy}
             disabled={!cart.length || addresses.loading || cartQuery.loading || pickupAddressQuery.loading ||
-              !addressId || saving || isProcessing || isAccepted}
+              !addressId || saving || isCheckoutActive || isAccepted}
             onClick={requestShippingQuotes}>
             Báo giá vận chuyển <Icon name="arrowRight" size={16} />
           </Button>
           <Button className="mt-2 w-full" variant="primary" loading={saving}
-            disabled={!quoteReady || quoteBusy || saving || !cart.length || isProcessing || isAccepted}
+            disabled={!quoteReady || quoteBusy || saving || !cart.length || isCheckoutActive || isAccepted}
             onClick={placeCheckout}>
             Tạo checkout <Icon name="arrowRight" size={16} />
           </Button>
@@ -489,6 +491,7 @@ export default function CheckoutPage() {
               Hủy checkout đang xử lý
             </Button>
           )}
+          {isCancellationPending && <p className="mt-2 text-center text-xs text-amber-700">Đang hoàn tác reservation. Trang sẽ tự cập nhật khi hoàn tất.</p>}
           {isAccepted && <Link href="/account/orders" className="btn btn-secondary mt-2 w-full">Xem seller orders</Link>}
         </Card>
       </div>
@@ -501,6 +504,7 @@ export default function CheckoutPage() {
               <p className="mt-1 text-xs text-slate-500">Trạng thái Saga: {checkout.status}</p>
             </div>
             {isProcessing && <span className="text-sm text-blue-700">Đang giữ tồn kho...</span>}
+            {isCancellationPending && <span className="text-sm text-amber-700">Đang hoàn tác tồn kho...</span>}
           </div>
           <div className="mt-3 flex flex-wrap justify-between gap-3 text-sm">
             <span>Tiền hàng: {formatMoney(checkout.subtotal, checkout.currency || "VND")}</span>

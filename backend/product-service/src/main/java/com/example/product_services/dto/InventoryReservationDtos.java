@@ -12,8 +12,7 @@ public final class InventoryReservationDtos {
     @NotNull UUID inventoryId,
     @NotNull UUID orderId,
     @Positive long quantity,
-    @NotBlank @Size(max = 160) String idempotencyKey,
-    @NotNull @Future Instant expiresAt
+    @NotBlank @Size(max = 160) String idempotencyKey
   ) {}
 
   public record Response(
@@ -23,7 +22,6 @@ public final class InventoryReservationDtos {
     long quantity,
     String idempotencyKey,
     String reservationStatus,
-    Instant expiresAt,
     Instant committedAt,
     Instant releasedAt,
     Instant createdAt,

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import { Alert, Button, Card, ConfirmModal, EmptyState, Modal, PageHeader, StatusBadge } from "@/components/ui";
 import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
@@ -16,6 +16,7 @@ const FILTERS = [
   { value: "IN_TRANSIT", label: "Đang vận chuyển" },
   { value: "DELIVERED", label: "Đã giao" },
   { value: "CANT_DELIVER", label: "Không thể giao" },
+  { value: "RETURN", label: "Đã hoàn trả" },
   { value: "AWAITING_SELLER", label: "Chờ Seller" },
   { value: "CANCELLED", label: "Đã hủy" },
 ];
@@ -28,10 +29,12 @@ const NEXT_ACTIONS = {
   PICKED_UP: [
     { status: "IN_TRANSIT", label: "Bắt đầu vận chuyển", variant: "primary" },
     { status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" },
+    { status: "RETURN", label: "Xác nhận hoàn trả", variant: "danger" },
   ],
   IN_TRANSIT: [
     { status: "DELIVERED", label: "Xác nhận đã giao", variant: "primary" },
     { status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" },
+    { status: "RETURN", label: "Xác nhận hoàn trả", variant: "danger" },
   ],
   AWAITING_SELLER: [{ status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" }],
 };
@@ -43,6 +46,7 @@ const GUIDANCE = {
   IN_TRANSIT: "Đang vận chuyển. Xác nhận kết quả giao cuối cùng.",
   DELIVERED: "Đơn đã giao thành công.",
   CANT_DELIVER: "Đơn không thể giao. Đã ghi nhận lý do.",
+  RETURN: "Hàng đã được hoàn trả. Order Service đang xử lý hoàn kho.",
   CANCELLED: "Shipment đã bị hủy.",
 };
 
@@ -66,6 +70,7 @@ export default function AdminShipmentsPage() {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
   const [failureTarget, setFailureTarget] = useState(null);
+  const [failureStatus, setFailureStatus] = useState("CANT_DELIVER");
   const [actionTarget, setActionTarget] = useState(null); // {item, action}
   const [reasonCode, setReasonCode] = useState("");
   const [reasonDescription, setReasonDescription] = useState("");
@@ -73,6 +78,28 @@ export default function AdminShipmentsPage() {
   const [actionError, setActionError] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const shipping = useAsync(() => api.shipping.get("/shipments/operations"), []);
+
+  // Order events reach Shipping asynchronously through Kafka. Refresh the operations
+  // list while this page is mounted so newly-created/advanced shipments appear without
+  // requiring the admin to reload the browser or click Refresh.
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (active && document.visibilityState === "visible") {
+        shipping.reload().catch(() => {});
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [shipping.reload]);
 
   const rows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -109,8 +136,8 @@ export default function AdminShipmentsPage() {
       setNote("");
       setNotice({
         tone: "success",
-        message: status === "CANT_DELIVER"
-          ? "Đã ghi nhận CANT_DELIVER. Order Service sẽ xử lý release/restock tồn kho."
+        message: ["CANT_DELIVER", "RETURN"].includes(status)
+          ? `Đã ghi nhận ${status}. Order Service sẽ xử lý release/restock tồn kho trước khi chốt trạng thái đơn.`
           : `Đã cập nhật shipment sang ${statusMeta(status).label}.`,
       });
       await shipping.reload();
@@ -125,8 +152,9 @@ export default function AdminShipmentsPage() {
 
   function requestStatus(item, action) {
     setActionError("");
-    if (action.status === "CANT_DELIVER") {
+    if (["CANT_DELIVER", "RETURN"].includes(action.status)) {
       setFailureTarget(item);
+      setFailureStatus(action.status);
       setReasonCode("");
       setReasonDescription("");
       setNote("");
@@ -147,13 +175,14 @@ export default function AdminShipmentsPage() {
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {shipping.error && <Alert tone="danger" className="mt-5">{shipping.error.message}</Alert>}
 
-      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-6">
+      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-7">
         <Stat label="Tổng shipment" value={shipping.loading ? "—" : counts.total} />
         <Stat label="Chờ tiếp nhận" value={shipping.loading ? "—" : (counts.READY_FOR_HANDOVER || 0)} tone="amber" />
         <Stat label="Đã tiếp nhận" value={shipping.loading ? "—" : (counts.PICKED_UP || 0)} tone="blue" />
         <Stat label="Đang vận chuyển" value={shipping.loading ? "—" : (counts.IN_TRANSIT || 0)} tone="blue" />
         <Stat label="Đã giao" value={shipping.loading ? "—" : (counts.DELIVERED || 0)} tone="green" />
         <Stat label="Không thể giao" value={shipping.loading ? "—" : (counts.CANT_DELIVER || 0)} tone="rose" />
+        <Stat label="Đã hoàn trả" value={shipping.loading ? "—" : (counts.RETURN || 0)} tone="amber" />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)]">
@@ -206,7 +235,7 @@ export default function AdminShipmentsPage() {
                           <td className="px-4 py-3 text-xs text-slate-500">{formatDateTime(item.updatedAt)}</td>
                           <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                             {next ? (
-                              <Button size="sm" variant={next.variant === "danger" ? "danger" : "primary"} disabled={busy === item.orderId} loading={busy === item.orderId && next.status !== "CANT_DELIVER"} onClick={() => requestStatus(item, next)}>
+                              <Button size="sm" variant={next.variant === "danger" ? "danger" : "primary"} disabled={busy === item.orderId} loading={busy === item.orderId && !["CANT_DELIVER", "RETURN"].includes(next.status)} onClick={() => requestStatus(item, next)}>
                                 {next.label}
                               </Button>
                             ) : (
@@ -259,7 +288,7 @@ export default function AdminShipmentsPage() {
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   {(NEXT_ACTIONS[selected.status] || []).map((action) => (
-                    <Button key={action.status} size="sm" variant={action.variant === "danger" ? "danger" : "primary"} disabled={busy === selected.orderId} loading={busy === selected.orderId && action.status !== "CANT_DELIVER"} onClick={() => requestStatus(selected, action)}>
+                    <Button key={action.status} size="sm" variant={action.variant === "danger" ? "danger" : "primary"} disabled={busy === selected.orderId} loading={busy === selected.orderId && !["CANT_DELIVER", "RETURN"].includes(action.status)} onClick={() => requestStatus(selected, action)}>
                       {action.label}
                     </Button>
                   ))}
@@ -276,7 +305,7 @@ export default function AdminShipmentsPage() {
             <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
               <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Chỉ cập nhật theo luồng thực tế: chờ tiếp nhận → đã tiếp nhận → đang vận chuyển → đã giao.</li>
               <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Khi chọn <b>Không thể giao</b>, phải nhập mã và mô tả lý do để phục vụ đối soát.</li>
-              <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Trạng thái CANT_DELIVER là trạng thái cuối và sẽ kích hoạt luồng xử lý tồn kho phía Order/Inventory.</li>
+              <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />CANT_DELIVER và RETURN là trạng thái cuối của shipment; cả hai kích hoạt luồng release/restock tồn kho phía Order/Inventory.</li>
             </ul>
           </Card>
         </div>
@@ -295,12 +324,12 @@ export default function AdminShipmentsPage() {
       <Modal
         open={!!failureTarget}
         onClose={() => { if (busy) return; setFailureTarget(null); setActionError(""); }}
-        title="Xác nhận không thể giao"
+        title={failureStatus === "RETURN" ? "Xác nhận hoàn trả" : "Xác nhận không thể giao"}
         description={failureTarget ? `Đơn #${shortId(failureTarget.orderId)} · Hành động này không thể hoàn tác.` : ""}
         size="md"
         footer={<>
           <Button variant="secondary" onClick={() => { setFailureTarget(null); setActionError(""); }} disabled={!!busy}>Quay lại</Button>
-          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, "CANT_DELIVER", { reasonCode, reasonDescription, note }); } catch {} }}>Xác nhận CANT_DELIVER</Button>
+          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, failureStatus, { reasonCode, reasonDescription, note }); } catch {} }}>{failureStatus === "RETURN" ? "Xác nhận RETURN" : "Xác nhận CANT_DELIVER"}</Button>
         </>}
       >
         {actionError && <Alert tone="danger" className="mb-3">{actionError}</Alert>}
