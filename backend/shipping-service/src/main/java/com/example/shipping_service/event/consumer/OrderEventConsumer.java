@@ -119,6 +119,24 @@ public class OrderEventConsumer {
     }
   }
 
+  @KafkaListener(topics = "${app.events.order-cant-deliver-topic:order.cant-deliver.v1}")
+  public void orderCantDeliver(String raw) throws Exception {
+    JsonNode envelope = json.readTree(raw);
+    JsonNode event = envelope.path("payload");
+    UUID eventId = UUID.fromString(envelope.path("eventId").asString());
+    String eventType = envelope.path("eventType").asString();
+    String producer = envelope.path("producer").asString();
+    UUID aggregateId = UUID.fromString(envelope.path("aggregateId").asString());
+
+    inbox.processOnce(eventId, eventType, producer, aggregateId, raw, () -> {
+      UUID orderId = UUID.fromString(event.path("orderId").asString());
+      String customerText = event.path("customerId").asString(null);
+      UUID customerId = customerText == null || customerText.isBlank() ? null : UUID.fromString(customerText);
+      cancellations.cancelFromOrderEvent(orderId, customerId);
+      log.info("Applied cannot-deliver event to shipment lifecycle: eventId={}, orderId={}", eventId, orderId);
+    });
+  }
+
   private String serialize(JsonNode node) {
     try {
       return json.writeValueAsString(node);
