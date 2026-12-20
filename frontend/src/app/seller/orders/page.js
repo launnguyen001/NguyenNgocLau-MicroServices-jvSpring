@@ -137,7 +137,7 @@ export default function SellerOrdersPage() {
       } else if (confirmingSince && Date.now() - confirmingSince >= 60000) {
         setConfirmingOrderId("");
         setConfirmingSince(0);
-        setNotice({ tone: "warning", message: "Yêu cầu xác nhận vẫn chưa có kết quả sau 60 giây. Hãy làm mới và kiểm tra trạng thái Saga trước khi thử lại." });
+        setNotice({ tone: "warning", message: "Chưa hoàn tất đồng bộ xác nhận đơn và shipment sau 60 giây. Hãy làm mới, kiểm tra Kafka/Saga trước khi thử lại." });
       }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
