@@ -191,10 +191,11 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       description={sellerId ? `Doanh thu và đơn hàng của ${sellerName || "cửa hàng"}.` : "Tổng hợp doanh thu và toàn bộ đơn hàng trên marketplace."}
       actions={<Button variant="secondary" onClick={load} loading={loading}>Làm mới</Button>} />
     {error && <Alert tone="danger" className="mt-5">{error}</Alert>}
+    <div className="mt-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-500">Số liệu hiện được tổng hợp từ giá trị hàng hóa trong đơn (subtotal / sellerSubtotal), chưa trừ hoa hồng nền tảng và chưa phản ánh bút toán thanh toán hoặc quyết toán seller. Phí vận chuyển được hiển thị riêng trong chi tiết đơn.</div>
     <div className="mt-5 grid gap-3 sm:grid-cols-3">
       <Metric label="Doanh thu chờ nhận" value={formatMoney(summary.PENDING.amount, currency)} detail={`${summary.PENDING.count} đơn đang xử lý`} tone="amber" />
       <Metric label="Doanh thu đã ghi nhận" value={formatMoney(summary.RECOGNIZED.amount, currency)} detail={`${summary.RECOGNIZED.count} đơn COMPLETED`} tone="green" />
-      <Metric label="Doanh thu thất bại" value={formatMoney(summary.FAILED.amount, currency)} detail={`${summary.FAILED.count} đơn CANCELLED / CANT_DELIVER`} tone="rose" />
+      <Metric label="Doanh thu thất bại" value={formatMoney(summary.FAILED.amount, currency)} detail={`${summary.FAILED.count} đơn FAILED / CANCELLED / CANT_DELIVER / RETURN`} tone="rose" />
     </div>
     <div className="mt-5 grid gap-4 xl:grid-cols-3">
       <Breakdown title="Doanh thu đã ghi nhận theo Seller" rows={breakdown.SELLER || []} selected={dimension === "SELLER" ? dimensionValue : null} onSelect={(id) => selectDimension("SELLER", id)} currency={currency} />
