@@ -136,10 +136,6 @@ public class InventoryReservationService {
         "Reservation in state " + reservation.getReservationStatus() + " cannot be released.");
   }
 
-  public InventoryReservationDtos.Response commit(UUID id) {
-    return commitAll(List.of(id), null).get(0);
-  }
-
   /**
    * Commits every reservation for one seller order in one Product database
    * transaction. Locks are acquired in stable UUID order to reduce deadlocks.
