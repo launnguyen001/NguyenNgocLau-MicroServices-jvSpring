@@ -70,6 +70,7 @@ export default function AdminShipmentsPage() {
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState(null);
   const [failureTarget, setFailureTarget] = useState(null);
+  const [failureStatus, setFailureStatus] = useState("CANT_DELIVER");
   const [actionTarget, setActionTarget] = useState(null); // {item, action}
   const [reasonCode, setReasonCode] = useState("");
   const [reasonDescription, setReasonDescription] = useState("");
@@ -131,7 +132,7 @@ export default function AdminShipmentsPage() {
     setActionError("");
     if (["CANT_DELIVER", "RETURN"].includes(action.status)) {
       setFailureTarget(item);
-      setActionTarget({ item, action });
+      setFailureStatus(action.status);
       setReasonCode("");
       setReasonDescription("");
       setNote("");
@@ -301,12 +302,12 @@ export default function AdminShipmentsPage() {
       <Modal
         open={!!failureTarget}
         onClose={() => { if (busy) return; setFailureTarget(null); setActionError(""); }}
-        title={actionTarget?.action?.status === "RETURN" ? "Xác nhận hoàn trả" : "Xác nhận không thể giao"}
+        title={failureStatus === "RETURN" ? "Xác nhận hoàn trả" : "Xác nhận không thể giao"}
         description={failureTarget ? `Đơn #${shortId(failureTarget.orderId)} · Hành động này không thể hoàn tác.` : ""}
         size="md"
         footer={<>
           <Button variant="secondary" onClick={() => { setFailureTarget(null); setActionError(""); }} disabled={!!busy}>Quay lại</Button>
-          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, actionTarget?.action?.status || "CANT_DELIVER", { reasonCode, reasonDescription, note }); } catch {} }}>{actionTarget?.action?.status === "RETURN" ? "Xác nhận RETURN" : "Xác nhận CANT_DELIVER"}</Button>
+          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, failureStatus, { reasonCode, reasonDescription, note }); } catch {} }}>{failureStatus === "RETURN" ? "Xác nhận RETURN" : "Xác nhận CANT_DELIVER"}</Button>
         </>}
       >
         {actionError && <Alert tone="danger" className="mb-3">{actionError}</Alert>}
