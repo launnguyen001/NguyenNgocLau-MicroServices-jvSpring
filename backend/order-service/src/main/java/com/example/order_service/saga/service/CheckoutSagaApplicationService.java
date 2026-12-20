@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -32,19 +31,16 @@ public class CheckoutSagaApplicationService {
   private final MasterOrderRepository masterOrders;
   private final OrderRepository orders;
   private final CheckoutClients clients;
-  private final long reservationTtlSeconds;
   private final CheckoutSagaResultService sagaResults;
   private final CheckoutSagaPersistenceService persistence;
 
   public CheckoutSagaApplicationService(MasterOrderRepository masterOrders, OrderRepository orders,
-      CheckoutClients clients, CheckoutSagaResultService sagaResults, CheckoutSagaPersistenceService persistence,
-      @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
+      CheckoutClients clients, CheckoutSagaResultService sagaResults, CheckoutSagaPersistenceService persistence) {
     this.masterOrders = masterOrders;
     this.orders = orders;
     this.clients = clients;
     this.sagaResults = sagaResults;
     this.persistence = persistence;
-    this.reservationTtlSeconds = reservationTtlSeconds;
   }
 
   public CheckoutDtos.Response create(CheckoutDtos.CreateRequest request, String idempotencyKey) {
@@ -108,7 +104,6 @@ public class CheckoutSagaApplicationService {
     }
 
     Instant now = Instant.now();
-    Instant expiresAt = now.plusSeconds(reservationTtlSeconds);
     MasterOrderEntity master = new MasterOrderEntity();
     master.setId(masterOrderId);
     master.setCustomerId(customerId);
@@ -199,7 +194,6 @@ public class CheckoutSagaApplicationService {
         command.put("skuId", item.getSkuId());
         command.put("quantity", item.getQuantity());
         command.put("idempotencyKey", "saga-reserve:" + commandId);
-        command.put("expiresAt", expiresAt);
         commands.add(new CheckoutSagaPersistenceService.PendingCommand(sellerOrder.getId(), commandId, command));
       }
     }
