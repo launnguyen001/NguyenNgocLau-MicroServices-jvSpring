@@ -8,11 +8,12 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Applies Shipping-owned milestones and delegates terminal delivery failures to the Order Saga. */
+/** Applies Shipping-owned milestones and delegates terminal delivery outcomes to the Order Saga. */
 @Service
 public class OrderShippingStatusService {
   private final OrderRepository orders;
   private final OrderPersistence persistence;
+
   public OrderShippingStatusService(OrderRepository orders, OrderPersistence persistence) {
     this.orders = orders;
     this.persistence = persistence;
@@ -29,31 +30,29 @@ public class OrderShippingStatusService {
       case "IN_TRANSIT" -> OrderStatus.IN_TRANSIT;
       case "DELIVERED" -> OrderStatus.COMPLETED;
       case "CANT_DELIVER", "CREATE_FAILED" -> OrderStatus.CANT_DELIVER;
-      case "RETURNING", "RETURNED" -> OrderStatus.RETURN;
+      case "RETURN" -> OrderStatus.RETURN;
       default -> null;
     };
     if (target == null) return;
 
     OrderStatus current = OrderStatus.valueOf(order.getStatus());
-    if (current == target || current.isTerminal()) {
-      if (current == OrderStatus.RETURN && "RETURNED".equals(shipmentStatus)) {
-        persistence.resolveShipmentReturn(orderId);
-      }
-      return;
-    }
+    if (current == target || current.isTerminal()) return;
     if (!current.canTransitionTo(target)) {
       if (progress(current) > progress(target)) return;
       throw new IllegalStateException("Out-of-order shipment event: " + current + " -> " + target);
     }
 
-    if (target == OrderStatus.CANT_DELIVER) {
+    if (target == OrderStatus.CANT_DELIVER || target == OrderStatus.RETURN) {
+      String fallbackCode = target == OrderStatus.RETURN ? "SHIPMENT_RETURNED" : "SHIPMENT_CANT_DELIVER";
+      String fallbackDescription = target == OrderStatus.RETURN
+          ? "Shipping reported that the shipment was returned to the seller."
+          : "Shipping reported that this shipment cannot be delivered.";
       persistence.requestCancellation(order, target.name(), "SHIPPING",
-          reasonCode == null || reasonCode.isBlank() ? "SHIPMENT_CANT_DELIVER" : reasonCode,
-          reasonDescription == null || reasonDescription.isBlank()
-              ? "Shipping reported that this shipment cannot be delivered."
-              : reasonDescription);
+          reasonCode == null || reasonCode.isBlank() ? fallbackCode : reasonCode,
+          reasonDescription == null || reasonDescription.isBlank() ? fallbackDescription : reasonDescription);
       return;
     }
+
     persistence.markShippingStatus(orderId, shipmentStatus, reasonCode, reasonDescription, responsibleParty);
   }
 
