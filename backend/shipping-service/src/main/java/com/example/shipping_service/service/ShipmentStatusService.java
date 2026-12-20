@@ -90,7 +90,6 @@ public class ShipmentStatusService {
     return switch (current) {
       case "AWAITING_SELLER" -> target.equals("CANT_DELIVER");
       case "READY_FOR_HANDOVER" -> target.equals("PICKED_UP") || target.equals("CANT_DELIVER");
-      case "PICKED_UP" -> target.equals("IN_TRANSIT") || target.equals("CANT_DELIVER");
       case "IN_TRANSIT" -> target.equals("DELIVERED") || target.equals("CANT_DELIVER") || target.equals("RETURN");
       case "PICKED_UP" -> target.equals("IN_TRANSIT") || target.equals("CANT_DELIVER") || target.equals("RETURN");
       default -> false;
