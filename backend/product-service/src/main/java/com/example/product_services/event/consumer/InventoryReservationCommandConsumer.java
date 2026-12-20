@@ -76,7 +76,7 @@ public class InventoryReservationCommandConsumer {
     Map<String, Object> result = baseResult("COMMIT", commandId, sagaId, masterOrderId, sellerOrderId, null);
     result.put("reservationIds", reservationIds);
     try {
-      var committed = reservations.commitAll(reservationIds);
+      var committed = reservations.commitAll(reservationIds, sellerOrderId);
       result.put("success", true);
       result.put("reservationStatuses", committed.stream()
           .map(InventoryReservationDtos.Response::reservationStatus).toList());
