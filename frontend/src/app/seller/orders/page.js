@@ -119,9 +119,7 @@ export default function SellerOrdersPage() {
   useEffect(() => {
     if (!confirmingOrderId) return undefined;
     let cancelled = false;
-    let attempts = 0;
     const timer = window.setInterval(async () => {
-      attempts += 1;
       try {
         await Promise.all([orders.reload(), shipping.reload()]);
       } catch { /* Keep polling; the next refresh may recover. */ }
@@ -129,12 +127,14 @@ export default function SellerOrdersPage() {
       const current = (orders.data?.content || []).find((item) => item.id === confirmingOrderId);
       if (current && current.status !== "PENDING") {
         setConfirmingOrderId("");
+        setConfirmingSince(0);
         setNotice({ tone: current.status === "CONFIRMED" ? "success" : "danger",
           message: current.status === "CONFIRMED"
             ? "Product đã commit reservation và đơn đã được xác nhận."
             : `Trạng thái đơn đã thay đổi thành ${current.status}.` });
-      } else if (attempts >= 20) {
+      } else if (confirmingSince && Date.now() - confirmingSince >= 60000) {
         setConfirmingOrderId("");
+        setConfirmingSince(0);
         setNotice({ tone: "warning", message: "Yêu cầu xác nhận vẫn chưa có kết quả sau 60 giây. Hãy làm mới và kiểm tra trạng thái Saga trước khi thử lại." });
       }
     }, 3000);
