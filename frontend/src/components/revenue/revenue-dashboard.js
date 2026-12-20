@@ -109,12 +109,12 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
   const enriched = useMemo(() => orders.map((order) => {
     const items = (order.items || []).map((item) => {
       const listing = maps.listings.get(item.listingId);
-      const product = listing ? maps.products.get(listing.productId) : null;
+      const product = maps.products.get(item.productId) || (listing ? maps.products.get(listing.productId) : null);
       const brand = product ? maps.brands.get(product.brandId) : null;
       const category = product ? maps.categories.get(product.categoryId) : null;
       return { ...item, productName: product?.name || listing?.title || item.skuLabel,
-        brandId: product?.brandId || "unknown", brandName: brand?.name || "Chưa xác định",
-        categoryId: product?.categoryId || "unknown", categoryName: category?.name || "Chưa xác định" };
+        brandId: item.brandId || product?.brandId || "unknown", brandName: brand?.name || item.brandId || "Chưa xác định",
+        categoryId: item.categoryId || product?.categoryId || "unknown", categoryName: category?.name || item.categoryId || "Chưa xác định" };
     });
     return { ...order, items, revenueStatus: revenueStatus(order.status) };
   }), [orders, maps]);
