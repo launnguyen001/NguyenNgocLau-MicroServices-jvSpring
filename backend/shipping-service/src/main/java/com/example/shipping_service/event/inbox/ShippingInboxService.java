@@ -1,6 +1,7 @@
 package com.example.shipping_service.event.inbox;
 
 import java.time.Instant;
+import java.sql.Timestamp;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -29,7 +30,7 @@ public class ShippingInboxService {
       VALUES (?, ?, ?, ?, ?, 'RECEIVED', ?)
       ON CONFLICT (event_id) DO NOTHING
       """,
-      eventId, eventType, producer, aggregateId, payload, Instant.now());
+      eventId, eventType, producer, aggregateId, payload, Timestamp.from(Instant.now()));
 
     if (inserted == 0) {
       return false;
@@ -41,7 +42,7 @@ public class ShippingInboxService {
       UPDATE shipping_inbox
       SET status = 'PROCESSED', processed_at = ?
       WHERE event_id = ? AND status = 'RECEIVED'
-      """, Instant.now(), eventId);
+      """, Timestamp.from(Instant.now()), eventId);
     return true;
   }
 }
