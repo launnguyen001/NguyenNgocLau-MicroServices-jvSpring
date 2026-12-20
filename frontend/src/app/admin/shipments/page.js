@@ -16,6 +16,7 @@ const FILTERS = [
   { value: "IN_TRANSIT", label: "Đang vận chuyển" },
   { value: "DELIVERED", label: "Đã giao" },
   { value: "CANT_DELIVER", label: "Không thể giao" },
+  { value: "RETURN", label: "Đã hoàn trả" },
   { value: "AWAITING_SELLER", label: "Chờ Seller" },
   { value: "CANCELLED", label: "Đã hủy" },
 ];
@@ -28,10 +29,12 @@ const NEXT_ACTIONS = {
   PICKED_UP: [
     { status: "IN_TRANSIT", label: "Bắt đầu vận chuyển", variant: "primary" },
     { status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" },
+    { status: "RETURN", label: "Xác nhận hoàn trả", variant: "danger" },
   ],
   IN_TRANSIT: [
     { status: "DELIVERED", label: "Xác nhận đã giao", variant: "primary" },
     { status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" },
+    { status: "RETURN", label: "Xác nhận hoàn trả", variant: "danger" },
   ],
   AWAITING_SELLER: [{ status: "CANT_DELIVER", label: "Không thể giao", variant: "danger" }],
 };
@@ -43,6 +46,7 @@ const GUIDANCE = {
   IN_TRANSIT: "Đang vận chuyển. Xác nhận kết quả giao cuối cùng.",
   DELIVERED: "Đơn đã giao thành công.",
   CANT_DELIVER: "Đơn không thể giao. Đã ghi nhận lý do.",
+  RETURN: "Hàng đã được hoàn trả. Order Service đang xử lý hoàn kho.",
   CANCELLED: "Shipment đã bị hủy.",
 };
 
@@ -109,8 +113,8 @@ export default function AdminShipmentsPage() {
       setNote("");
       setNotice({
         tone: "success",
-        message: status === "CANT_DELIVER"
-          ? "Đã ghi nhận CANT_DELIVER. Order Service sẽ xử lý release/restock tồn kho."
+        message: ["CANT_DELIVER", "RETURN"].includes(status)
+          ? `Đã ghi nhận ${status}. Order Service sẽ xử lý release/restock tồn kho trước khi chốt trạng thái đơn.`
           : `Đã cập nhật shipment sang ${statusMeta(status).label}.`,
       });
       await shipping.reload();
@@ -125,8 +129,9 @@ export default function AdminShipmentsPage() {
 
   function requestStatus(item, action) {
     setActionError("");
-    if (action.status === "CANT_DELIVER") {
+    if (["CANT_DELIVER", "RETURN"].includes(action.status)) {
       setFailureTarget(item);
+      setActionTarget({ item, action });
       setReasonCode("");
       setReasonDescription("");
       setNote("");
@@ -154,6 +159,7 @@ export default function AdminShipmentsPage() {
         <Stat label="Đang vận chuyển" value={shipping.loading ? "—" : (counts.IN_TRANSIT || 0)} tone="blue" />
         <Stat label="Đã giao" value={shipping.loading ? "—" : (counts.DELIVERED || 0)} tone="green" />
         <Stat label="Không thể giao" value={shipping.loading ? "—" : (counts.CANT_DELIVER || 0)} tone="rose" />
+        <Stat label="Đã hoàn trả" value={shipping.loading ? "—" : (counts.RETURN || 0)} tone="amber" />
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(340px,1fr)]">
@@ -276,7 +282,7 @@ export default function AdminShipmentsPage() {
             <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
               <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Chỉ cập nhật theo luồng thực tế: chờ tiếp nhận → đã tiếp nhận → đang vận chuyển → đã giao.</li>
               <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Khi chọn <b>Không thể giao</b>, phải nhập mã và mô tả lý do để phục vụ đối soát.</li>
-              <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />Trạng thái CANT_DELIVER là trạng thái cuối và sẽ kích hoạt luồng xử lý tồn kho phía Order/Inventory.</li>
+              <li className="flex gap-2"><span className="mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />CANT_DELIVER và RETURN là trạng thái cuối của shipment; cả hai kích hoạt luồng release/restock tồn kho phía Order/Inventory.</li>
             </ul>
           </Card>
         </div>
@@ -295,12 +301,12 @@ export default function AdminShipmentsPage() {
       <Modal
         open={!!failureTarget}
         onClose={() => { if (busy) return; setFailureTarget(null); setActionError(""); }}
-        title="Xác nhận không thể giao"
+        title={actionTarget?.action?.status === "RETURN" ? "Xác nhận hoàn trả" : "Xác nhận không thể giao"}
         description={failureTarget ? `Đơn #${shortId(failureTarget.orderId)} · Hành động này không thể hoàn tác.` : ""}
         size="md"
         footer={<>
           <Button variant="secondary" onClick={() => { setFailureTarget(null); setActionError(""); }} disabled={!!busy}>Quay lại</Button>
-          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, "CANT_DELIVER", { reasonCode, reasonDescription, note }); } catch {} }}>Xác nhận CANT_DELIVER</Button>
+          <Button variant="danger" loading={!!busy && !!failureTarget} disabled={!reasonCode.trim() || !reasonDescription.trim() || !!busy} onClick={async () => { if (!failureTarget) return; if (!reasonCode.trim() || !reasonDescription.trim()) { setActionError("Vui lòng nhập đầy đủ mã lý do và mô tả."); return; } try { await applyStatus(failureTarget, actionTarget?.action?.status || "CANT_DELIVER", { reasonCode, reasonDescription, note }); } catch {} }}>{actionTarget?.action?.status === "RETURN" ? "Xác nhận RETURN" : "Xác nhận CANT_DELIVER"}</Button>
         </>}
       >
         {actionError && <Alert tone="danger" className="mb-3">{actionError}</Alert>}
