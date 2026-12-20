@@ -14,84 +14,40 @@ import {
   StatusBadge,
   buttonClass,
 } from "@/components/ui";
+import RevenueDashboard from "@/components/revenue/revenue-dashboard";
 import { useAsync } from "@/lib/hooks";
-import { api, qs } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useSeller } from "@/lib/seller-context";
-import { formatDateTime, formatMoney, formatNumber, shortId, valueOrDash } from "@/lib/format";
-import { useMemo, useState } from "react";
+import { formatDateTime, formatNumber, shortId, valueOrDash } from "@/lib/format";
 
-function toNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function SimpleBarChart({ rows, valueKey, labelKey, title, hint, onSelect, selectedKey, formatValue }) {
-  const max = Math.max(1, ...rows.map((row) => toNumber(row[valueKey])));
-  return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-base font-bold text-slate-900">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-        </div>
-        {selectedKey && <Badge tone="brand">Đang chọn 1 mục</Badge>}
-      </div>
-      <div className="mt-4 space-y-3">
-        {rows.length ? rows.map((row) => {
-          const value = toNumber(row[valueKey]);
-          const pct = Math.max(4, (value / max) * 100);
-          const active = selectedKey && selectedKey === row.key;
-          return (
-            <button
-              key={row.key || row[labelKey]}
-              type="button"
-              onClick={() => onSelect?.(row)}
-              className={`w-full rounded-xl border p-3 text-left transition ${active ? "border-brand-300 bg-brand-50/40" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"}`}
-            >
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate font-medium text-slate-800">{row[labelKey]}</span>
-                <span className="shrink-0 font-semibold text-slate-900">{formatValue(value)}</span>
-              </div>
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: `${pct}%` }} />
-              </div>
-              {row.subLabel && <div className="mt-1.5 text-[11px] text-slate-500">{row.subLabel}</div>}
-            </button>
-          );
-        }) : <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">Chưa có dữ liệu doanh thu.</div>}
-      </div>
-    </Card>
-  );
-}
 
 export default function SellerDashboardPage() {
   const { seller } = useSeller();
   const sellerId = seller?.id;
-  const [selectedBrand, setSelectedBrand] = useState(null);
 
   const data = useAsync(
     async () => {
-      const [listingsPage, productsPage, brandsPage, addressResult, payouts, ordersPage] =
+      const [listingsPage, addressResult, payouts] =
         await Promise.all([
           api.product.get("/listings?size=200&sort=createdAt,desc"),
-          api.product.get("/products?size=200&sort=createdAt,desc"),
-          api.product.get("/brands?size=200&sort=name,asc").catch(() => ({ content: [] })),
           api.user.get(`/sellers/${sellerId}/addresses`).then(
             (addresses) => ({ addresses, error: null }),
             (error) => ({ addresses: [], error }),
           ),
           api.user.get(`/sellers/${sellerId}/payout-accounts`).catch(() => []),
-          api.order.get(qs("/orders/operations", { sellerId, page: 0, size: 100 })).catch(() => ({ content: [] })),
         ]);
       const { addresses, error: addressError } = addressResult;
       const listings = (listingsPage?.content || []).filter(
         (item) => item.sellerId === sellerId,
       );
-      const products = productsPage?.content || [];
-      const brands = brandsPage?.content || [];
+      const productIds = [...new Set(listings.map((item) => item.productId).filter(Boolean))];
+      const productResults = await Promise.allSettled(
+        productIds.map((id) => api.product.get(`/products/${id}`)),
+      );
+      const products = productResults.flatMap((result) =>
+        result.status === "fulfilled" && result.value ? [result.value] : [],
+      );
       const productMap = new Map(products.map((item) => [item.id, item]));
-      const listingMap = new Map(listings.map((item) => [item.id, item]));
-      const brandMap = new Map(brands.map((item) => [item.id, item]));
       const skuResults = await Promise.allSettled(
         listings
           .slice(0, 25)
@@ -102,16 +58,11 @@ export default function SellerDashboardPage() {
       );
       return {
         listings,
-        products,
-        brands,
         productMap,
-        listingMap,
-        brandMap,
         skus,
         addresses,
         addressError,
         payouts,
-        orders: ordersPage?.content || [],
         truncatedSkus: listings.length > 25,
       };
     },
@@ -121,63 +72,8 @@ export default function SellerDashboardPage() {
 
   const listings = data.data?.listings || [];
   const skus = data.data?.skus || [];
-  const products = data.data?.products || [];
-  const orders = useMemo(() => data.data?.orders || [], [data.data?.orders]);
-  const approvedProducts = products.filter((item) => item.approvalStatus === "APPROVED");
   const activeListings = listings.filter((item) => item.listingStatus === "ACTIVE");
   const draftListings = listings.filter((item) => item.listingStatus === "DRAFT");
-  const listedProductIds = new Set(listings.map((item) => item.productId));
-
-  const revenueOrders = useMemo(() => orders.filter((o) => o.status === "COMPLETED"), [orders]);
-  const totalRevenue = useMemo(
-    () => revenueOrders.reduce((sum, o) => sum + toNumber(o.sellerSubtotal), 0),
-    [revenueOrders],
-  );
-
-  const brandRevenueRows = useMemo(() => {
-    const map = new Map();
-    for (const order of revenueOrders) {
-      for (const item of order.items || []) {
-        const listing = data.data?.listingMap?.get(item.listingId);
-        const product = listing ? data.data?.productMap?.get(listing.productId) : null;
-        const brandId = product?.brandId || "unknown";
-        const brandName = (brandId !== "unknown" && data.data?.brandMap?.get(brandId)?.name) || "Chưa xác định";
-        const row = map.get(brandId) || { key: brandId, label: brandName, revenue: 0, orders: new Set(), qty: 0 };
-        row.revenue += toNumber(item.unitPrice) * toNumber(item.quantity);
-        row.qty += toNumber(item.quantity);
-        row.orders.add(order.id);
-        map.set(brandId, row);
-      }
-    }
-    return Array.from(map.values())
-      .map((row) => ({ ...row, subLabel: `${row.orders.size} đơn · ${formatNumber(row.qty)} sản phẩm` }))
-      .sort((a, b) => b.revenue - a.revenue);
-  }, [revenueOrders, data.data]);
-
-  const selectedBrandRow = brandRevenueRows.find((row) => row.key === selectedBrand) || null;
-  const productRevenueRows = useMemo(() => {
-    if (!selectedBrand) return [];
-    const map = new Map();
-    for (const order of revenueOrders) {
-      for (const item of order.items || []) {
-        const listing = data.data?.listingMap?.get(item.listingId);
-        const product = listing ? data.data?.productMap?.get(listing.productId) : null;
-        const brandId = product?.brandId || "unknown";
-        if (brandId !== selectedBrand) continue;
-        const key = product?.id || item.listingId || item.skuId;
-        const label = product?.name || listing?.title || item.skuLabel || shortId(item.skuId, 8);
-        const row = map.get(key) || { key, label, revenue: 0, qty: 0, orders: new Set() };
-        row.revenue += toNumber(item.unitPrice) * toNumber(item.quantity);
-        row.qty += toNumber(item.quantity);
-        row.orders.add(order.id);
-        map.set(key, row);
-      }
-    }
-    return Array.from(map.values())
-      .map((row) => ({ ...row, subLabel: `${row.orders.size} đơn · SL ${formatNumber(row.qty)}` }))
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 8);
-  }, [revenueOrders, selectedBrand, data.data]);
 
   if (!seller) return null;
 
@@ -229,7 +125,7 @@ export default function SellerDashboardPage() {
         </div>
       ) : (
         <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Listing"
               value={formatNumber(listings.length)}
@@ -256,41 +152,22 @@ export default function SellerDashboardPage() {
               trend="Chờ hoàn thiện media / SKU"
             />
             <StatCard
-              label="Sản phẩm có thể bán"
-              value={formatNumber(approvedProducts.length)}
-              icon="box"
+              label="Địa chỉ cửa hàng"
+              value={formatNumber(data.data?.addresses?.length || 0)}
+              icon="mapPin"
               tone="violet"
-              trend={`${formatNumber(products.length)} sản phẩm trong catalog`}
-            />
-            <StatCard
-              label="Doanh thu đã ghi nhận"
-              value={formatMoney(totalRevenue, "VND")}
-              icon="chart"
-              tone="emerald"
-              trend={`${formatNumber(revenueOrders.length)} đơn COMPLETED (tối đa 100)`}
+              trend="Địa chỉ của cửa hàng đang chọn"
             />
           </div>
 
-          <div className="mt-6 grid gap-5 xl:grid-cols-2">
-            <SimpleBarChart
-              title="Doanh thu theo thương hiệu"
-              hint="Bấm vào một brand để drilldown doanh thu sản phẩm. Nguồn: orders/operations của seller."
-              rows={brandRevenueRows}
-              valueKey="revenue"
-              labelKey="label"
-              selectedKey={selectedBrand}
-              onSelect={(row) => setSelectedBrand((prev) => (prev === row.key ? null : row.key))}
-              formatValue={(v) => formatMoney(v, "VND")}
-            />
-            <SimpleBarChart
-              title={selectedBrandRow ? `Drilldown sản phẩm · ${selectedBrandRow.label}` : "Drilldown sản phẩm theo brand"}
-              hint={selectedBrandRow ? "Doanh thu theo sản phẩm thuộc brand đã chọn." : "Chọn một thương hiệu ở chart bên trái để xem chi tiết."}
-              rows={productRevenueRows}
-              valueKey="revenue"
-              labelKey="label"
-              onSelect={() => {}}
-              formatValue={(v) => formatMoney(v, "VND")}
-            />
+          <div className="mt-8">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Doanh thu & đơn hàng</h2>
+                <p className="mt-0.5 text-xs text-slate-500">Tổng hợp trực tiếp từ đơn hàng của cửa hàng (bao gồm drill-down và lịch sử trạng thái).</p>
+              </div>
+            </div>
+            <RevenueDashboard sellerId={seller.id} sellerName={seller.displayName} embedded />
           </div>
 
           <div className="mt-6 grid gap-5 lg:grid-cols-3">
@@ -473,43 +350,11 @@ export default function SellerDashboardPage() {
                       ? `Đang có ${formatNumber(listings.length)} listing.`
                       : "Tạo listing cho sản phẩm đã duyệt."}
                   </li>
-                  <li className="flex items-start gap-2">
-                    <Icon
-                      name={
-                        approvedProducts.some(
-                          (item) => !listedProductIds.has(item.id),
-                        )
-                          ? "alert"
-                          : "check"
-                      }
-                      size={16}
-                      className={
-                        approvedProducts.some(
-                          (item) => !listedProductIds.has(item.id),
-                        )
-                          ? "mt-0.5 text-amber-500"
-                          : "mt-0.5 text-brand-600"
-                      }
-                    />
-                    {approvedProducts.some(
-                      (item) => !listedProductIds.has(item.id),
-                    )
-                      ? "Còn sản phẩm APPROVED chưa có listing."
-                      : "Mọi sản phẩm đã duyệt đều có listing."}
-                  </li>
                 </ul>
               </Card>
             </div>
           </div>
 
-          <Alert tone="info" className="mt-6" title="Phạm vi của seller">
-            Seller có authority quản lý listing, SKU, media, highlight và
-            specifications. Product Service hiện chặn toàn bộ endpoint{" "}
-            <code>/inventories</code> và <code>/inventory-reservations</code> cho
-            tới khi ownership được kiểm tra đầy đủ, nên kênh người bán chưa có
-            màn hình tồn kho. Seller vẫn tạo địa chỉ kho trong Cài đặt và gán
-            kho xuất hàng cho từng SKU ở trang chi tiết listing.
-          </Alert>
         </>
       )}
     </div>
