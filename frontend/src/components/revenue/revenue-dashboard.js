@@ -120,7 +120,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
         categoryId: item.categoryId || product?.categoryId || "unknown", categoryName: category?.name || item.categoryId || "Chưa xác định" };
     });
     return { ...order, items, revenueStatus: revenueStatus(order.status) };
-  }), [orders, maps]);
+  }), [orders, maps, sellerId, sellerName]);
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase();
