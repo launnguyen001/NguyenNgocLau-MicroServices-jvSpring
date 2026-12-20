@@ -5,8 +5,9 @@ import com.example.product_services.event.outbox.ProductDomainEventOutbox;
 import com.example.product_services.service.InventoryReservationService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -43,18 +44,42 @@ public class InventoryReservationCommandConsumer {
     UUID skuId = UUID.fromString(command.path("skuId").asString());
     long quantity = command.path("quantity").asLong();
     String idempotencyKey = command.path("idempotencyKey").asString();
-    Instant expiresAt = Instant.parse(command.path("expiresAt").asString());
 
     Map<String, Object> result = baseResult("RESERVE", commandId, sagaId, masterOrderId, sellerOrderId, skuId);
     try {
-      if (quantity <= 0 || !expiresAt.isAfter(Instant.now())) {
-        throw new IllegalArgumentException("Reservation quantity must be positive and expiry must be in the future.");
-      }
+      if (quantity <= 0) throw new IllegalArgumentException("Reservation quantity must be positive.");
       var reservation = reservations.reserve(new InventoryReservationDtos.CreateRequest(
-          inventoryId, sellerOrderId, quantity, idempotencyKey, expiresAt));
+          inventoryId, sellerOrderId, quantity, idempotencyKey));
       result.put("success", true);
       result.put("reservationId", reservation.id());
       result.put("reservationStatus", reservation.reservationStatus());
+    } catch (RuntimeException ex) {
+      result.put("success", false);
+      result.put("failureCode", ex.getClass().getSimpleName());
+      result.put("failureReason", safeMessage(ex));
+    }
+    outbox.enqueue(RESULT_TOPIC, "INVENTORY_RESERVATION", sellerOrderId, result,
+        Map.of("service", "order-service"));
+  }
+
+  @KafkaListener(topics = "${app.events.inventory-commit-command-topic:inventory.commit.command.v1}",
+      groupId = "${app.kafka.inventory-commit-group-id:product-inventory-commit}")
+  public void commit(String raw) throws Exception {
+    JsonNode command = json.readTree(raw).path("payload");
+    UUID commandId = UUID.fromString(command.path("commandId").asString());
+    UUID sagaId = UUID.fromString(command.path("sagaId").asString());
+    UUID masterOrderId = UUID.fromString(command.path("masterOrderId").asString());
+    UUID sellerOrderId = UUID.fromString(command.path("sellerOrderId").asString());
+    List<UUID> reservationIds = new ArrayList<>();
+    command.path("reservationIds").forEach(node -> reservationIds.add(UUID.fromString(node.asString())));
+
+    Map<String, Object> result = baseResult("COMMIT", commandId, sagaId, masterOrderId, sellerOrderId, null);
+    result.put("reservationIds", reservationIds);
+    try {
+      var committed = reservations.commitAll(reservationIds);
+      result.put("success", true);
+      result.put("reservationStatuses", committed.stream()
+          .map(InventoryReservationDtos.Response::reservationStatus).toList());
     } catch (RuntimeException ex) {
       result.put("success", false);
       result.put("failureCode", ex.getClass().getSimpleName());
