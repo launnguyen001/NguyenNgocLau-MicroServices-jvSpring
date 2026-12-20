@@ -165,8 +165,9 @@ public class CheckoutSagaApplicationService {
     saga.setCurrentStep("RESERVE_INVENTORY");
     saga.setStartedAt(now);
 
-    masterOrders.saveAndFlush(master);
-    orders.saveAllAndFlush(sellerOrders);
+    // Build the complete checkout command set before opening the persistence transaction.
+    // Master Order, Seller Orders (including cascaded Order Items), history, Saga state,
+    // Saga steps, and reserve Outbox rows are committed atomically by persist().
     List<SagaStepEntity> sagaSteps = new ArrayList<>();
     List<CheckoutSagaPersistenceService.PendingCommand> commands = new ArrayList<>();
     for (OrderEntity sellerOrder : sellerOrders) {
