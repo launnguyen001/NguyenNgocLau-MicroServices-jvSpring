@@ -125,12 +125,14 @@ export default function SellerOrdersPage() {
       } catch { /* Keep polling; the next refresh may recover. */ }
       if (cancelled) return;
       const current = (orders.data?.content || []).find((item) => item.id === confirmingOrderId);
-      if (current && current.status !== "PENDING") {
+      const shipmentCreated = (shipping.data || []).some((item) => item.orderId === confirmingOrderId);
+      if (current && current.status !== "PENDING"
+          && (current.status !== "CONFIRMED" || shipmentCreated)) {
         setConfirmingOrderId("");
         setConfirmingSince(0);
         setNotice({ tone: current.status === "CONFIRMED" ? "success" : "danger",
           message: current.status === "CONFIRMED"
-            ? "Product đã commit reservation và đơn đã được xác nhận."
+            ? "Đơn đã được xác nhận và shipment đã xuất hiện trong hệ thống vận chuyển."
             : `Trạng thái đơn đã thay đổi thành ${current.status}.` });
       } else if (confirmingSince && Date.now() - confirmingSince >= 60000) {
         setConfirmingOrderId("");
@@ -139,7 +141,7 @@ export default function SellerOrdersPage() {
       }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [confirmingOrderId, confirmingSince, orders.data, orders.reload, shipping.reload]);
+  }, [confirmingOrderId, confirmingSince, orders.data, orders.reload, shipping.data, shipping.reload]);
 
   const shipmentByOrder = useMemo(() => {
     const map = {};
