@@ -46,7 +46,7 @@ function statusHint(status) {
     CANT_DELIVER: "Đơn hàng không thể giao. Vui lòng xem lý do và trạng thái xử lý bên dưới.",
     CANCELLED: "Đơn hàng đã được hủy.",
     FAILED: "Checkout thất bại. Không có khoản giữ hàng nào được xác nhận.",
-    RETURN: "Đơn hàng đang trong luồng hoàn hàng.",
+    RETURN: "Đơn hàng đã được hoàn trả.",
   };
   return map[status] || "Theo dõi trạng thái mới nhất của đơn hàng tại đây.";
 }
