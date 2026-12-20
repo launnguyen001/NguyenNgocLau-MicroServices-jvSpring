@@ -35,11 +35,9 @@ public class OrderApplicationService {
   private final OrderPersistence persistence;
   private final CheckoutClients clients;
   private final CartService cart;
-  private final long reservationTtlSeconds;
   public OrderApplicationService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients,
-    CartService cart, @Value("${app.order.reservation-ttl-seconds}") long reservationTtlSeconds) {
+    CartService cart) {
     this.orders = orders; this.persistence = persistence; this.clients = clients; this.cart = cart;
-    this.reservationTtlSeconds = reservationTtlSeconds;
   }
 
   public OrderDtos.Response create(OrderDtos.CreateRequest request, String idempotencyKey) {
@@ -63,7 +61,6 @@ public class OrderApplicationService {
 
     Map<UUID, Long> quantities = new TreeMap<>();
     for (var line : request.items()) quantities.merge(line.skuId(), line.quantity(), Math::addExact);
-    Instant expiresAt = Instant.now().plusSeconds(reservationTtlSeconds);
     List<PreparedItem> prepared = new ArrayList<>();
     List<Reservation> reservations = new ArrayList<>();
     Set<UUID> orderSellerIds = new HashSet<>();
@@ -88,7 +85,7 @@ public class OrderApplicationService {
         Inventory inventory = clients.inventoryForSku(sku.id());
         UUID itemId = UUID.nameUUIDFromBytes((orderId + ":" + sku.id()).getBytes(StandardCharsets.UTF_8));
         String reservationKey = "order:" + orderId + ":sku:" + sku.id();
-        Reservation reservation = clients.reserve(inventory, orderId, line.getValue(), reservationKey, expiresAt);
+        Reservation reservation = clients.reserve(inventory, orderId, line.getValue(), reservationKey);
         if (reservation == null || !("ACTIVE".equals(reservation.reservationStatus())))
           throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not active for SKU " + sku.id());
         reservations.add(reservation);

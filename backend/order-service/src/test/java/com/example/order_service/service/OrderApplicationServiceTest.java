@@ -42,7 +42,7 @@ class OrderApplicationServiceTest {
     persistence = mock(OrderPersistence.class);
     clients = mock(CheckoutClients.class);
     cart = mock(CartService.class);
-    service = new OrderApplicationService(orders, persistence, clients, cart, 900);
+    service = new OrderApplicationService(orders, persistence, clients, cart);
     customerId = UUID.randomUUID();
     addressId = UUID.randomUUID();
     sellerId = UUID.randomUUID();
@@ -63,10 +63,10 @@ class OrderApplicationServiceTest {
     when(clients.listing(any())).thenReturn(new CheckoutClients.Listing(UUID.randomUUID(), UUID.randomUUID(),
       sellerId, "Test listing", "APPROVED"));
     when(clients.inventoryForSku(skuId)).thenReturn(new CheckoutClients.Inventory(UUID.randomUUID(), skuId, 10, 1));
-    when(clients.reserve(any(), any(), anyLong(), anyString(), any())).thenAnswer(invocation -> {
+    when(clients.reserve(any(), any(), anyLong(), anyString())).thenAnswer(invocation -> {
       var inventory = (CheckoutClients.Inventory) invocation.getArgument(0);
       return new CheckoutClients.Reservation(UUID.randomUUID(), inventory.id(), invocation.getArgument(1),
-        invocation.getArgument(2), "ACTIVE", Instant.now().plusSeconds(900));
+        invocation.getArgument(2), "ACTIVE", null, null);
     });
     when(clients.sellerPickupAddress(sellerId, warehouseId)).thenReturn(new CheckoutClients.SellerPickupAddress(
       warehouseId, sellerId, "WAREHOUSE", "VN", null, "Hà Nội", "Hà Nội", "Cầu Giấy", "Dịch Vọng",
