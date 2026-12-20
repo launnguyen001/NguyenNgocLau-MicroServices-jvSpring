@@ -52,13 +52,13 @@ Checkout splits a multi-seller cart into one Order per seller because a single c
 
 ### Seller status actions
 
-- `PATCH /api/v1/orders/operations/{orderId}/status` with `{"status":"CONFIRMED"}` starts an asynchronous Seller Confirmation Saga. The API returns while the order remains `PENDING`; Order publishes `inventory.commit.command.v1`, Product commits all reservations for that seller order atomically and replies on `inventory.reserve.result.v1` with action `COMMIT`. Order changes the status to `CONFIRMED` only after consuming a successful result.
+- `PATCH /api/v1/orders/operations/{orderId}/status` with `{"status":"CONFIRMED"}` starts an asynchronous Seller Confirmation Saga. The API returns HTTP `202 Accepted` while the order remains `PENDING`; Order publishes `inventory.commit.command.v1`, Product commits all reservations for that seller order atomically and replies on `inventory.reserve.result.v1` with action `COMMIT`. Order changes the status to `CONFIRMED` only after consuming a successful result.
 - The same endpoint with `{"status":"CANT_DELIVER"}` requests cancellation for a `PENDING`, `CONFIRMED`, `PACKING`, or `READY` order. The Saga coordinates Shipping and Product before changing the final Order status.
 - Requires `ROLE_SELLER`, matching seller ownership, and User Service permission `order:manage`. The actor user ID is read from JWT `sub`; the selected seller ID is checked against the token and membership permission.
 
 ### Admin status actions
 
-- `PATCH /api/v1/orders/operations/admin/{orderId}/status` with `{"status":"CONFIRMED"}` starts the same asynchronous Seller Confirmation Saga.
+- `PATCH /api/v1/orders/operations/admin/{orderId}/status` with `{"status":"CONFIRMED"}` starts the same asynchronous Seller Confirmation Saga and returns HTTP `202 Accepted`.
 - The same endpoint with `{"status":"CANT_DELIVER"}` requests cancellation for a pending, confirmed, packing, or ready order. The Saga coordinates Shipping and Product before changing the final Order status.
 - Requires `ROLE_ADMIN`. Admin actions use the same asynchronous inventory commit/release/restock workflow as Seller actions.
 
