@@ -128,7 +128,7 @@ export default function SellerDashboardPage() {
   const draftListings = listings.filter((item) => item.listingStatus === "DRAFT");
   const listedProductIds = new Set(listings.map((item) => item.productId));
 
-  const revenueOrders = useMemo(() => orders.filter((o) => o.status !== "CANCELLED"), [orders]);
+  const revenueOrders = useMemo(() => orders.filter((o) => o.status === "COMPLETED"), [orders]);
   const totalRevenue = useMemo(
     () => revenueOrders.reduce((sum, o) => sum + toNumber(o.sellerSubtotal), 0),
     [revenueOrders],
@@ -263,11 +263,11 @@ export default function SellerDashboardPage() {
               trend={`${formatNumber(products.length)} sản phẩm trong catalog`}
             />
             <StatCard
-              label="Doanh thu (đơn lấy được)"
+              label="Doanh thu đã ghi nhận"
               value={formatMoney(totalRevenue, "VND")}
               icon="chart"
               tone="emerald"
-              trend={`${formatNumber(revenueOrders.length)} đơn không hủy (tối đa 100)`}
+              trend={`${formatNumber(revenueOrders.length)} đơn COMPLETED (tối đa 100)`}
             />
           </div>
 
