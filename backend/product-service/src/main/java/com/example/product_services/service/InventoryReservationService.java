@@ -175,14 +175,18 @@ public class InventoryReservationService {
     Map<UUID, InventoryEntity> lockedInventories = new LinkedHashMap<>();
     for (UUID inventoryId : inventoryIds) lockedInventories.put(inventoryId, lockInventory(inventoryId));
 
-    // Validate all database aggregates before making the first Redis mutation.
+    // Validate aggregate demand per inventory before making the first Redis mutation.
+    Map<UUID, Long> quantitiesByInventory = new LinkedHashMap<>();
     for (InventoryReservationEntity reservation : lockedReservations.values()) {
       if ("COMMITTED".equals(reservation.getReservationStatus())) continue;
-      InventoryEntity inventory = lockedInventories.get(reservation.getInventoryId());
-      if (inventory.getOnHandQuantity() < reservation.getQuantity()
-          || inventory.getReservedQuantity() < reservation.getQuantity()) {
+      quantitiesByInventory.merge(reservation.getInventoryId(), reservation.getQuantity(), Math::addExact);
+    }
+    for (Map.Entry<UUID, Long> entry : quantitiesByInventory.entrySet()) {
+      InventoryEntity inventory = lockedInventories.get(entry.getKey());
+      long required = entry.getValue();
+      if (inventory.getOnHandQuantity() < required || inventory.getReservedQuantity() < required) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
-            "Inventory aggregate is inconsistent with reservation " + reservation.getId());
+            "Inventory aggregate is inconsistent with reservations for inventory " + entry.getKey());
       }
     }
 
