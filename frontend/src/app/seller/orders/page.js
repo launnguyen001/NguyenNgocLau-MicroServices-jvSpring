@@ -187,7 +187,8 @@ export default function SellerOrdersPage() {
     setNotice(null);
     try {
       await api.order.patch(`/orders/operations/${order.id}/status`, { status: nextStatus, reasonCode: null, reasonDescription: null });
-      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã xác nhận đơn. Hãy bắt đầu đóng gói khi sẵn sàng." : nextStatus === "PACKING" ? "Đơn đã chuyển sang đang đóng gói." : nextStatus === "READY" ? "Đã báo sẵn sàng bàn giao. Admin sẽ xử lý vận chuyển." : "Đã cập nhật trạng thái đơn hàng." });
+      if (nextStatus === "CONFIRMED") { setConfirmingOrderId(order.id); setConfirmingSince(Date.now()); }
+      setNotice({ tone: "success", message: nextStatus === "CONFIRMED" ? "Đã gửi yêu cầu xác nhận. Hệ thống đang commit reservation; trạng thái sẽ tự cập nhật." : nextStatus === "PACKING" ? "Đơn đã chuyển sang đang đóng gói." : nextStatus === "READY" ? "Đã báo sẵn sàng bàn giao. Admin sẽ xử lý vận chuyển." : "Đã cập nhật trạng thái đơn hàng." });
       setActionTarget(null);
       await Promise.all([orders.reload(), shipping.reload()]);
     } catch (error) {
