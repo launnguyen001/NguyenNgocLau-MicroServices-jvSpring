@@ -15,7 +15,6 @@ public class InventoryReservationMapper {
     e.setOrderId(r.orderId());
     e.setQuantity(r.quantity());
     e.setIdempotencyKey(r.idempotencyKey().trim());
-    e.setExpiresAt(r.expiresAt());
     return e;
   }
 
@@ -29,7 +28,6 @@ public class InventoryReservationMapper {
       e.getQuantity(),
       e.getIdempotencyKey(),
       e.getReservationStatus(),
-      e.getExpiresAt(),
       e.getCommittedAt(),
       e.getReleasedAt(),
       e.getCreatedAt(),
