@@ -224,9 +224,9 @@ public class AdminKafkaEventPageController {
     if (topic.startsWith("user.") || topic.startsWith("seller.") || topic.startsWith("brand.")
         || topic.startsWith("category.") || topic.startsWith("product.") || topic.startsWith("listing."))
       return List.of("chat-notification-consumers");
-    if (topic.startsWith("order.") || topic.startsWith("shipment.")) {
+    if (topic.startsWith("inventory.")) {\n      if (topic.equals("inventory.reserve.command.v1")) return List.of("product-inventory-reservation");\n      if (topic.equals("inventory.commit.command.v1")) return List.of("product-inventory-commit");\n      if (topic.equals("inventory.release.command.v1")) return List.of("product-inventory-release");\n      if (topic.equals("inventory.reserve.result.v1")) return List.of("order-checkout-saga");\n      return List.of();\n    }\n    if (topic.startsWith("order.") || topic.startsWith("shipment.")) {
       List<String> groups = new ArrayList<>(List.of("chat-order-notifications"));
-      if (topic.equals("order.created.v1") || topic.equals("order.cancelled.v1"))
+      if (topic.equals("order.created.v1") || topic.equals("order.cancelled.v1")\n          || topic.equals("order.confirmed.v1") || topic.equals("order.ready.v1")\n          || topic.equals("order.cant-deliver.v1"))
         groups.addAll(List.of("shipping-service", "order-email-notifications"));
       if (topic.equals("shipment.status.v1"))
         groups.addAll(List.of("order-shipment-status", "order-email-notifications"));
