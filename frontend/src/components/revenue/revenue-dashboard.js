@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Button, Card, EmptyState, Modal, PageHeader, StatusBadge } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { formatDateTime, formatMoney, statusMeta } from "@/lib/format";
 
-const FAILED = new Set(["CANCELLED", "CANT_DELIVER"]);
+const FAILED = new Set(["FAILED", "CANCELLED", "CANT_DELIVER", "RETURN"]);
 const RECOGNIZED = new Set(["COMPLETED"]);
 const revenueStatus = (status) => RECOGNIZED.has(status) ? "RECOGNIZED" : FAILED.has(status) ? "FAILED" : "PENDING";
 const REVENUE_LABELS = { PENDING: "Chờ nhận", RECOGNIZED: "Đã ghi nhận", FAILED: "Thất bại" };
@@ -72,7 +72,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
   const [historyLoading, setHistoryLoading] = useState(false);
   const [page, setPage] = useState(0);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true); setError("");
     try {
       const first = await api.order.get(qs("/orders/operations", { page: 0, size: 100, sellerId }));
@@ -95,9 +95,9 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       });
     } catch (e) { setError(e.message || "Không tải được dữ liệu doanh thu."); }
     finally { setLoading(false); }
-  }
+  }, [sellerId]);
 
-  useEffect(() => { load(); }, [sellerId]);
+  useEffect(() => { load(); }, [load]);
 
   const maps = useMemo(() => ({
     listings: new Map(catalog.listings.map((x) => [x.id, x])),
@@ -147,7 +147,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
 
   const breakdown = useMemo(() => {
     const grouped = { SELLER: new Map(), CATEGORY: new Map(), BRAND: new Map() };
-    for (const order of filtered) {
+    for (const order of filtered.filter((item) => item.revenueStatus === "RECOGNIZED")) {
       for (const item of order.items || []) {
         const amount = money(item.unitPrice) * money(item.quantity);
         const values = [
@@ -197,9 +197,9 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       <Metric label="Doanh thu thất bại" value={formatMoney(summary.FAILED.amount, currency)} detail={`${summary.FAILED.count} đơn CANCELLED / CANT_DELIVER`} tone="rose" />
     </div>
     <div className="mt-5 grid gap-4 xl:grid-cols-3">
-      <Breakdown title="Doanh thu theo Seller" rows={breakdown.SELLER || []} selected={dimension === "SELLER" ? dimensionValue : null} onSelect={(id) => selectDimension("SELLER", id)} currency={currency} />
-      <Breakdown title="Doanh thu theo danh mục" rows={breakdown.CATEGORY || []} selected={dimension === "CATEGORY" ? dimensionValue : null} onSelect={(id) => selectDimension("CATEGORY", id)} currency={currency} />
-      <Breakdown title="Doanh thu theo Brand" rows={breakdown.BRAND || []} selected={dimension === "BRAND" ? dimensionValue : null} onSelect={(id) => selectDimension("BRAND", id)} currency={currency} />
+      <Breakdown title="Doanh thu đã ghi nhận theo Seller" rows={breakdown.SELLER || []} selected={dimension === "SELLER" ? dimensionValue : null} onSelect={(id) => selectDimension("SELLER", id)} currency={currency} />
+      <Breakdown title="Doanh thu đã ghi nhận theo danh mục" rows={breakdown.CATEGORY || []} selected={dimension === "CATEGORY" ? dimensionValue : null} onSelect={(id) => selectDimension("CATEGORY", id)} currency={currency} />
+      <Breakdown title="Doanh thu đã ghi nhận theo Brand" rows={breakdown.BRAND || []} selected={dimension === "BRAND" ? dimensionValue : null} onSelect={(id) => selectDimension("BRAND", id)} currency={currency} />
     </div>
     <Card className="mt-5 p-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -221,7 +221,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
         <td><StatusBadge status={order.status} /></td>
         <td><span className={`text-xs font-semibold ${order.revenueStatus === "RECOGNIZED" ? "text-emerald-700" : order.revenueStatus === "FAILED" ? "text-rose-700" : "text-amber-700"}`}>{REVENUE_LABELS[order.revenueStatus]}</span></td>
         <td className="font-semibold">{formatMoney(order.sellerSubtotal ?? order.subtotal, order.currency)}</td>
-        <td><Button size="xs" variant="secondary" onClick={() => openOrder(order)}>Chi tiết</Button></td>
+        <td><Button size="sm" variant="secondary" onClick={() => openOrder(order)}>Chi tiết</Button></td>
       </tr>)}</tbody></table></div> : <div className="p-6"><EmptyState title="Không có đơn hàng phù hợp" description="Thử thay đổi bộ lọc hoặc từ khóa." /></div>}
       <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-xs text-slate-500"><span>Trang {page + 1}/{pageCount}</span><div className="flex gap-2"><Button size="sm" variant="secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Trước</Button><Button size="sm" variant="secondary" disabled={page + 1 >= pageCount} onClick={() => setPage((p) => p + 1)}>Sau</Button></div></div>
     </Card>
