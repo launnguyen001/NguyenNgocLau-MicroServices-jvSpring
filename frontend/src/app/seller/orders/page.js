@@ -82,6 +82,7 @@ export default function SellerOrdersPage() {
   const { seller } = useSeller();
   const [busy, setBusy] = useState("");
   const [confirmingOrderId, setConfirmingOrderId] = useState("");
+  const [confirmingSince, setConfirmingSince] = useState(0);
   const [notice, setNotice] = useState(null);
   const [statusHistory, setStatusHistory] = useState({});
   const [filter, setFilter] = useState("all");
@@ -138,7 +139,7 @@ export default function SellerOrdersPage() {
       }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [confirmingOrderId, orders.data, orders.reload, shipping.reload]);
+  }, [confirmingOrderId, confirmingSince, orders.data, orders.reload, shipping.reload]);
 
   const shipmentByOrder = useMemo(() => {
     const map = {};
