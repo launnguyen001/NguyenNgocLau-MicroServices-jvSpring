@@ -161,7 +161,7 @@ public class OrderOperationsService {
         o.getPostalCode(), o.getRegion(), o.getCity(), o.getDistrict(), o.getWard(),
         o.getAddressLine1(), o.getAddressLine2(),
         o.getItems().stream().map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(),
-            i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(),
+            i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
             i.getSkuLabel())).toList(), o.getCreatedAt(), o.getUpdatedAt());
   }
 }
