@@ -28,7 +28,7 @@ const TRACK_LABELS = {
 
 function toneFor(status) {
   if (["COMPLETED", "DELIVERED"].includes(status)) return "green";
-  if (["CANCELLED", "FAILED", "CANT_DELIVER", "RETURN", "RETURNED"].includes(status)) return "red";
+  if (["CANCELLED", "FAILED", "CANT_DELIVER", "RETURN"].includes(status)) return "red";
   if (["PENDING", "PROCESSING"].includes(status)) return "amber";
   return "blue";
 }
