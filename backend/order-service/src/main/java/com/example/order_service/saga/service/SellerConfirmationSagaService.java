@@ -83,7 +83,7 @@ public class SellerConfirmationSagaService {
             (id,order_id,command_id,status,attempt_count,command_payload,next_retry_at,created_at,updated_at)
           VALUES (?,?,?,'PROCESSING',1,?,DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 SECOND),
                   UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))
-          """, uuidBytes(UUID.randomUUID()), uuidBytes(order.getId()), uuidBytes(commandId), serialized);
+          """, uuidBytes(confirmationSagaId(order.getId())), uuidBytes(order.getId()), uuidBytes(commandId), serialized);
     }
 
     enqueue(order.getId(), payload);
@@ -181,8 +181,7 @@ public class SellerConfirmationSagaService {
   private Map<String, Object> commandPayload(OrderEntity order, UUID commandId, List<UUID> reservationIds) {
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("commandId", commandId);
-    payload.put("sagaId", UUID.nameUUIDFromBytes(
-        (order.getId() + ":seller-confirmation").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    payload.put("sagaId", confirmationSagaId(order.getId()));
     payload.put("masterOrderId", order.getMasterOrderId());
     payload.put("sellerOrderId", order.getId());
     payload.put("reservationIds", reservationIds);
@@ -201,6 +200,11 @@ public class SellerConfirmationSagaService {
     } catch (Exception ex) {
       throw new IllegalStateException("Could not persist seller inventory commit command.", ex);
     }
+  }
+
+  private UUID confirmationSagaId(UUID orderId) {
+    return UUID.nameUUIDFromBytes(
+        (orderId + ":seller-confirmation").getBytes(java.nio.charset.StandardCharsets.UTF_8));
   }
 
   private byte[] uuidBytes(UUID id) {
