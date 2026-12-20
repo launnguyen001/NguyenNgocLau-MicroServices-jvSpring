@@ -482,7 +482,7 @@ export default function CheckoutPage() {
             Báo giá vận chuyển <Icon name="arrowRight" size={16} />
           </Button>
           <Button className="mt-2 w-full" variant="primary" loading={saving}
-            disabled={!quoteReady || quoteBusy || saving || !cart.length || isProcessing || isAccepted}
+            disabled={!quoteReady || quoteBusy || saving || !cart.length || isCheckoutActive || isAccepted}
             onClick={placeCheckout}>
             Tạo checkout <Icon name="arrowRight" size={16} />
           </Button>
