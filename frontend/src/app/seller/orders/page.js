@@ -121,7 +121,12 @@ export default function SellerOrdersPage() {
     let cancelled = false;
     const timer = window.setInterval(async () => {
       try {
-        await Promise.all([orders.reload(), shipping.reload()]);
+        const [freshOrders, freshShipments] = await Promise.all([
+          api.order.get(qs("/orders/operations", { sellerId: seller?.id, page: 0, size: 100 })),
+          api.shipping.get("/shipments/operations"),
+        ]);
+        orders.setData(freshOrders);
+        shipping.setData(freshShipments);
       } catch { /* Keep polling; the next refresh may recover. */ }
       if (cancelled) return;
       const current = (orders.data?.content || []).find((item) => item.id === confirmingOrderId);
@@ -141,7 +146,7 @@ export default function SellerOrdersPage() {
       }
     }, 3000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [confirmingOrderId, confirmingSince, orders.data, orders.reload, shipping.data, shipping.reload]);
+  }, [confirmingOrderId, confirmingSince, orders.data, orders.setData, seller?.id, shipping.data, shipping.setData]);
 
   const shipmentByOrder = useMemo(() => {
     const map = {};
