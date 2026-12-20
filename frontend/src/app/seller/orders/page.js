@@ -37,7 +37,7 @@ function hint(status) {
     CANT_DELIVER: "Đơn gặp sự cố giao/hủy. Kiểm tra lý do và lịch sử.",
     CANCELLED: "Đơn đã bị hủy.",
     FAILED: "Checkout thất bại.",
-    RETURN: "Đơn đang hoàn hàng.",
+    RETURN: "Đơn đã được hoàn trả.",
   };
   return map[status] || "Theo dõi trạng thái đơn hàng.";
 }
