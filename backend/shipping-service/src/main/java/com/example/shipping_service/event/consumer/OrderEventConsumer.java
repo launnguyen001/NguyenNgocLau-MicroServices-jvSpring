@@ -1,5 +1,6 @@
 package com.example.shipping_service.event.consumer;
 
+import com.example.shipping_service.event.inbox.ShippingInboxService;
 import com.example.shipping_service.entity.ShipmentEntity;
 import com.example.shipping_service.repository.ShipmentRepository;
 import com.example.shipping_service.service.ShipmentCancellationService;
@@ -11,37 +12,50 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Creates an internal handoff record; GHN is not asked to create or track a parcel. */
+/**
+ * Kafka adapter for Order events. InboxService provides deduplication and the
+ * transaction boundary; this class delegates accepted events to the business flow.
+ */
 @Component
 public class OrderEventConsumer {
   private static final Logger log = LoggerFactory.getLogger(OrderEventConsumer.class);
   private final ShipmentRepository shipments;
   private final ShipmentCancellationService cancellations;
+  private final ShippingInboxService inbox;
   private final ObjectMapper json;
 
   public OrderEventConsumer(ShipmentRepository shipments, ShipmentCancellationService cancellations,
-      ObjectMapper json) {
+      ShippingInboxService inbox, ObjectMapper json) {
     this.shipments = shipments;
     this.cancellations = cancellations;
+    this.inbox = inbox;
     this.json = json;
   }
 
-  @Transactional
   @KafkaListener(topics = "${app.events.order-confirmed-topic:order.confirmed.v1}")
   public void orderConfirmed(String raw) throws Exception {
-    createOrAdvanceShipment(raw, "AWAITING_SELLER");
+    processOrderEvent(raw, "AWAITING_SELLER");
   }
 
-  @Transactional
   @KafkaListener(topics = "${app.events.order-ready-topic:order.ready.v1}")
   public void orderReady(String raw) throws Exception {
-    createOrAdvanceShipment(raw, "READY_FOR_HANDOVER");
+    processOrderEvent(raw, "READY_FOR_HANDOVER");
   }
 
-  private void createOrAdvanceShipment(String raw, String requestedStatus) throws Exception {
-    JsonNode event = json.readTree(raw).path("payload");
+  private void processOrderEvent(String raw, String requestedStatus) throws Exception {
+    JsonNode envelope = json.readTree(raw);
+    JsonNode event = envelope.path("payload");
+    UUID eventId = UUID.fromString(envelope.path("eventId").asString());
+    String eventType = envelope.path("eventType").asString();
+    String producer = envelope.path("producer").asString();
+    UUID aggregateId = UUID.fromString(envelope.path("aggregateId").asString());
+
+    inbox.processOnce(eventId, eventType, producer, aggregateId, raw,
+        () -> createOrAdvanceShipment(event, requestedStatus));
+  }
+
+  private void createOrAdvanceShipment(JsonNode event, String requestedStatus) {
     String orderStatus = event.path("status").asString();
     if ("AWAITING_SELLER".equals(requestedStatus) && !"CONFIRMED".equals(orderStatus)) return;
     if ("READY_FOR_HANDOVER".equals(requestedStatus) && !"READY".equals(orderStatus)) return;
@@ -93,9 +107,17 @@ public class OrderEventConsumer {
 
   @KafkaListener(topics = "${app.events.order-cancelled-topic:order.cancelled.v1}")
   public void orderCancelled(String raw) throws Exception {
-    JsonNode event = json.readTree(raw).path("payload");
-    UUID orderId = UUID.fromString(event.path("orderId").asString());
-    UUID customerId = UUID.fromString(event.path("customerId").asString());
-    cancellations.cancelFromOrderEvent(orderId, customerId);
+    JsonNode envelope = json.readTree(raw);
+    JsonNode event = envelope.path("payload");
+    UUID eventId = UUID.fromString(envelope.path("eventId").asString());
+    String eventType = envelope.path("eventType").asString();
+    String producer = envelope.path("producer").asString();
+    UUID aggregateId = UUID.fromString(envelope.path("aggregateId").asString());
+
+    inbox.processOnce(eventId, eventType, producer, aggregateId, raw, () -> {
+      UUID orderId = UUID.fromString(event.path("orderId").asString());
+      UUID customerId = UUID.fromString(event.path("customerId").asString());
+      cancellations.cancelFromOrderEvent(orderId, customerId);
+    });
   }
 }
