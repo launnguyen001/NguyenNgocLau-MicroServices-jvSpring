@@ -181,6 +181,11 @@ public class OrderPersistence {
     OrderEntity saved = orders.saveAndFlush(order);
     addHistory(saved.getId(), previous, target, saved.getCancelRequestedActor(),
         "ORDER_CANCELLATION_COMPLETED", saved.getCancelReasonDescription());
+    jdbc.update("""
+        UPDATE seller_confirmation_sagas
+        SET status='CANCELLED', updated_at=UTC_TIMESTAMP(6)
+        WHERE order_id=? AND status IN ('PROCESSING','COMMITTED_PENDING_CANCELLATION','FAILED')
+        """, uuidBytes(saved.getId()));
     jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action='INVENTORY_RELEASED',resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
         uuidBytes(saved.getId()));
 
