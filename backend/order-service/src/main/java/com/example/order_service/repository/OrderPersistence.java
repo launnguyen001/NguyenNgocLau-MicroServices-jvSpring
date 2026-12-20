@@ -51,7 +51,6 @@ public class OrderPersistence {
       case "IN_TRANSIT" -> "IN_TRANSIT";
       case "DELIVERED" -> "COMPLETED";
       case "CANT_DELIVER", "CREATE_FAILED" -> "CANT_DELIVER";
-      case "RETURNING", "RETURNED" -> "RETURN";
       default -> null;
     };
     if (next == null) return;
@@ -59,7 +58,6 @@ public class OrderPersistence {
       case "PICKUP" -> "('READY','PICKUP')";
       case "IN_TRANSIT" -> "('PICKUP','IN_TRANSIT')";
       case "COMPLETED" -> "('IN_TRANSIT')";
-      case "RETURN" -> "('PICKUP','IN_TRANSIT','RETURN')";
       case "CANT_DELIVER" -> "('CONFIRMED','PACKING','READY','PICKUP','IN_TRANSIT')";
       default -> "()";
     };
@@ -93,7 +91,6 @@ public class OrderPersistence {
       };
       addEvent(saved, payload, topic);
     }
-    if ("RETURNED".equals(shipmentStatus)) resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
     if (changed > 0 && "CANT_DELIVER".equals(next)) {
       jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,resolution_action,resolved_at,created_at,updated_at) " +
           "VALUES (?,?,?,?,?,?, 'RESOLVED','INVENTORY_RELEASED',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
@@ -101,20 +98,8 @@ public class OrderPersistence {
         responsibleParty == null || responsibleParty.isBlank() ? "ADMIN" : responsibleParty,
         reasonCode == null || reasonCode.isBlank() ? "ADMIN_CANT_DELIVER" : reasonCode,
         reasonDescription == null || reasonDescription.isBlank() ? "Admin confirmed that this shipment cannot be delivered." : reasonDescription);
-    } else if (changed > 0 && "RETURN".equals(next)) {
-      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) " +
-          "VALUES (?,?,?,?,?,?, 'PENDING', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
-        uuidBytes(UUID.randomUUID()), uuidBytes(orderId), "SHIPPING",
-        responsibleParty == null || responsibleParty.isBlank() ? "PLATFORM" : responsibleParty,
-        reasonCode == null || reasonCode.isBlank() ? "DELIVERY_RETURN" : reasonCode,
-        reasonDescription == null || reasonDescription.isBlank() ? "Shipment entered the return process." : reasonDescription);
     }
   }
-  @Transactional
-  public void resolveShipmentReturn(UUID orderId) {
-    resolveDeliveryReasons(orderId, "RETURNED_TO_SELLER");
-  }
-
   private void resolveDeliveryReasons(UUID orderId, String action) {
     jdbc.update("UPDATE cant_deliver_reasoning SET resolution_status='RESOLVED',resolution_action=?,resolved_at=UTC_TIMESTAMP(6),updated_at=UTC_TIMESTAMP(6) WHERE order_id=? AND resolution_status='PENDING'",
         action, uuidBytes(orderId));
@@ -134,8 +119,10 @@ public class OrderPersistence {
     OrderEntity saved = orders.saveAndFlush(order);
     addHistory(saved.getId(), saved.getStatus(), saved.getStatus(), actorType,
         "ORDER_CANCELLATION_REQUESTED", reasonDescription);
-    jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) VALUES (?,?,?,?,?,?,'PENDING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
-        uuidBytes(UUID.randomUUID()), uuidBytes(saved.getId()), "ORDER", actorType, reasonCode, reasonDescription);
+    if ("CANT_DELIVER".equals(targetStatus)) {
+      jdbc.update("INSERT INTO cant_deliver_reasoning(id,order_id,source_service,responsible_party,reason_code,reason_description,resolution_status,created_at,updated_at) VALUES (?,?,?,?,?,?,'PENDING',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))",
+          uuidBytes(UUID.randomUUID()), uuidBytes(saved.getId()), "ORDER", actorType, reasonCode, reasonDescription);
+    }
     try {
       Map<String,Object> payload = new java.util.LinkedHashMap<>();
       payload.put("orderId", saved.getId());
@@ -179,8 +166,9 @@ public class OrderPersistence {
     order.setStatus(target);
     order.setCancelRequestedStatus(null);
     OrderEntity saved = orders.saveAndFlush(order);
+    String completionEvent = "RETURN".equals(target) ? "ORDER_RETURN_COMPLETED" : "ORDER_CANCELLATION_COMPLETED";
     addHistory(saved.getId(), previous, target, saved.getCancelRequestedActor(),
-        "ORDER_CANCELLATION_COMPLETED", saved.getCancelReasonDescription());
+        completionEvent, saved.getCancelReasonDescription());
     jdbc.update("""
         UPDATE seller_confirmation_sagas
         SET status='CANCELLED', updated_at=UTC_TIMESTAMP(6)
@@ -198,7 +186,11 @@ public class OrderPersistence {
     payload.put("reasonDescription", saved.getCancelReasonDescription());
     payload.put("items", saved.getItems().stream()
         .map(item -> Map.of("sellerId", item.getSellerId())).toList());
-    String topic = "CANT_DELIVER".equals(target) ? "order.cant-deliver.v1" : "order.cancelled.v1";
+    String topic = switch (target) {
+      case "CANT_DELIVER" -> "order.cant-deliver.v1";
+      case "RETURN" -> "order.returned.v1";
+      default -> "order.cancelled.v1";
+    };
     addEvent(saved, payload, topic);
     return saved;
   }
