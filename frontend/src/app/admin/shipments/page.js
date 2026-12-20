@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Icon from "@/components/icons";
 import { Alert, Button, Card, ConfirmModal, EmptyState, Modal, PageHeader, StatusBadge } from "@/components/ui";
 import { AdminTableSkeleton, NanoReveal } from "@/components/nano-loading";
@@ -78,6 +78,28 @@ export default function AdminShipmentsPage() {
   const [actionError, setActionError] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const shipping = useAsync(() => api.shipping.get("/shipments/operations"), []);
+
+  // Order events reach Shipping asynchronously through Kafka. Refresh the operations
+  // list while this page is mounted so newly-created/advanced shipments appear without
+  // requiring the admin to reload the browser or click Refresh.
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (active && document.visibilityState === "visible") {
+        shipping.reload().catch(() => {});
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [shipping.reload]);
 
   const rows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
