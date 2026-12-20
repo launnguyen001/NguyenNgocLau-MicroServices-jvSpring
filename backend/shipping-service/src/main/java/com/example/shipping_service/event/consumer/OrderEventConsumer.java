@@ -51,8 +51,15 @@ public class OrderEventConsumer {
     String producer = envelope.path("producer").asString();
     UUID aggregateId = UUID.fromString(envelope.path("aggregateId").asString());
 
-    inbox.processOnce(eventId, eventType, producer, aggregateId, raw,
+    boolean processed = inbox.processOnce(eventId, eventType, producer, aggregateId, raw,
         () -> createOrAdvanceShipment(event, requestedStatus));
+    if (processed) {
+      log.info("Processed order event for shipment: eventId={}, eventType={}, orderId={}, targetStatus={}",
+          eventId, eventType, aggregateId, requestedStatus);
+    } else {
+      log.debug("Skipped duplicate order event: eventId={}, eventType={}, orderId={}",
+          eventId, eventType, aggregateId);
+    }
   }
 
   private void createOrAdvanceShipment(JsonNode event, String requestedStatus) {
@@ -67,8 +74,9 @@ public class OrderEventConsumer {
     UUID quoteId = quoteIdValue == null || quoteIdValue.isBlank() ? null : UUID.fromString(quoteIdValue);
     JsonNode items = event.path("items");
     if (!items.isArray() || items.isEmpty()) {
-      log.error("Order {} has no shipment items; cannot create handoff record.", orderId);
-      return;
+      // Throw so the inbox transaction rolls back and Kafka can retry/DLQ the event.
+      // A silent return would mark the event PROCESSED and permanently lose the shipment.
+      throw new IllegalStateException("Order " + orderId + " has no shipment items; cannot create handoff record.");
     }
     UUID sellerId = UUID.fromString(items.get(0).path("sellerId").asString());
     for (JsonNode item : items) {
@@ -101,7 +109,13 @@ public class OrderEventConsumer {
     if ("READY_FOR_HANDOVER".equals(requestedStatus) && "AWAITING_SELLER".equals(shipment.getStatus())) {
       shipment.setStatus("READY_FOR_HANDOVER");
       shipment.setUpdatedAt(Instant.now());
-      shipments.save(shipment);
+      shipments.saveAndFlush(shipment);
+      log.info("Shipment advanced for admin handover: orderId={}, shipmentId={}, sellerId={}, status={}",
+          orderId, shipment.getId(), sellerId, shipment.getStatus());
+    } else if ("READY_FOR_HANDOVER".equals(requestedStatus)
+        && !"READY_FOR_HANDOVER".equals(shipment.getStatus())) {
+      log.warn("Ignoring stale/non-forward shipment event: orderId={}, shipmentId={}, currentStatus={}, requestedStatus={}",
+          orderId, shipment.getId(), shipment.getStatus(), requestedStatus);
     }
   }
 
