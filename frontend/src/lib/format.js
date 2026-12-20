@@ -122,7 +122,7 @@ const STATUS_META = {
   PICKED_UP: { label: "Admin đã tiếp nhận hàng", tone: "violet" },
   AWAITING_SELLER: { label: "Chờ seller chuẩn bị hàng", tone: "amber" },
   READY_FOR_HANDOVER: { label: "Sẵn sàng bàn giao cho Admin", tone: "blue" },
-  RETURN: { label: "Đang hoàn hàng", tone: "amber" },
+  RETURN: { label: "Đã hoàn trả", tone: "amber" },
   CANCELLED: { label: "Đã hủy", tone: "red" },
   IN_TRANSIT: { label: "Đang vận chuyển", tone: "violet" },
   DELIVERED: { label: "Đã giao", tone: "green" },
