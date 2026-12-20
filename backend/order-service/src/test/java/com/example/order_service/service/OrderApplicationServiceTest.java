@@ -96,7 +96,10 @@ class OrderApplicationServiceTest {
     assertEquals(25000, response.shippingFee());
     verify(clients).shippingQuote(quoteId);
     verify(persistence).saveCreated(argThat(order -> quoteId.equals(order.getShippingQuoteId())
-      && order.getShippingFee() == 25000));
+      && order.getShippingFee() == 25000
+      && order.getItems().get(0).getProductId() != null
+      && order.getItems().get(0).getBrandId() != null
+      && order.getItems().get(0).getCategoryId() != null));
   }
 
   @Test
