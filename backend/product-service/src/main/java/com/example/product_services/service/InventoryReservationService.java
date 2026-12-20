@@ -137,7 +137,7 @@ public class InventoryReservationService {
   }
 
   public InventoryReservationDtos.Response commit(UUID id) {
-    return commitAll(List.of(id)).get(0);
+    return commitAll(List.of(id), null).get(0);
   }
 
   /**
@@ -145,6 +145,10 @@ public class InventoryReservationService {
    * transaction. Locks are acquired in stable UUID order to reduce deadlocks.
    */
   public List<InventoryReservationDtos.Response> commitAll(List<UUID> reservationIds) {
+    return commitAll(reservationIds, null);
+  }
+
+  public List<InventoryReservationDtos.Response> commitAll(List<UUID> reservationIds, UUID expectedOrderId) {
     if (reservationIds == null || reservationIds.isEmpty() || reservationIds.size() > 100) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "A commit command must contain between 1 and 100 reservation IDs.");
@@ -159,6 +163,10 @@ public class InventoryReservationService {
     for (UUID id : ids) lockedReservations.put(id, lockReservation(id));
 
     for (InventoryReservationEntity reservation : lockedReservations.values()) {
+      if (expectedOrderId != null && !expectedOrderId.equals(reservation.getOrderId())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Reservation does not belong to the seller order in this commit command.");
+      }
       String status = reservation.getReservationStatus();
       if (!"ACTIVE".equals(status) && !"COMMITTED".equals(status)) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
