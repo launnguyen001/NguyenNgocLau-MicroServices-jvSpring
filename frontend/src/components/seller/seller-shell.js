@@ -31,6 +31,7 @@ const NAV_GROUPS = [
       { href: "/seller/listings", label: "Listing của tôi", icon: "store" },
       { href: "/seller/inventory", label: "Tồn kho", icon: "layers" },
       { href: "/seller/orders", label: "Đơn hàng & vận chuyển", icon: "truck" },
+      { href: "/seller/revenue", label: "Doanh thu", icon: "chart" },
       { href: "/seller/reviews", label: "Đánh giá", icon: "star" },
     ],
   },
