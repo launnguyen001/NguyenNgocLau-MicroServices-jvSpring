@@ -80,11 +80,12 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, index) =>
         api.order.get(qs("/orders/operations", { page: index + 1, size: 100, sellerId }))));
       const allOrders = [first, ...rest].flatMap((result) => result?.content || []);
-      const [listingsPage, productsPage, brandsPage, categoriesPage] = await Promise.all([
+      const [listingsPage, productsPage, brandsPage, categoriesPage, sellersPage] = await Promise.all([
         api.product.get("/listings?size=200").catch(() => ({ content: [] })),
         api.product.get("/products?size=200").catch(() => ({ content: [] })),
         api.product.get("/brands?size=200").catch(() => ({ content: [] })),
         api.product.get("/categories?size=200").catch(() => ({ content: [] })),
+        api.user.get("/sellers?size=200&sort=displayName,asc").catch(() => ({ content: [] })),
       ]);
       setOrders(allOrders);
       setCatalog({
@@ -92,6 +93,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
         products: productsPage?.content || [],
         brands: brandsPage?.content || [],
         categories: categoriesPage?.content || [],
+        sellers: sellersPage?.content || [],
       });
     } catch (e) { setError(e.message || "Không tải được dữ liệu doanh thu."); }
     finally { setLoading(false); }
@@ -104,6 +106,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
     products: new Map(catalog.products.map((x) => [x.id, x])),
     brands: new Map(catalog.brands.map((x) => [x.id, x])),
     categories: new Map(catalog.categories.map((x) => [x.id, x])),
+    sellers: new Map(catalog.sellers.map((x) => [x.id, x])),
   }), [catalog]);
 
   const enriched = useMemo(() => orders.map((order) => {
@@ -112,7 +115,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       const product = maps.products.get(item.productId) || (listing ? maps.products.get(listing.productId) : null);
       const brand = product ? maps.brands.get(product.brandId) : null;
       const category = product ? maps.categories.get(product.categoryId) : null;
-      return { ...item, productName: product?.name || listing?.title || item.skuLabel,
+      return { ...item, sellerName: maps.sellers.get(item.sellerId)?.displayName || (item.sellerId === sellerId ? sellerName : null) || item.sellerId || "Chưa xác định", productName: product?.name || listing?.title || item.skuLabel,
         brandId: item.brandId || product?.brandId || "unknown", brandName: brand?.name || item.brandId || "Chưa xác định",
         categoryId: item.categoryId || product?.categoryId || "unknown", categoryName: category?.name || item.categoryId || "Chưa xác định" };
     });
@@ -151,7 +154,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       for (const item of order.items || []) {
         const amount = money(item.unitPrice) * money(item.quantity);
         const values = [
-          ["SELLER", item.sellerId || "unknown", item.sellerId || "Chưa xác định"],
+          ["SELLER", item.sellerId || "unknown", item.sellerName || item.sellerId || "Chưa xác định"],
           ["CATEGORY", item.categoryId, item.categoryName],
           ["BRAND", item.brandId, item.brandName],
         ];
@@ -218,7 +221,7 @@ export default function RevenueDashboard({ sellerId = null, sellerName = null })
       {loading ? <div className="p-8 text-center text-sm text-slate-500">Đang tải dữ liệu…</div> : pageRows.length ? <div className="overflow-x-auto"><table className="data-table"><thead><tr><th>Đơn hàng</th><th>Ngày tạo</th><th>Seller</th><th>Trạng thái đơn</th><th>Doanh thu</th><th>Giá trị</th><th /></tr></thead><tbody>{pageRows.map((order) => <tr key={order.id}>
         <td><button className="font-semibold text-brand-700 hover:underline" onClick={() => openOrder(order)}>#{order.id.slice(0, 8).toUpperCase()}</button><div className="font-mono text-[10px] text-slate-400">{order.id}</div></td>
         <td className="text-xs text-slate-500">{formatDateTime(order.createdAt)}</td>
-        <td className="font-mono text-xs">{order.sellerId || order.items?.[0]?.sellerId || "—"}</td>
+        <td className="font-mono text-xs">{order.sellerName || order.items?.[0]?.sellerName || order.sellerId || order.items?.[0]?.sellerId || "—"}</td>
         <td><StatusBadge status={order.status} /></td>
         <td><span className={`text-xs font-semibold ${order.revenueStatus === "RECOGNIZED" ? "text-emerald-700" : order.revenueStatus === "FAILED" ? "text-rose-700" : "text-amber-700"}`}>{REVENUE_LABELS[order.revenueStatus]}</span></td>
         <td className="font-semibold">{formatMoney(order.sellerSubtotal ?? order.subtotal, order.currency)}</td>
