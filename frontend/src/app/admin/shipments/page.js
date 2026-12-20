@@ -153,7 +153,7 @@ export default function AdminShipmentsPage() {
       {notice && <Alert tone={notice.tone} className="mt-5" onClose={() => setNotice(null)}>{notice.message}</Alert>}
       {shipping.error && <Alert tone="danger" className="mt-5">{shipping.error.message}</Alert>}
 
-      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-6">
+      <div className="mt-5 grid gap-3 grid-cols-2 lg:grid-cols-7">
         <Stat label="Tổng shipment" value={shipping.loading ? "—" : counts.total} />
         <Stat label="Chờ tiếp nhận" value={shipping.loading ? "—" : (counts.READY_FOR_HANDOVER || 0)} tone="amber" />
         <Stat label="Đã tiếp nhận" value={shipping.loading ? "—" : (counts.PICKED_UP || 0)} tone="blue" />
@@ -213,7 +213,7 @@ export default function AdminShipmentsPage() {
                           <td className="px-4 py-3 text-xs text-slate-500">{formatDateTime(item.updatedAt)}</td>
                           <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                             {next ? (
-                              <Button size="sm" variant={next.variant === "danger" ? "danger" : "primary"} disabled={busy === item.orderId} loading={busy === item.orderId && next.status !== "CANT_DELIVER"} onClick={() => requestStatus(item, next)}>
+                              <Button size="sm" variant={next.variant === "danger" ? "danger" : "primary"} disabled={busy === item.orderId} loading={busy === item.orderId && !["CANT_DELIVER", "RETURN"].includes(next.status)} onClick={() => requestStatus(item, next)}>
                                 {next.label}
                               </Button>
                             ) : (
@@ -266,7 +266,7 @@ export default function AdminShipmentsPage() {
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   {(NEXT_ACTIONS[selected.status] || []).map((action) => (
-                    <Button key={action.status} size="sm" variant={action.variant === "danger" ? "danger" : "primary"} disabled={busy === selected.orderId} loading={busy === selected.orderId && action.status !== "CANT_DELIVER"} onClick={() => requestStatus(selected, action)}>
+                    <Button key={action.status} size="sm" variant={action.variant === "danger" ? "danger" : "primary"} disabled={busy === selected.orderId} loading={busy === selected.orderId && !["CANT_DELIVER", "RETURN"].includes(action.status)} onClick={() => requestStatus(selected, action)}>
                       {action.label}
                     </Button>
                   ))}
