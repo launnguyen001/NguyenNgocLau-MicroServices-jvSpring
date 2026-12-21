@@ -42,7 +42,7 @@ class OrderApplicationServiceTest {
     persistence = mock(OrderPersistence.class);
     clients = mock(CheckoutClients.class);
     cart = mock(CartService.class);
-    service = new OrderApplicationService(orders, persistence, clients, cart, 900);
+    service = new OrderApplicationService(orders, persistence, clients, cart);
     customerId = UUID.randomUUID();
     addressId = UUID.randomUUID();
     sellerId = UUID.randomUUID();
@@ -60,13 +60,16 @@ class OrderApplicationServiceTest {
       "Customer", "+84901234567", "VN", null, "Hà Nội", "Hà Nội", "Ba Đình", "Phúc Xá", "1 Phố Nhận", null));
     when(clients.sku(skuId)).thenReturn(new CheckoutClients.Sku(skuId, UUID.randomUUID(), "SKU-1",
       new BigDecimal("150000"), "VND", "ACTIVE", warehouseId));
-    when(clients.listing(any())).thenReturn(new CheckoutClients.Listing(UUID.randomUUID(), UUID.randomUUID(),
+    UUID productId = UUID.randomUUID();
+    when(clients.listing(any())).thenReturn(new CheckoutClients.Listing(UUID.randomUUID(), productId,
       sellerId, "Test listing", "APPROVED"));
+    when(clients.product(productId)).thenReturn(new CheckoutClients.Product(productId, UUID.randomUUID(),
+      UUID.randomUUID(), "Test product", "test-product"));
     when(clients.inventoryForSku(skuId)).thenReturn(new CheckoutClients.Inventory(UUID.randomUUID(), skuId, 10, 1));
-    when(clients.reserve(any(), any(), anyLong(), anyString(), any())).thenAnswer(invocation -> {
+    when(clients.reserve(any(), any(), anyLong(), anyString())).thenAnswer(invocation -> {
       var inventory = (CheckoutClients.Inventory) invocation.getArgument(0);
       return new CheckoutClients.Reservation(UUID.randomUUID(), inventory.id(), invocation.getArgument(1),
-        invocation.getArgument(2), "ACTIVE", Instant.now().plusSeconds(900));
+        invocation.getArgument(2), "ACTIVE", null, null);
     });
     when(clients.sellerPickupAddress(sellerId, warehouseId)).thenReturn(new CheckoutClients.SellerPickupAddress(
       warehouseId, sellerId, "WAREHOUSE", "VN", null, "Hà Nội", "Hà Nội", "Cầu Giấy", "Dịch Vọng",
@@ -93,7 +96,10 @@ class OrderApplicationServiceTest {
     assertEquals(25000, response.shippingFee());
     verify(clients).shippingQuote(quoteId);
     verify(persistence).saveCreated(argThat(order -> quoteId.equals(order.getShippingQuoteId())
-      && order.getShippingFee() == 25000));
+      && order.getShippingFee() == 25000
+      && order.getItems().get(0).getProductId() != null
+      && order.getItems().get(0).getBrandId() != null
+      && order.getItems().get(0).getCategoryId() != null));
   }
 
   @Test

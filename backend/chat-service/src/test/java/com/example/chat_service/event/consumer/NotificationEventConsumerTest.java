@@ -73,7 +73,7 @@ class NotificationEventConsumerTest {
     assertEquals("Đơn hàng đã được tiếp nhận",captor.getValue().getTitle());
   }
 
-  @Test void shipmentStatusNotifiesCustomerAndSellerMembers(){
+  @Test void shippingDrivenOrderStatusNotifiesCustomerAndSellerMembers(){
     UUID sellerId=UUID.randomUUID();
     UUID sellerUserId=UUID.randomUUID();
     when(directory.getUser(recipient)).thenReturn(new UserDirectoryClient.UserSnapshot(recipient,"Customer",null,null));
@@ -84,12 +84,12 @@ class NotificationEventConsumerTest {
     when(notifications.save(any(NotificationDocument.class))).thenAnswer(invocation->invocation.getArgument(0));
     String orderId=UUID.randomUUID().toString();
     String payload="""
-      {"eventId":"%s","eventType":"shipment.status.v1","eventVersion":1,"occurredAt":"2026-12-16T00:00:00Z",
-       "producer":"shipping-service","aggregateType":"SHIPMENT","aggregateId":"%s",
-       "payload":{"orderId":"%s","customerId":"%s","sellerId":"%s","status":"DELIVERED"}}
+      {"eventId":"%s","eventType":"order.completed.v1","eventVersion":1,"occurredAt":"2026-12-16T00:00:00Z",
+       "producer":"order-service","aggregateType":"ORDER","aggregateId":"%s",
+       "payload":{"orderId":"%s","customerId":"%s","status":"COMPLETED","items":[{"sellerId":"%s"}]}}
       """.formatted(eventId,UUID.randomUUID(),orderId,recipient,sellerId);
 
-    consumer.consumeOrderShipping(new ConsumerRecord<>("shipment.status.v1",0,8L,orderId,payload));
+    consumer.consumeOrderShipping(new ConsumerRecord<>("order.completed.v1",0,8L,orderId,payload));
 
     ArgumentCaptor<NotificationDocument> captor=ArgumentCaptor.forClass(NotificationDocument.class);
     verify(notifications,times(2)).save(captor.capture());

@@ -72,7 +72,7 @@ public class NotificationEventConsumer {
   }
 
   @KafkaListener(
-      topicPattern = "(order|shipment)\\..*\\.v1",
+      topicPattern = "order\\.(created|confirmed|packing|ready|cancel\\.requested|cancelled|cant-deliver|picked-up|in-transit|completed|returned)\\.v1",
       groupId = "${app.kafka.order-notification-group-id:chat-order-notifications}")
   public void consumeOrderShipping(ConsumerRecord<String, String> record) {
     try {
@@ -97,11 +97,7 @@ public class NotificationEventConsumer {
         }
       }
 
-      if (topic.startsWith("order.")) {
-        notifySellersForOrderEvent(eventId, topic, orderId, event);
-      } else {
-        notifySellersForShipmentEvent(eventId, orderId, event);
-      }
+      notifySellersForOrderEvent(eventId, topic, orderId, event);
     } catch (Exception ex) {
       log.error("Could not process order/shipment notification event; Kafka will retry it.", ex);
       throw new IllegalStateException("Order/shipment notification processing failed.", ex);
@@ -241,6 +237,36 @@ public class NotificationEventConsumer {
           new MessageParts(
               "Đơn hàng đã hủy",
               "Đơn hàng " + text(payload, "orderId") + " đã được hủy.");
+      case "order.packing.v1" ->
+          new MessageParts("Đơn hàng đang được đóng gói",
+              "Đơn hàng " + text(payload, "orderId") + " đang được cửa hàng chuẩn bị.");
+      case "order.ready.v1" ->
+          new MessageParts("Đơn hàng đã sẵn sàng bàn giao",
+              "Đơn hàng " + text(payload, "orderId") + " đã sẵn sàng cho đơn vị vận chuyển.");
+      case "order.cancel.requested.v1" ->
+          new MessageParts("Yêu cầu hủy đơn đang được xử lý",
+              "Đơn hàng " + text(payload, "orderId") + " đang được xử lý yêu cầu hủy. Trạng thái cuối sẽ được cập nhật sau khi hoàn tất giải phóng tồn kho.");
+      case "seller.order.cancel.requested.v1" ->
+          new MessageParts("Yêu cầu hủy đơn đang được xử lý",
+              "Đơn hàng " + text(payload, "orderId") + " của cửa hàng đang được xử lý yêu cầu hủy.");
+      case "order.picked-up.v1" ->
+          new MessageParts("Đơn hàng đã được lấy",
+              "Đơn hàng " + text(payload, "orderId") + " đã được đơn vị vận chuyển tiếp nhận.");
+      case "order.in-transit.v1" ->
+          new MessageParts("Đơn hàng đang vận chuyển",
+              "Đơn hàng " + text(payload, "orderId") + " đang trên đường giao đến người nhận.");
+      case "order.completed.v1" ->
+          new MessageParts("Đơn hàng đã giao thành công",
+              "Đơn hàng " + text(payload, "orderId") + " đã được giao thành công.");
+      case "order.cant-deliver.v1" ->
+          new MessageParts("Đơn hàng không thể giao",
+              "Đơn hàng " + text(payload, "orderId") + " không thể tiếp tục giao. Lý do: "
+                  + (text(payload, "reasonDescription") == null ? "Vui lòng xem chi tiết đơn hàng." : text(payload, "reasonDescription")));
+      case "order.returned.v1" ->
+          new MessageParts("Đơn hàng đang được hoàn trả",
+              "Đơn hàng " + text(payload, "orderId") + " đã chuyển sang quy trình hoàn trả.");
+      case "order.shipping-status.changed.v1" -> shipmentMessage(payload);
+
       case "seller.order.created.v1" ->
           new MessageParts(
               "Bạn có đơn hàng mới",
@@ -253,6 +279,22 @@ public class NotificationEventConsumer {
           new MessageParts(
               "Đơn hàng đã hủy",
               "Đơn hàng " + text(payload, "orderId") + " của cửa hàng đã bị hủy.");
+      case "seller.order.cant-deliver.v1" ->
+          new MessageParts("Đơn hàng không thể giao",
+              "Đơn hàng " + text(payload, "orderId") + " của cửa hàng không thể giao. Lý do: "
+                  + (text(payload, "reasonDescription") == null ? "Vui lòng xem chi tiết đơn hàng." : text(payload, "reasonDescription")));
+      case "seller.order.packing.v1" ->
+          new MessageParts("Đơn hàng đang đóng gói", "Cửa hàng đang chuẩn bị đơn hàng " + text(payload, "orderId") + ".");
+      case "seller.order.ready.v1" ->
+          new MessageParts("Đơn hàng sẵn sàng bàn giao", "Đơn hàng " + text(payload, "orderId") + " đã sẵn sàng bàn giao.");
+      case "seller.order.picked-up.v1" ->
+          new MessageParts("Đơn hàng đã được lấy", "Đơn hàng " + text(payload, "orderId") + " đã được đơn vị vận chuyển tiếp nhận.");
+      case "seller.order.in-transit.v1" ->
+          new MessageParts("Đơn hàng đang vận chuyển", "Đơn hàng " + text(payload, "orderId") + " đang trên đường giao.");
+      case "seller.order.completed.v1" ->
+          new MessageParts("Đơn hàng đã giao", "Đơn hàng " + text(payload, "orderId") + " đã được giao thành công.");
+      case "seller.order.returned.v1" ->
+          new MessageParts("Đơn hàng đang hoàn trả", "Đơn hàng " + text(payload, "orderId") + " đã chuyển sang quy trình hoàn trả.");
       case "shipment.status.v1", "seller.shipment.status.v1" -> shipmentMessage(payload);
       case "user.registered.v1" ->
           new MessageParts("Chào mừng bạn đến marketplace", "Tài khoản của bạn đã được tạo thành công.");
@@ -380,6 +422,7 @@ public class NotificationEventConsumer {
           case "DELIVERED" -> "đã giao thành công";
           case "RETURNED" -> "đã được hoàn về";
           case "CANCELLED" -> "đã bị đơn vị vận chuyển hủy";
+          case "CANT_DELIVER" -> "không thể giao đến người nhận";
           default -> "được cập nhật trạng thái: " + status;
         };
     return new MessageParts(

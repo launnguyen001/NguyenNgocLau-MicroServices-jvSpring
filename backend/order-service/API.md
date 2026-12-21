@@ -1,6 +1,6 @@
 # Order checkout API
 
-`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout first requests a live quote from Shipping Service, then includes its `shippingQuoteId` when placing the order. Order Service verifies that the quote belongs to the authenticated customer, is unexpired, and exactly matches the server-derived pickup, destination, package, and declared value before persisting the order. It verifies product/listing state and creates Product Service inventory reservations as part of checkout.
+`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout first requests a live quote from Shipping Service, then includes its `shippingQuoteId` when placing the order. Order Service verifies that the quote belongs to the authenticated customer, is unexpired, and exactly matches the server-derived pickup, destination, package, and declared value before persisting the order. It verifies product/listing state and creates Product Service inventory reservations through the checkout Saga. A successful reservation is a durable business hold; it has no TTL and remains reserved until an explicit seller confirmation commit or a valid cancellation/release.
 
 ```json
 {
@@ -35,8 +35,8 @@ The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippi
 ## Customer order history and cancellation
 
 - `GET /api/v1/orders?page=0&size=20` returns the authenticated customer's orders.
-- Customers can cancel only while an order is `PENDING` or `CONFIRMED` and before carrier pickup.
-- Cancellation checks each Product inventory reservation's actual state and releases active reservations or restocks committed reservations.
+- Customers can request cancellation while an order is `PENDING`, `CONFIRMED`, `PACKING`, or `READY`, before carrier pickup.
+- Order cancellation is asynchronous and handled by a per-order Saga, separate from the checkout Saga. A `PENDING` order has no shipment, so its Saga skips Shipping and publishes Product release commands. For a later order, it first asks Shipping to cancel the shipment; only after Shipping confirms does it publish Product release commands. Order commits the terminal status after every Product release result succeeds.
 - GHN webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
 
 ## Seller and Admin order operations
@@ -52,26 +52,26 @@ Checkout splits a multi-seller cart into one Order per seller because a single c
 
 ### Seller status actions
 
-- `PATCH /api/v1/orders/operations/{orderId}/status` with `{"status":"CONFIRMED"}` confirms a `PENDING` order and commits each inventory reservation.
-- The same endpoint with `{"status":"CANCELLED"}` rejects a `PENDING` order or cancels a `CONFIRMED` order before carrier pickup.
+- `PATCH /api/v1/orders/operations/{orderId}/status` with `{"status":"CONFIRMED"}` starts an asynchronous Seller Confirmation Saga. The API returns HTTP `202 Accepted` while the order remains `PENDING`; Order publishes `inventory.commit.command.v1`, Product commits all reservations for that seller order atomically and replies on `inventory.reserve.result.v1` with action `COMMIT`. Order changes the status to `CONFIRMED` only after consuming a successful result.
+- The same endpoint with `{"status":"CANT_DELIVER"}` requests cancellation for a `PENDING`, `CONFIRMED`, `PACKING`, or `READY` order. The Saga coordinates Shipping and Product before changing the final Order status.
 - Requires `ROLE_SELLER`, matching seller ownership, and User Service permission `order:manage`. The actor user ID is read from JWT `sub`; the selected seller ID is checked against the token and membership permission.
 
 ### Admin status actions
 
-- `PATCH /api/v1/orders/operations/admin/{orderId}/status` with `{"status":"CONFIRMED"}` confirms a pending order.
-- The same endpoint with `{"status":"CANCELLED"}` cancels a pending or confirmed order before carrier pickup.
-- Requires `ROLE_ADMIN`. Admin actions use the same inventory commit/release/restock workflow as Seller actions.
+- `PATCH /api/v1/orders/operations/admin/{orderId}/status` with `{"status":"CONFIRMED"}` starts the same asynchronous Seller Confirmation Saga and returns HTTP `202 Accepted`.
+- The same endpoint with `{"status":"CANT_DELIVER"}` requests cancellation for a pending, confirmed, packing, or ready order. The Saga coordinates Shipping and Product before changing the final Order status.
+- Requires `ROLE_ADMIN`. Admin actions use the same asynchronous inventory commit/release/restock workflow as Seller actions.
 
 ### State transition rules
 
 | Current state | Requested status | Result |
 |---|---|---|
-| PENDING | CONFIRMED | CONFIRMED; commit inventory reservations |
-| PENDING | CANCELLED | CANCELLED; release active reservations |
-| CONFIRMED | CANCELLED | CANCELLED; restock committed inventory |
+| PENDING | CONFIRMED | Confirmation Saga starts; order remains PENDING until Product commit result succeeds |
+| PENDING | CANCELLED / CANT_DELIVER | Saga releases active reservations; Order updates after Product confirms |
+| CONFIRMED / PACKING / READY | CANCELLED / CANT_DELIVER | Saga cancels shipment, then Product releases/restocks; Order updates after Product confirms |
 | IN_TRANSIT / DELIVERED / RETURNED | Any manual status | Rejected; Shipping Service owns carrier lifecycle |
 
-The order row is locked during transition. Inventory reservation state is checked before cancellation; restock requests use deterministic idempotency keys. Order outbox events are written only after the inventory operations succeed. The Shipping Service pickup check prevents manual cancellation after carrier handoff. Shipment state is read-only in Seller/Admin order screens and remains synchronized from carrier webhooks/Kafka events.
+The order row is locked while the confirmation/cancellation request and outbox event are written. A confirmation command includes the complete reservation set for one seller order, so Product either commits the whole set or rejects it; it does not partially confirm a multi-SKU order. The Order cancellation Saga asks Shipping to cancel eligible shipments, then sends Product release commands and waits for their results before committing the final status. Shipment status changes to `CANT_DELIVER` also enter this Saga through the shipment status consumer; Order no longer releases inventory synchronously while consuming that event.
 
 ## Checkout security note
 

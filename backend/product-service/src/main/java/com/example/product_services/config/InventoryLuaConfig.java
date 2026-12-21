@@ -30,4 +30,9 @@ public class InventoryLuaConfig {
   public RedisScript<Long> confirmStockScript() {
     return script("redis/lua/confirm_stock.lua");
   }
+
+  @Bean
+  public RedisScript<Long> restockCommittedScript() {
+    return script("redis/lua/restock_committed.lua");
+  }
 }

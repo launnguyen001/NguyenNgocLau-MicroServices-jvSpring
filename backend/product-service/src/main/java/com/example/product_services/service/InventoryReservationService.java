@@ -6,10 +6,12 @@ import com.example.product_services.mapper.InventoryReservationMapper;
 import com.example.product_services.repository.*;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -110,91 +112,101 @@ public class InventoryReservationService {
     ) {
       return mapper.toResponse(reservation);
     }
-    if (!"ACTIVE".equals(reservation.getReservationStatus())) {
-      throw new ResponseStatusException(
-        HttpStatus.CONFLICT,
-        "Only active reservations can be released"
-      );
+    if ("ACTIVE".equals(reservation.getReservationStatus())) {
+      releaseLocked(reservation, "RELEASED", "Reservation released");
+      return mapper.toResponse(reservation);
     }
-    releaseLocked(reservation, "RELEASED", "Reservation released");
-    return mapper.toResponse(reservation);
-  }
-
-  public InventoryReservationDtos.Response commit(UUID id) {
-    InventoryReservationEntity reservation = lockReservation(id);
     if ("COMMITTED".equals(reservation.getReservationStatus())) {
+      // A seller may have confirmed the order before it is cancelled. Reverse the
+      // committed stock decrement instead of trying to release an inactive hold.
+      InventoryEntity inventory = lockInventory(reservation.getInventoryId());
+      inventoryRedis.restockCommitted(inventory, reservation.getQuantity());
+      inventory.setOnHandQuantity(Math.addExact(inventory.getOnHandQuantity(), reservation.getQuantity()));
+      inventory.setVersion(Math.addExact(inventory.getVersion(), 1));
+      inventories.save(inventory);
+      reservation.setReservationStatus("RELEASED");
+      reservation.setReleasedAt(Instant.now());
+      reservations.save(reservation);
+      recordMovement(inventory.getId(), reservation.getId(), "RESTOCK",
+          reservation.getQuantity(), 0, reservation.getOrderId(),
+          "Committed order cancellation compensation");
       return mapper.toResponse(reservation);
     }
-    if (!"ACTIVE".equals(reservation.getReservationStatus())) {
-      throw new ResponseStatusException(
-        HttpStatus.CONFLICT,
-        "Only active reservations can be committed"
-      );
-    }
-    if (!reservation.getExpiresAt().isAfter(Instant.now())) {
-      releaseLocked(
-        reservation,
-        "EXPIRED",
-        "Reservation expired before commit"
-      );
-      return mapper.toResponse(reservation);
-    }
-
-    InventoryEntity inventory = lockInventory(reservation.getInventoryId());
-    if (
-      inventory.getOnHandQuantity() < reservation.getQuantity() ||
-      inventory.getReservedQuantity() < reservation.getQuantity()
-    ) {
-      throw new ResponseStatusException(
-        HttpStatus.CONFLICT,
-        "Inventory aggregate is inconsistent with reservation"
-      );
-    }
-
-    inventoryRedis.confirm(inventory, reservation.getQuantity());
-    inventory.setOnHandQuantity(
-      inventory.getOnHandQuantity() - reservation.getQuantity()
-    );
-    inventory.setReservedQuantity(
-      inventory.getReservedQuantity() - reservation.getQuantity()
-    );
-    inventory.setVersion(inventory.getVersion() + 1);
-    inventories.save(inventory);
-
-    reservation.setReservationStatus("COMMITTED");
-    reservation.setCommittedAt(Instant.now());
-    reservations.save(reservation);
-    recordMovement(
-      inventory.getId(),
-      reservation.getId(),
-      "COMMIT",
-      -reservation.getQuantity(),
-      -reservation.getQuantity(),
-      reservation.getOrderId(),
-      "Reservation committed"
-    );
-    return mapper.toResponse(reservation);
+    throw new ResponseStatusException(HttpStatus.CONFLICT,
+        "Reservation in state " + reservation.getReservationStatus() + " cannot be released.");
   }
 
-  @Scheduled(
-    fixedDelayString = "${PRODUCT_RESERVATION_EXPIRY_SCAN_MILLIS:30000}"
-  )
-  public void expireReservations() {
-    for (InventoryReservationEntity candidate : reservations.findTop100ByReservationStatusAndExpiresAtBeforeOrderByExpiresAtAsc(
-      "ACTIVE",
-      Instant.now()
-    )) {
-      InventoryReservationEntity reservation = reservations
-        .findByIdForUpdate(candidate.getId())
-        .orElse(null);
-      if (
-        reservation != null &&
-        "ACTIVE".equals(reservation.getReservationStatus()) &&
-        !reservation.getExpiresAt().isAfter(Instant.now())
-      ) {
-        releaseLocked(reservation, "EXPIRED", "Reservation expired");
+  /**
+   * Commits every reservation for one seller order in one Product database
+   * transaction. Locks are acquired in stable UUID order to reduce deadlocks.
+   */
+  public List<InventoryReservationDtos.Response> commitAll(List<UUID> reservationIds) {
+    return commitAll(reservationIds, null);
+  }
+
+  public List<InventoryReservationDtos.Response> commitAll(List<UUID> reservationIds, UUID expectedOrderId) {
+    if (reservationIds == null || reservationIds.isEmpty() || reservationIds.size() > 100) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "A commit command must contain between 1 and 100 reservation IDs.");
+    }
+    List<UUID> ids = reservationIds.stream().distinct().sorted().toList();
+    if (ids.size() != reservationIds.size()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "A commit command cannot contain duplicate reservation IDs.");
+    }
+
+    Map<UUID, InventoryReservationEntity> lockedReservations = new LinkedHashMap<>();
+    for (UUID id : ids) lockedReservations.put(id, lockReservation(id));
+
+    for (InventoryReservationEntity reservation : lockedReservations.values()) {
+      if (expectedOrderId != null && !expectedOrderId.equals(reservation.getOrderId())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Reservation does not belong to the seller order in this commit command.");
+      }
+      String status = reservation.getReservationStatus();
+      if (!"ACTIVE".equals(status) && !"COMMITTED".equals(status)) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Reservation " + reservation.getId() + " in state " + status + " cannot be committed.");
       }
     }
+
+    List<UUID> inventoryIds = lockedReservations.values().stream()
+        .map(InventoryReservationEntity::getInventoryId).distinct().sorted().toList();
+    Map<UUID, InventoryEntity> lockedInventories = new LinkedHashMap<>();
+    for (UUID inventoryId : inventoryIds) lockedInventories.put(inventoryId, lockInventory(inventoryId));
+
+    // Validate aggregate demand per inventory before making the first Redis mutation.
+    Map<UUID, Long> quantitiesByInventory = new LinkedHashMap<>();
+    for (InventoryReservationEntity reservation : lockedReservations.values()) {
+      if ("COMMITTED".equals(reservation.getReservationStatus())) continue;
+      quantitiesByInventory.merge(reservation.getInventoryId(), reservation.getQuantity(), Math::addExact);
+    }
+    for (Map.Entry<UUID, Long> entry : quantitiesByInventory.entrySet()) {
+      InventoryEntity inventory = lockedInventories.get(entry.getKey());
+      long required = entry.getValue();
+      if (inventory.getOnHandQuantity() < required || inventory.getReservedQuantity() < required) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Inventory aggregate is inconsistent with reservations for inventory " + entry.getKey());
+      }
+    }
+
+    for (InventoryReservationEntity reservation : lockedReservations.values()) {
+      if ("COMMITTED".equals(reservation.getReservationStatus())) continue;
+      InventoryEntity inventory = lockedInventories.get(reservation.getInventoryId());
+      inventoryRedis.confirm(inventory, reservation.getQuantity());
+      inventory.setOnHandQuantity(inventory.getOnHandQuantity() - reservation.getQuantity());
+      inventory.setReservedQuantity(inventory.getReservedQuantity() - reservation.getQuantity());
+      inventory.setVersion(Math.addExact(inventory.getVersion(), 1));
+      inventories.save(inventory);
+
+      reservation.setReservationStatus("COMMITTED");
+      reservation.setCommittedAt(Instant.now());
+      reservations.save(reservation);
+      recordMovement(inventory.getId(), reservation.getId(), "COMMIT",
+          -reservation.getQuantity(), -reservation.getQuantity(),
+          reservation.getOrderId(), "Seller order inventory commit");
+    }
+    return lockedReservations.values().stream().map(mapper::toResponse).toList();
   }
 
   private void releaseLocked(

@@ -35,9 +35,6 @@ public class InventoryReservationEntity {
   @Column(name = "reservation_status", nullable = false, length = 16)
   private String reservationStatus = "ACTIVE";
 
-  @Column(name = "expires_at", nullable = false)
-  private Instant expiresAt;
-
   @Column(name = "committed_at")
   private Instant committedAt;
 
@@ -96,14 +93,6 @@ public class InventoryReservationEntity {
 
   public void setReservationStatus(String v) {
     reservationStatus = v;
-  }
-
-  public Instant getExpiresAt() {
-    return expiresAt;
-  }
-
-  public void setExpiresAt(Instant v) {
-    expiresAt = v;
   }
 
   public Instant getCommittedAt() {

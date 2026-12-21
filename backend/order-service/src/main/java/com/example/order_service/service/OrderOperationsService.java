@@ -5,6 +5,7 @@ import com.example.order_service.dto.OrderDtos;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
 import com.example.order_service.repository.OrderPersistence;
+import com.example.order_service.model.OrderStatus;
 import com.example.order_service.repository.OrderRepository;
 import java.util.Collection;
 import java.util.HashSet;
@@ -24,15 +25,18 @@ public class OrderOperationsService {
   private final OrderRepository orders;
   private final OrderPersistence persistence;
   private final CheckoutClients clients;
+  private final com.example.order_service.saga.service.SellerConfirmationSagaService confirmations;
 
-  public OrderOperationsService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients) {
+  public OrderOperationsService(OrderRepository orders, OrderPersistence persistence, CheckoutClients clients,
+      com.example.order_service.saga.service.SellerConfirmationSagaService confirmations) {
     this.orders = orders;
     this.persistence = persistence;
     this.clients = clients;
+    this.confirmations = confirmations;
   }
 
   @Transactional
-  public OrderDtos.Response updateSellerStatus(UUID orderId, String nextStatus) {
+  public OrderDtos.Response updateSellerStatus(UUID orderId, String nextStatus, String reasonCode, String reasonDescription) {
     JwtAuthenticationToken jwt = caller();
     requireAuthority(jwt, "ROLE_SELLER");
     OrderEntity order = lockOrder(orderId);
@@ -42,53 +46,66 @@ public class OrderOperationsService {
         || !clients.hasSellerPermission(sellerId, userId, "order:manage")) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seller membership does not grant order:manage for this order.");
     }
-    return transition(order, nextStatus);
+    return transition(order, nextStatus, "SELLER", reasonCode, reasonDescription);
   }
 
   @Transactional
-  public OrderDtos.Response updateAdminStatus(UUID orderId, String nextStatus) {
+  public OrderDtos.Response updateAdminStatus(UUID orderId, String nextStatus, String reasonCode, String reasonDescription) {
     JwtAuthenticationToken jwt = caller();
     requireAuthority(jwt, "ROLE_ADMIN");
     OrderEntity order = lockOrder(orderId);
     singleSeller(order);
-    return transition(order, nextStatus);
+    return transition(order, nextStatus, "ADMIN", reasonCode, reasonDescription);
   }
 
-  private OrderDtos.Response transition(OrderEntity order, String requestedStatus) {
-    String status = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT);
-    if (!Set.of("CONFIRMED", "CANCELLED").contains(status)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Allowed manual order statuses are CONFIRMED and CANCELLED. Carrier statuses are managed by Shipping Service.");
+  private OrderDtos.Response transition(OrderEntity order, String requestedStatus, String actorType,
+      String reasonCode, String reasonDescription) {
+    OrderStatus target;
+    try {
+      target = OrderStatus.valueOf(requestedStatus == null ? "" : requestedStatus.trim().toUpperCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown order status.");
     }
-    if (status.equals(order.getStatus())) return response(order);
-    if (clients.shipmentPickedUp(order.getId())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Carrier has already picked up this shipment; order status is controlled by carrier events.");
+    OrderStatus current = OrderStatus.valueOf(order.getStatus());
+    if (order.getCancelRequestedStatus() != null)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cancellation is already being processed.");
+    if (!"CUSTOMER".equals(actorType) && target == OrderStatus.CANCELLED)
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seller/Admin cancellation must use CANT_DELIVER.");
+    if (target == current) return response(order);
+    if (!current.canTransitionTo(target)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Illegal order transition: " + current + " -> " + target);
+    }
+    if ((target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER)
+        && (reasonCode == null || reasonCode.isBlank() || reasonDescription == null || reasonDescription.isBlank())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancellation reason code and description are required.");
+    }
+    if (target == OrderStatus.CONFIRMED) {
+      confirmations.requestConfirmation(order, actorType);
+      // Keep the public status PENDING until Product confirms the inventory commit.
+      return response(order);
     }
 
-    if ("CONFIRMED".equals(status)) {
-      if (!"PENDING".equals(order.getStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING orders can be confirmed.");
-      }
-      for (OrderItemEntity item : order.getItems()) clients.commit(item.getReservationId());
-      return response(persistence.transition(order, "CONFIRMED", "OrderConfirmed", "order.confirmed.v1"));
+    if (target == OrderStatus.PACKING) {
+      return response(persistence.transition(order, target.name(), "OrderPacking", "order.packing.v1"));
     }
 
-    if (!Set.of("PENDING", "CONFIRMED").contains(order.getStatus())) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Only PENDING or CONFIRMED orders can be cancelled before carrier pickup.");
+    if (target == OrderStatus.READY) {
+      return response(persistence.transition(order, target.name(), "OrderReady", "order.ready.v1"));
     }
-    for (OrderItemEntity item : order.getItems()) {
-      var reservation = clients.reservation(item.getReservationId());
-      if (reservation == null) {
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not verify inventory reservation state.");
-      }
-      if ("ACTIVE".equals(reservation.reservationStatus())) {
-        clients.release(item.getReservationId());
-      } else if ("COMMITTED".equals(reservation.reservationStatus())) {
-        clients.restock(item.getInventoryId(), item.getQuantity(), "order-cancel:" + order.getId() + ":" + item.getId());
-      } else if (!"RELEASED".equals(reservation.reservationStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory reservation is not in a cancellable state.");
-      }
+
+    if (target == OrderStatus.CANCELLED || target == OrderStatus.CANT_DELIVER) {
+      if (target == OrderStatus.CANCELLED && !current.allowsCustomerCancellation())
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Order cannot be cancelled in its current state.");
+      if (target == OrderStatus.CANT_DELIVER && !java.util.EnumSet.of(
+          OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY).contains(current))
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Seller/Admin can only cancel before carrier pickup.");
+      return response(persistence.requestCancellation(order, target.name(), actorType,
+          reasonCode.trim(), reasonDescription.trim()));
     }
-    return response(persistence.transition(order, "CANCELLED", "OrderCancelled", "order.cancelled.v1"));
+
+    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "This order status is managed by the Order or Shipping workflow, not a manual seller update.");
   }
 
   private OrderEntity lockOrder(UUID id) {
@@ -144,7 +161,7 @@ public class OrderOperationsService {
         o.getPostalCode(), o.getRegion(), o.getCity(), o.getDistrict(), o.getWard(),
         o.getAddressLine1(), o.getAddressLine2(),
         o.getItems().stream().map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(),
-            i.getListingId(), i.getSellerId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
+            i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
             i.getSkuLabel())).toList(), o.getCreatedAt(), o.getUpdatedAt());
   }
 }

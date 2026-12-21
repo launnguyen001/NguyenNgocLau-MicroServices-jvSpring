@@ -19,17 +19,20 @@ public class InventoryRedisService {
   private final RedisScript<Long> reserveStockScript;
   private final RedisScript<Long> releaseStockScript;
   private final RedisScript<Long> confirmStockScript;
+  private final RedisScript<Long> restockCommittedScript;
 
   public InventoryRedisService(
     StringRedisTemplate redis,
     @Qualifier("reserveStockScript") RedisScript<Long> reserveStockScript,
     @Qualifier("releaseStockScript") RedisScript<Long> releaseStockScript,
-    @Qualifier("confirmStockScript") RedisScript<Long> confirmStockScript
+    @Qualifier("confirmStockScript") RedisScript<Long> confirmStockScript,
+    @Qualifier("restockCommittedScript") RedisScript<Long> restockCommittedScript
   ) {
     this.redis = redis;
     this.reserveStockScript = reserveStockScript;
     this.releaseStockScript = releaseStockScript;
     this.confirmStockScript = confirmStockScript;
+    this.restockCommittedScript = restockCommittedScript;
   }
 
   public void reserve(InventoryEntity inventory, long quantity) {
@@ -51,6 +54,10 @@ public class InventoryRedisService {
 
   public void confirm(InventoryEntity inventory, long quantity) {
     requireSuccess(execute(confirmStockScript, inventory, quantity), "confirm");
+  }
+
+  public void restockCommitted(InventoryEntity inventory, long quantity) {
+    requireSuccess(execute(restockCommittedScript, inventory, quantity), "committed restock");
   }
 
   private Long execute(
