@@ -1,0 +1,31 @@
+name: Chat service build
+
+on:
+  push:
+    branches: [main, user]
+    paths:
+      - "backend/chat-service/**"
+      - "backend/user-service/**"
+      - "frontend/**"
+      - ".github/workflows/chat-service-ci.yml"
+  pull_request:
+    branches: [main, user]
+    paths:
+      - "backend/chat-service/**"
+      - "backend/user-service/**"
+      - "frontend/**"
+      - ".github/workflows/chat-service-ci.yml"
+
+jobs:
+  chat-service-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Compile and test Chat Service
+        run: mvn -f backend/chat-service/pom.xml verify
+

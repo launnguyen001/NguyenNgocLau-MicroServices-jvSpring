@@ -3,7 +3,7 @@
 ## Six services and ownership
 
 - Product (`backend/product-service/`): Brand, Category, Product, ProductListing, Inventory, Review; PostgreSQL + MongoDB for dynamic specifications.
-- User (`backend/user-service/`): User, Credential, Role, SellerProfile, Address; PostgreSQL.
+- User (`backend/user-service/`): User, Credential, Role/Permission, SellerProfile/Membership, Address, SellerPayoutAccount; PostgreSQL. Wallet/Ledger belongs to Order/Finance; voucher definitions and redemption belong to a future Promotion module/service.
 - Shipping (`backend/shipping-service/`): Shipment, TrackingEvent, Carrier; PostgreSQL.
 - Admin (`backend/admin-service/`): Complaint, Dispute, AuditLog, Moderation; PostgreSQL.
 - Order (`backend/order-service/`): Cart, Order, Payment, Commission, Settlement; MariaDB.

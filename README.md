@@ -200,11 +200,13 @@ Entity mục tiêu:
 
 - User
 - Credential
+- AuthIdentity
 - Role
 - Permission
 - UserRole
 - RolePermission
 - SellerProfile
+- SellerMembership
 - UserAddress
 - SellerAddress
 - SellerPayoutAccount
@@ -212,11 +214,13 @@ Entity mục tiêu:
 Quy tắc nghiệp vụ:
 
 - User và SellerProfile là hai khái niệm riêng biệt.
-- Một User có thể đăng ký trở thành Seller.
+- Một User có thể tham gia SellerProfile thông qua SellerMembership; trạng thái seller được suy ra từ membership và trạng thái hồ sơ, không lưu cờ `is_seller` riêng.
+- Một SellerProfile có thể có nhiều thành viên với vai trò owner, manager hoặc staff.
 - Trạng thái tài khoản và trạng thái xác minh Seller phải được quản lý độc lập.
 - Credential chỉ lưu password hash, không lưu plaintext password.
 - Thông tin tài khoản nhận tiền phải được bảo vệ và mã hóa phù hợp.
 - SellerPayoutAccount lưu thông tin đích nhận tiền, không phải số dư ví.
+- Wallet/ledger thuộc Order/Finance; định nghĩa và đổi voucher thuộc Promotion trong lộ trình tương lai. Các service khác chỉ tham chiếu `user_id` hoặc `seller_id`, không tạo FK xuyên database.
 
 ### 4.3. Order Service
 
