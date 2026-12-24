@@ -17,6 +17,7 @@ public class OrderEntity {
   @Id @JdbcTypeCode(SqlTypes.BINARY) private UUID id;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "customer_id", nullable = false) private UUID customerId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "master_order_id") private UUID masterOrderId;
+  @Column(name = "source_order", nullable = false, length = 16) private String sourceOrder = "NORMAL";
   @Column(name = "customer_email", length = 320) private String customerEmail;
   @Column(nullable = false, length = 24) private String status;
   @Column(name = "cancel_requested_status", length = 24) private String cancelRequestedStatus;
@@ -53,6 +54,8 @@ public class OrderEntity {
   public void setCustomerId(UUID v) { customerId = v; }
   public UUID getMasterOrderId() { return masterOrderId; }
   public void setMasterOrderId(UUID v) { masterOrderId = v; }
+  public String getSourceOrder() { return sourceOrder; }
+  public void setSourceOrder(String v) { sourceOrder = v; }
   public String getCustomerEmail() { return customerEmail; }
   public void setCustomerEmail(String v) { customerEmail = v; }
   public String getStatus() { return status; }

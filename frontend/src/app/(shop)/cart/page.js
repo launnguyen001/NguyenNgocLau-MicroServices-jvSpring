@@ -26,11 +26,11 @@ export default function CartPage() {
   );
   const items = cart.data?.items || [];
 
-  const update = async (skuId, quantity) => {
-    setBusy(skuId);
+  const update = async (item, quantity) => {
+    setBusy(item.id);
     setNotice("");
     try {
-      const next = await api.order.put(`/cart/items/${skuId}`, { quantity });
+      const next = await api.order.put(`/cart/lines/${item.id}`, { quantity });
       cart.setData(next);
     } catch (error) {
       setNotice(error.message);
@@ -39,11 +39,11 @@ export default function CartPage() {
     }
   };
 
-  const remove = async (skuId) => {
-    setBusy(skuId);
+  const remove = async (item) => {
+    setBusy(item.id);
     setNotice("");
     try {
-      const next = await api.order.delete(`/cart/items/${skuId}`);
+      const next = await api.order.delete(`/cart/lines/${item.id}`);
       cart.setData(next);
     } catch (error) {
       setNotice(error.message);
@@ -101,9 +101,14 @@ export default function CartPage() {
         title="Giỏ hàng"
         description="Giỏ hàng được lưu trong cơ sở dữ liệu theo tài khoản; mỗi SKU được nhóm theo nhà bán và kho xuất hàng khi thanh toán."
         actions={
-          <Link href="/products" className="btn btn-secondary btn-sm">
+          <div className="flex gap-2">
+              <Link href="/flash-sales" className="btn btn-secondary btn-sm">
+                Flash Sale
+              </Link>
+              <Link href="/products" className="btn btn-secondary btn-sm">
             Tiếp tục mua sắm
           </Link>
+          </div>
         }
       />
 
@@ -139,7 +144,7 @@ export default function CartPage() {
         <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-3">
             {items.map((item) => (
-              <Card key={item.skuId} className="flex flex-wrap items-center gap-4 p-4">
+              <Card key={item.id} className="flex flex-wrap items-center gap-4 p-4">
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-slate-900">
                     {item.productName}
@@ -147,6 +152,13 @@ export default function CartPage() {
                   <div className="mt-1 text-xs text-slate-500">
                     {item.listingTitle || "Listing"} · {item.skuLabel}
                   </div>
+                  {item.flashSaleLineId && (
+                    <div className={`mt-2 text-xs font-semibold ${item.flashSaleActive ? "text-rose-700" : "text-rose-500"}`}>
+                      {item.flashSaleActive
+                        ? `Flash Sale · còn ${item.availableQuantity} suất`
+                        : "Flash Sale đã kết thúc hoặc tạm hết hàng"}
+                    </div>
+                  )}
                   <div className="mt-2 text-sm font-bold text-brand-700">
                     {formatMoney(item.price, item.currency)}
                   </div>
@@ -159,8 +171,8 @@ export default function CartPage() {
                 <div className="flex items-center gap-2">
                   <button
                     className="btn btn-secondary btn-sm"
-                    onClick={() => update(item.skuId, item.quantity - 1)}
-                    disabled={item.quantity <= 1 || busy === item.skuId}
+                    onClick={() => update(item, item.quantity - 1)}
+                    disabled={item.quantity <= 1 || busy === item.id}
                   >
                     −
                   </button>
@@ -169,8 +181,9 @@ export default function CartPage() {
                   </span>
                   <button
                     className="btn btn-secondary btn-sm"
-                    onClick={() => update(item.skuId, item.quantity + 1)}
-                    disabled={item.quantity >= 99 || busy === item.skuId}
+                    onClick={() => update(item, item.quantity + 1)}
+                    disabled={item.quantity >= 99 || busy === item.id ||
+                      (item.flashSaleLineId && (!item.flashSaleActive || item.quantity >= item.availableQuantity))}
                   >
                     +
                   </button>
@@ -183,8 +196,8 @@ export default function CartPage() {
                 </div>
                 <button
                   className="btn btn-ghost btn-sm text-rose-600"
-                  onClick={() => remove(item.skuId)}
-                  disabled={busy === item.skuId}
+                  onClick={() => remove(item)}
+                  disabled={busy === item.id}
                   aria-label="Xoá khỏi giỏ"
                 >
                   <Icon name="trash" size={15} />

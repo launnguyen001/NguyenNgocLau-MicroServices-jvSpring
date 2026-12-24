@@ -112,6 +112,33 @@ public class CheckoutClients {
       catch (RestClientException ex) { throw unavailable("Product inventory reservation", ex); }
   }
 
+  /** Server-side Flash Sale line validation: authoritative price, pool and campaign state. */
+  public FlashSaleLineValidation validateFlashSaleLine(UUID lineId, UUID skuId, UUID sellerId, long quantity) {
+    requireInventoryToken();
+    var body = Map.of("lineId", lineId, "skuId", skuId, "sellerId", sellerId, "quantity", quantity);
+    try {
+      FlashSaleLineValidation result = product.post().uri("/api/v1/flash-sale/lines/validate")
+        .headers(h -> h.setBearerAuth(inventoryToken)).body(body).retrieve()
+        .body(FlashSaleLineValidation.class);
+      if (result == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+        "Flash Sale line validation returned an empty response.");
+      return result;
+    } catch (RestClientResponseException ex) { throw upstream(ex); }
+      catch (RestClientException ex) { throw unavailable("Flash Sale line validation", ex); }
+  }
+
+  public FlashSaleLine flashSaleLine(UUID lineId) {
+    requireInventoryToken();
+    try {
+      FlashSaleLine result = product.get().uri("/api/v1/flash-sale/lines/{id}", lineId)
+          .headers(h -> h.setBearerAuth(inventoryToken)).retrieve().body(FlashSaleLine.class);
+      if (result == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+          "Flash Sale line lookup returned an empty response.");
+      return result;
+    } catch (RestClientResponseException ex) { throw upstream(ex); }
+      catch (RestClientException ex) { throw unavailable("Flash Sale line lookup", ex); }
+  }
+
   public void release(UUID reservationId) {
     requireInventoryToken();
     try { product.post().uri("/api/v1/inventory-reservations/{id}/release", reservationId)
@@ -180,6 +207,12 @@ public class CheckoutClients {
     String postalCode, String region, String city, String district, String ward, String addressLine1, String addressLine2) {}
   public record PickupStatus(boolean pickedUp) {}
   public record ShipmentCancellation(boolean cancelled) {}
+  public record FlashSaleLineValidation(UUID campaignId, UUID lineId, UUID inventoryId,
+      UUID skuId, UUID sellerId, BigDecimal salePrice, String currency,
+      long availableQuantity, boolean active) {}
+  public record FlashSaleLine(UUID id, UUID flashSaleId, String campaignStatus, UUID sellerId,
+      UUID skuId, UUID inventoryId, long registeredQuantity, BigDecimal salePrice,
+      String currency, String status, long allocatedQuantity, Instant approvedAt, Instant createdAt) {}
   public record ShippingQuoteDetails(UUID id, String provider, long amount, String currency,
     boolean deliveryAvailable, Instant expiresAt, OrderDtos.ShippingRequest request) {}
 }

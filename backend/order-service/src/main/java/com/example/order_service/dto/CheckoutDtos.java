@@ -18,7 +18,10 @@ public final class CheckoutDtos {
       @NotEmpty @Size(max = 50) List<@Valid LineRequest> items,
       @NotEmpty List<@Valid SellerShippingQuote> sellerShippingQuotes) {}
 
-  public record LineRequest(@NotNull UUID skuId, @Positive long quantity) {}
+  /** flashSaleLineId identifies a Flash Sale line; when absent the line is a normal-sale SKU. */
+  public record LineRequest(@NotNull UUID skuId, @Positive long quantity, UUID flashSaleLineId) {
+    public LineRequest(UUID skuId, long quantity) { this(skuId, quantity, null); }
+  }
   public record SellerShippingQuote(@NotNull UUID sellerId, @NotNull UUID shippingQuoteId) {}
 
   public record SellerOrderSummary(UUID id, UUID sellerId, String status,

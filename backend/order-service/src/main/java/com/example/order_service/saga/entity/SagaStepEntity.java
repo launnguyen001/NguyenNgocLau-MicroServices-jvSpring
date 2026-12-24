@@ -36,6 +36,13 @@ public class SagaStepEntity {
   @Column(name = "sku_id", nullable = false)
   private UUID skuId;
 
+  @Column(name = "source_order", nullable = false, length = 16)
+  private String sourceOrder = "NORMAL";
+
+  @JdbcTypeCode(SqlTypes.BINARY)
+  @Column(name = "flash_sale_line_id")
+  private UUID flashSaleLineId;
+
   @Column(nullable = false)
   private long quantity;
 
@@ -77,6 +84,10 @@ public class SagaStepEntity {
   public void setSellerOrderId(UUID value) { sellerOrderId = value; }
   public UUID getSkuId() { return skuId; }
   public void setSkuId(UUID value) { skuId = value; }
+  public String getSourceOrder() { return sourceOrder; }
+  public void setSourceOrder(String value) { sourceOrder = value; }
+  public UUID getFlashSaleLineId() { return flashSaleLineId; }
+  public void setFlashSaleLineId(UUID value) { flashSaleLineId = value; }
   public long getQuantity() { return quantity; }
   public void setQuantity(long value) { quantity = value; }
   public String getStatus() { return status; }

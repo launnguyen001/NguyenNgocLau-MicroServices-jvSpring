@@ -185,6 +185,14 @@ public class SellerConfirmationSagaService {
     payload.put("masterOrderId", order.getMasterOrderId());
     payload.put("sellerOrderId", order.getId());
     payload.put("reservationIds", reservationIds);
+    payload.put("sourceOrder", order.getSourceOrder());
+    payload.put("reservationSources", order.getItems().stream().map(item -> {
+      Map<String, Object> source = new LinkedHashMap<>();
+      source.put("reservationId", item.getReservationId());
+      source.put("sourceOrder", item.getFlashSaleLineId() == null ? "NORMAL" : "FLASH_SALE");
+      source.put("flashSaleLineId", item.getFlashSaleLineId());
+      return source;
+    }).toList());
     return payload;
   }
 

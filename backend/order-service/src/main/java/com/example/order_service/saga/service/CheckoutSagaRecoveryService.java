@@ -128,6 +128,8 @@ public class CheckoutSagaRecoveryService {
       command.put("sellerOrderId", step.getSellerOrderId());
       command.put("skuId", step.getSkuId());
       command.put("reservationId", step.getReservationId());
+      command.put("sourceOrder", step.getSourceOrder());
+      command.put("flashSaleLineId", step.getFlashSaleLineId());
       enqueue(step.getSellerOrderId(), command);
       step.setStatus(SagaStepStatus.COMPENSATION_QUEUED.name());
       step.setLastError(null);

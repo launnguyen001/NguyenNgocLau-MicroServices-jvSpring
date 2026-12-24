@@ -9,12 +9,19 @@ import java.util.UUID;
 public final class CartDtos {
   private CartDtos() {}
 
-  public record AddItemRequest(@NotNull UUID skuId, @Min(1) @Max(99) long quantity) {}
+  public record AddItemRequest(@NotNull UUID skuId, @Min(1) @Max(99) long quantity,
+      UUID flashSaleLineId) {
+    public AddItemRequest(UUID skuId, long quantity) { this(skuId, quantity, null); }
+  }
 
   public record UpdateItemRequest(@Min(1) @Max(99) long quantity) {}
 
   public record Item(
+    UUID id,
     UUID skuId,
+    UUID flashSaleLineId,
+    boolean flashSaleActive,
+    Long availableQuantity,
     UUID listingId,
     UUID productId,
     UUID sellerId,

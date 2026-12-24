@@ -92,6 +92,10 @@ public class InventoryReservationCommandConsumer {
 
     Map<String, Object> result = baseResult("COMMIT", commandId, sagaId, masterOrderId, sellerOrderId, null);
     result.put("reservationIds", reservationIds);
+    String sourceOrder = textOrNull(command, "sourceOrder");
+    if (sourceOrder != null) result.put("sourceOrder", sourceOrder);
+    JsonNode reservationSources = command.path("reservationSources");
+    if (reservationSources.isArray()) result.put("reservationSources", reservationSources);
     try {
       var committed = reservations.commitAll(reservationIds, sellerOrderId);
       result.put("success", true);

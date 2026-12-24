@@ -162,6 +162,6 @@ public class OrderOperationsService {
         o.getAddressLine1(), o.getAddressLine2(),
         o.getItems().stream().map(i -> new OrderDtos.LineResponse(i.getId(), i.getSkuId(),
             i.getListingId(), i.getProductId(), i.getSellerId(), i.getBrandId(), i.getCategoryId(), i.getQuantity(), i.getUnitPrice(), i.getCurrency(),
-            i.getSkuLabel())).toList(), o.getCreatedAt(), o.getUpdatedAt());
+            i.getSkuLabel(), i.getFlashSaleCampaignId(), i.getFlashSaleLineId(), i.getFlashSaleSalePrice())).toList(), o.getCreatedAt(), o.getUpdatedAt());
   }
 }

@@ -83,7 +83,12 @@ export default function CheckoutPage() {
   const groupSignature = JSON.stringify(groups.map((group) => ({
     key: group.key,
     warehouseAddressIds: group.warehouseAddressIds,
-    items: group.items.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
+    items: group.items.map((item) => ({
+      skuId: item.skuId,
+      quantity: item.quantity,
+      flashSaleLineId: item.flashSaleLineId || null,
+      price: item.price,
+    })),
   })));
   const quoteKey = JSON.stringify({ addressId, weight, groupSignature });
   const pickupAddressQuery = useAsync(
@@ -171,6 +176,15 @@ export default function CheckoutPage() {
     }
     if (groups.some((group) => group.currency !== "VND")) {
       setQuoteState({ key: quoteKey, results: [], failures: [{ error: "Checkout vận chuyển hiện chỉ hỗ trợ VND." }] });
+      setQuoteBusy(false);
+      return;
+    }
+    const invalidFlashLine = cart.find((item) => item.flashSaleLineId &&
+      (!item.flashSaleActive || item.quantity > Number(item.availableQuantity || 0)));
+    if (invalidFlashLine) {
+      setQuoteState({ key: quoteKey, results: [], failures: [{
+        error: `${invalidFlashLine.productName}: Flash Sale đã kết thúc hoặc không còn đủ số lượng. Hãy chỉnh giỏ hàng.`,
+      }] });
       setQuoteBusy(false);
       return;
     }
@@ -268,13 +282,24 @@ export default function CheckoutPage() {
       attempt = crypto.randomUUID();
       window.localStorage.setItem("nnl-marketplace.checkout-attempt", attempt);
     }
-    const skuIds = cart.map((item) => item.skuId);
+    const invalidFlashLine = cart.find((item) => item.flashSaleLineId &&
+      (!item.flashSaleActive || item.quantity > Number(item.availableQuantity || 0)));
+    if (invalidFlashLine) {
+      setMessage(`${invalidFlashLine.productName}: Flash Sale đã kết thúc hoặc không còn đủ số lượng.`);
+      setSaving(false);
+      return;
+    }
+    const skuIds = [...new Set(cart.map((item) => item.skuId))];
     setCheckoutSkuIds(skuIds);
     window.localStorage.setItem(CHECKOUT_SKUS_KEY, JSON.stringify(skuIds));
     try {
       const response = await api.order.post("/checkouts", {
         addressId,
-        items: cart.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
+        items: cart.map((item) => ({
+          skuId: item.skuId,
+          quantity: item.quantity,
+          ...(item.flashSaleLineId ? { flashSaleLineId: item.flashSaleLineId } : {}),
+        })),
         sellerShippingQuotes: currentQuotes.map((entry) => ({
           sellerId: entry.sellerId,
           shippingQuoteId: entry.quote.id,
@@ -434,8 +459,8 @@ export default function CheckoutPage() {
                 <div key={group.key} className="rounded-xl border border-slate-200 p-3">
                   <div className="font-semibold text-slate-900">Seller {group.sellerId.slice(0, 8)}</div>
                   {group.items.map((item) => (
-                    <div key={item.skuId} className="mt-2 flex justify-between gap-3 text-sm">
-                      <span>{item.productName} · {item.skuLabel} × {item.quantity}</span>
+                    <div key={item.id} className="mt-2 flex justify-between gap-3 text-sm">
+                      <span>{item.productName} · {item.skuLabel}{item.flashSaleLineId ? " · Flash Sale" : ""} × {item.quantity}</span>
                       <span>{formatMoney(Number(item.price) * item.quantity, item.currency)}</span>
                     </div>
                   ))}

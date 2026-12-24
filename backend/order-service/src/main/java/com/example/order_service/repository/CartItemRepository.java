@@ -10,13 +10,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface CartItemRepository extends JpaRepository<CartItemEntity, UUID> {
   List<CartItemEntity> findByCustomerIdOrderByCreatedAtAsc(UUID customerId);
-  Optional<CartItemEntity> findByCustomerIdAndSkuId(UUID customerId, UUID skuId);
+  Optional<CartItemEntity> findByCustomerIdAndSkuIdAndFlashSaleLineKey(
+      UUID customerId, UUID skuId, UUID flashSaleLineKey);
+  Optional<CartItemEntity> findByCustomerIdAndId(UUID customerId, UUID id);
 
   @Transactional
   long deleteByCustomerId(UUID customerId);
 
   @Transactional
   long deleteByCustomerIdAndSkuId(UUID customerId, UUID skuId);
+
+  @Transactional
+  long deleteByCustomerIdAndId(UUID customerId, UUID id);
 
   @Transactional
   long deleteByCustomerIdAndSkuIdIn(UUID customerId, Collection<UUID> skuIds);

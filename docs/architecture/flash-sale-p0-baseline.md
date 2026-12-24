@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| Phiên bản | 1.0 — Chốt invariant P0, **chưa triển khai code** |
+| Phiên bản | 1.2 — P0 contract đã chốt; P1–P4 triển khai xong, P5 hardening còn lại |
 | Ngày | 24/12/2026 |
 | Tài liệu gốc | `bao_cao_thiet_ke_module_flash_sale.pdf` v1.0 (định hướng kiến trúc) |
-| Branch đối chiếu | `main` @ `93de0e9` (`origin/main`) |
-| Phạm vi | Đối chiếu thiết kế với baseline thực tế của `product-service`, `order-service`, hạ tầng DDEV; khóa contract trước P1 |
+| Branch đối chiếu | `flash-sale` @ `29ae930` + P3/P4 workspace changes |
+| Phạm vi | Contract P0 và tiến độ Product P1/P2, Order P3, frontend P4, hardening P5 |
 
-> Tài liệu này là kết quả **P0 – Audit baseline**. Nó ghi lại quyết định invariant đã chốt và các hợp đồng dữ liệu/Lua/Kafka phải tuân thủ khi bắt đầu code. Không khẳng định thành phần nào đã được triển khai.
+> Tài liệu này giữ contract P0 đã chốt và theo dõi implementation. Phần tiến độ bên dưới phân biệt rõ code đã có với migration, tích hợp và nghiệm thu còn lại.
 
 ---
 
@@ -16,12 +16,12 @@
 
 | Hạng mục | Thực tế |
 |---|---|
-| Branch / trạng thái | `main`, sạch (chỉ `.vscode/settings.json` sửa và file PDF untracked) |
+| Branch / trạng thái | `flash-sale`; Product P1/P2, Order P3 và UI P4 đã được nối trong workspace |
 | Flyway Product | V1–**V9** đã áp dụng trên `product_service` (PostgreSQL 16, `127.0.0.1:5433`) |
 | Flyway Order | V1–**V16** đã áp dụng trên `db` (MariaDB 10.11, `127.0.0.1:3307`) |
 | Hạ tầng DDEV | Postgres 16, Redis 7.4 (`6379`), Kafka 3.9.1 (`9094`, auto-create topic), OpenSearch 2.19.1, Mongo 8.0 |
 | Build baseline | `./backend/product-service/mvnw test` và `./backend/order-service/mvnw test` đều pass; Java 21 local, pom Spring Boot 4.2.0 / Java 17; `ddl-auto=validate` ở cả hai service |
-| Code Flash Sale | **Chưa có** (repo-wide chỉ có `README.md:148` nhắc "flash-sale counter") |
+| Code Flash Sale | Product P1/P2, Order checkout/Saga P3 và UI P4 đã triển khai; P5 hardening còn lại |
 | Topic tồn tại | `inventory.reserve.command.v1`, `inventory.commit.command.v1`, `inventory.release.command.v1`, `inventory.reserve.result.v1` (KHÔNG có topic restock riêng) |
 
 ---
@@ -89,6 +89,7 @@ một reservation chỉ commit hoặc release hợp lệ một lần
 | `master_orders` | Không bắt buộc (master không có items; nguồn được xác định ở seller order/item) |
 | `customer_orders` | `source_order VARCHAR(16) NOT NULL DEFAULT 'NORMAL'` (+ CHECK) |
 | `order_items` | `flash_sale_line_id BINARY(16) NULL`, `flash_sale_sale_price DECIMAL(19,4) NULL`, `flash_sale_campaign_id BINARY(16) NULL` |
+| `cart_items` (V18) | `flash_sale_line_id BINARY(16) NOT NULL` (zero UUID sentinel cho NORMAL); unique `(customer_id, sku_id, flash_sale_line_id)` để giữ NORMAL và nhiều Flash Sale line cùng SKU riêng biệt |
 | `saga_steps` | `source_order VARCHAR(16) NOT NULL DEFAULT 'NORMAL'`, `flash_sale_line_id BINARY(16) NULL` (bắt buộc để `CheckoutSagaRecoveryService` dựng lại command đúng pool) |
 | `order_cancellation_saga_steps` | `source_order`, `flash_sale_line_id` (bảng JDBC từ V14) |
 | `seller_confirmation_sagas` | `command_payload JSON` đã lưu sẵn payload → chỉ cần payload producer mang thêm field |
@@ -166,7 +167,7 @@ Payload mở rộng (tương thích ngược, mặc định `NORMAL` / `null`):
 3. `CheckoutSagaResultService.enqueueRelease` → `inventory.release.command.v1`
 4. `CheckoutSagaRecoveryService.recover` → `inventory.release.command.v1` (**dựng payload chỉ từ `saga_steps`/`saga_instances`**)
 5. `OrderCancellationSagaService.enqueueRelease` → `inventory.release.command.v1` (bao gồm đường `shipment.status.v1` → cancellation saga)
-6. `OrderApplicationService` (legacy `/api/v1/orders`, REST thuần) + `POST /api/v1/inventory-reservations/{id}/release` của Admin
+6. Adapter `POST /api/v1/orders` (request tương thích cũ, nhưng chuyển vào Checkout Saga) + `POST /api/v1/inventory-reservations/{id}/release` của Admin
 
 ### Checkout, định danh & giá
 - `CheckoutSagaApplicationService` hiện **gộp số lượng theo `skuId`** (`TreeMap`), `order_items.id = named(sellerOrderId + ":item:" + skuId)`, `stepKey = sellerOrderId + ":" + skuId`, `idempotencyKey = "saga-reserve:" + commandId`. Để hỗ trợ nhiều line cùng SKU phải đưa `flashSaleLineId` vào khóa định danh và idempotency.
@@ -215,20 +216,22 @@ Vì nghĩa B đổi định nghĩa `on_hand`, **không thể chỉ chạy migrat
 | `recordMovement` không set `idempotencyKey` | `InventoryReservationService.java` | Set idempotency/correlation cho mọi movement |
 | `InventoryService.adjust` không sync Redis | `InventoryService.java` | Đưa `allocated` + `version` vào rebuild path |
 | Không có TTL reservation (V9) và không expiry sweeper | `V9__remove_order_reservation_ttl.sql` | Giữ nguyên; Flash Sale hold chỉ thu hồi qua Saga cancellation/recovery |
-| Hai luồng tạo đơn song song; Saga checkout chưa điền `product_id/brand_id/category_id` dù V16 đã thêm | `OrderApplicationService`, `CheckoutSagaApplicationService`, `V16` | Đồng bộ cả hai luồng hoặc khóa legacy |
+| Trước đây có hai luồng tạo đơn, trong đó legacy reserve trực tiếp và không điền đủ snapshot V16 | `OrderApplicationService`, `CheckoutSagaApplicationService`, `V16` | Đã xóa logic create/reserve trực tiếp; `/api/v1/orders` chuyển vào Checkout Saga |
 | `AdminOutboxTelemetryController` có `@PreAuthorize` nhưng service không bật `@EnableMethodSecurity` | `ProductSecurityConfig` | Thêm rule `/api/v1/admin/outbox/**` → `ROLE_ADMIN` |
 | RBAC chưa có permission Flash Sale | `user-service/V2__seed_demo_users_profiles_and_rbac.sql` | Migration permission mới nếu dùng granular guard |
 | Frontend chưa có màn hình campaign; nav admin/seller hardcoded | `frontend/src/app`, `admin-shell.js`, `seller-shell.js` | P4 xây mới + cập nhật sidebar |
 
 ---
 
-## 11. Quyết định còn mở (phải chốt trước code)
+## 11. Quyết định mặc định đã chốt cho P3 (24/12/2026)
 
-1. Quyền sở hữu API:_admin_ tạo/sửa/duyệt campaign, seller đăng ký line, giới hạn số campaign/line, chính sách sửa/hủy line sau khi allocation phát sinh.
-2. Có cho phép **nhiều flash line cùng SKU trong cùng checkout** hay không (quyết định đổi `stepKey`/`order_items.id` như mục 7).
-3. Legacy `/api/v1/orders`: dẹp, hay đồng bộ `source`/pricing vào cả hai luồng.
-4. Nguồn giá Flash Sale & tái tính shipping quote (`declaredValueVnd`); chính sách hiển thị tồn khả dụng theo line cho customer (`line.allocated - reserved` của line, **không** dùng `registered_quantity`).
-5. Chiến lược cutover deploy đồng bộ (mục 9) và có phát `flash sale lifecycle event` hay không (nếu có: topic + envelope `recipient` cho `chat-service`).
+Các mặc định dưới đây đã chốt để triển khai P3 mà không chặn luồng Order hiện hữu.
+
+1. **Quyền sở hữu API & giới hạn:** giữ nguyên phân quyền đã cài trong P1/P2 — admin tạo/mở/kích hoạt/đóng campaign và duyệt/từ chối line; seller đăng ký đúng 1 line/SKU/campaign khi `OPEN` (`UNIQUE (flash_sale_id, seller_id, sku_id)`); public chỉ đọc. **Sau khi line `APPROVED` (đã phát sinh allocation) không sửa/hủy line**, chỉ admin đóng campaign để thu hồi phần `allocated` dư. Giới hạn số campaign/line và `registeredQuantity` để cấu hình ở P5 (không khóa cứng trong P3).
+2. **Nhiều flash line cùng SKU trong 1 checkout: cho phép.** Khóa định danh của nhánh FLASH là `(sellerOrderId, flashSaleLineId)` thay vì chỉ `skuId`: `stepKey`, `order_items.id` (named UUID) và `idempotencyKey` đều đưa `flashSaleLineId` vào. Hai item cùng 1 line trong cùng checkout được gộp số lượng trước khi validate/gửi reserve; nhánh NORMAL vẫn gộp theo `skuId` như cũ.
+3. **Mọi đơn tạo qua Saga.** `POST /api/v1/checkouts` là API chuẩn hỗ trợ nhiều seller; `POST /api/v1/orders` giữ request cũ làm adapter một seller/một quote và chuyển vào cùng Checkout Saga. Cả hai chấp nhận line thường và Flash Sale; client không thể đặt source độc lập với line ID. Adapter cũ có thể được gỡ sau khi client chuyển hết, nhưng không được khôi phục đường tạo đơn/reserve trực tiếp.
+4. **Giá, shipping quote & hiển thị tồn:** `unitPrice` FLASH lấy từ `salePrice` trả về bởi `POST /api/v1/flash-sale/lines/validate` của Product (server-side, không tin giá client), snapshot vào `order_items.flash_sale_sale_price` và không bao giờ tính lại từ campaign sau checkout. `group.subtotal()` dùng giá Flash Sale; **`declaredValueVnd` của shipping quote phải khớp subtotal mới**, nếu lệch thì từ chối checkout (409) để client lấy lại quote. Tồn hiển thị cho customer là `availableQuantity` trong allocation ledger của line (ledger đã giảm khi reserve và tăng lại khi release còn ACTIVE), **không** dùng `registered_quantity` và không đưa vào OpenSearch.
+5. **Cutover & lifecycle event:** deploy đồng bộ Product + Order trong một đợt (stop-the-world ngắn / feature flag), invalidate toàn bộ `product:inventory:{*}:stock` rồi rebuild từ DB tại mốc cutover; không sửa movement lịch sử. **Không phát Flash Sale lifecycle event mới ở P3** (tránh mở rộng envelope `recipient` của `chat-service`); cân nhắc lại ở P5 nếu có yêu cầu thông báo campaign.
 
 ---
 
@@ -256,13 +259,16 @@ Vì nghĩa B đổi định nghĩa `on_hand`, **không thể chỉ chạy migrat
 | **P0** | Tài liệu này + chốt mục 11 | Invariant, migration, Lua, event contract, cutover được thống nhất |
 | **P1** | Product `V10` (kèm backfill), entity/repository/lock, movement types | Migration sạch trên DB mới **và** upgrade DB hiện hữu; Redis rebuild khớp |
 | **P2** | Registration/approval/allocation, reserve/commit/release/restock source-aware, close scheduler, Lua mới | 12 test mục 12 pass cho Product |
+| **P3** | Order `V17`, source-aware checkout/Saga/compensation, server price validation | Checkout, confirmation, release, retry/recovery đều giữ đúng source và line |
+| **P4** | Admin/Seller/Customer UI + cart persistence `V18` | Campaign, line registration, approval, Flash Sale checkout sử dụng API P1–P3; cart phân biệt line cùng SKU |
+| **P5** | Retry/race/cutover hardening và nghiệm thu | Không oversell, double decrement/restock hoặc mất reservation |
 
 ### Tiến độ trên branch `flash-sale` (cập nhật 24/12/2026)
 
 - **P1 Product xong:** `V10__flash_sale_and_allocation.sql` (kèm backfill nghĩa B, CHECK mới, `product_command_inbox`), entity/DTO/mapper nghĩa B, 6 Lua script, `InventoryMovementRecorder` gắn `idempotencyKey`, inbox trong `InventoryReservationCommandConsumer`, rule `/api/v1/admin/outbox/**` → `ROLE_ADMIN`.
 - **P2 Product xong (module `com.example.product_services.flash_sale`):** campaign lifecycle, đăng ký/duyệt/từ chối line, allocate khi approve, `validateLineForOrder`, reserve/commit/release/restock source-aware theo lock order `campaign → line → allocation → inventory`, `FlashSaleCloseScheduler`, RBAC Flash Sale, `API.md` cập nhật nghĩa B.
 - **Đã kiểm chứng:** `./mvnw test` toàn bộ `product-service` pass trên DB DDEV đã áp `V10`; `FlashSaleMeaningBIntegrationTest` phủ test #1, #2, #4, #5, #6, #7 (close idempotent), #10 (inbox + Redis version rebuild), #11 (movement conservation). Chưa phủ: #3, #8 (race reserve/close), #9 (Order Saga/compensation), #12 (backfill trên DB upgrade thật).
-- **Chưa làm:** mục 11 (5 quyết định mở), P3 Order `V17`, P4 frontend, P5 concurrency/cutover drill. Deploy đồng bộ Product + Order là điều kiện bắt buộc trước khi bật nghĩa B.
-| **P3** | Order `V17`, `source_order`, line reference, price snapshot, checkout validation, Saga payload/recovery | NORMAL + FLASH dùng chung Saga; compensation/rollback đúng pool |
-| **P4** | API Seller/Admin/Customer + frontend Next.js 16 | Role/ownership/pagination, UI khớp API |
-| **P5** | Concurrency, idempotency, close-vs-reserve, Redis/DB failure, Kafka replay, cutover drill | Không oversell, không double decrement/restock, không mất reservation |
+- **P3 Order hoàn tất về code:** V17 và entity snapshots; checkout tách item bằng `(skuId, flashSaleLineId)`, validate sale price server-side, so shipping `declaredValueVnd` với subtotal thật, và đưa source/line vào reserve. Commit, checkout compensation, recovery và per-order cancellation mang source context. Cả `/api/v1/checkouts` và compatibility `/api/v1/orders` đều vào Checkout Saga; endpoint tương thích hỗ trợ cả line thường và Flash Sale. Order compile đã pass; V17 đã được apply trên DB local.
+- **P4 hoàn tất về code:** V18 làm cart phân biệt NORMAL và từng Flash Sale line cùng SKU; cart/checkout truyền line ID, kiểm tra active/available, dùng sale price cho quote; có trang customer, seller và admin, cùng navigation. Order/Product clean compile và Frontend production build đều pass.
+- **Order snapshot response:** customer, seller và admin order responses trả thêm campaign ID, line ID và giá Flash Sale đã snapshot trên từng item.
+- **P5 còn lại:** race reserve/close, Kafka replay/recovery, DB↔Redis partial failure và cutover cần nghiệm thu tích hợp. V18 cũng đã apply trên DB local. Deploy đồng bộ Product + Order là điều kiện bắt buộc trước khi bật nghĩa B.

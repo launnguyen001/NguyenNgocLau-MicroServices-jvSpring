@@ -92,8 +92,7 @@ public class CheckoutSagaResultService {
     for (SagaStepEntity step : steps.findBySagaIdOrderByCreatedAtAsc(saga.getId())) {
       if (SagaStepStatus.SUCCEEDED.name().equals(step.getStatus())) {
         OrderEntity order = orders.findLockedById(step.getSellerOrderId()).orElseThrow();
-        OrderItemEntity item = order.getItems().stream()
-            .filter(value -> value.getSkuId().equals(step.getSkuId())).findFirst().orElseThrow();
+        OrderItemEntity item = findStepItem(order, step);
         enqueueRelease(saga, step, masterOrderId, order.getId(), item.getSkuId(), step.getReservationId());
       }
     }
@@ -115,9 +114,8 @@ public class CheckoutSagaResultService {
       step.setReservationId(reservationId);
       step.setLastError(null);
       OrderEntity order = orders.findLockedById(sellerOrderId).orElseThrow();
-      for (OrderItemEntity item : order.getItems()) {
-        if (item.getSkuId().equals(skuId)) item.setReservationId(reservationId);
-      }
+      OrderItemEntity item = findStepItem(order, step);
+      item.setReservationId(reservationId);
       orders.saveAndFlush(order);
       steps.saveAndFlush(step);
 
@@ -143,8 +141,7 @@ public class CheckoutSagaResultService {
         for (SagaStepEntity completed : steps.findBySagaIdOrderByCreatedAtAsc(sagaId)) {
           if (SagaStepStatus.SUCCEEDED.name().equals(completed.getStatus())) {
             OrderEntity order = orders.findLockedById(completed.getSellerOrderId()).orElseThrow();
-            OrderItemEntity item = order.getItems().stream()
-                .filter(value -> value.getSkuId().equals(completed.getSkuId())).findFirst().orElseThrow();
+            OrderItemEntity item = findStepItem(order, completed);
             enqueueRelease(saga, completed, masterOrderId, order.getId(), item.getSkuId(), completed.getReservationId());
           }
         }
@@ -219,9 +216,19 @@ public class CheckoutSagaResultService {
     command.put("sellerOrderId", sellerOrderId);
     command.put("skuId", skuId);
     command.put("reservationId", reservationId);
+    command.put("sourceOrder", step.getSourceOrder());
+    command.put("flashSaleLineId", step.getFlashSaleLineId());
     enqueue(RELEASE_TOPIC, sellerOrderId, command);
     step.setStatus(SagaStepStatus.COMPENSATION_QUEUED.name());
     steps.save(step);
+  }
+
+  private OrderItemEntity findStepItem(OrderEntity order, SagaStepEntity step) {
+    return order.getItems().stream()
+        .filter(item -> item.getSkuId().equals(step.getSkuId())
+            && java.util.Objects.equals(item.getFlashSaleLineId(), step.getFlashSaleLineId()))
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("Checkout Saga step has no matching order item."));
   }
 
   private void finishCompensationIfPossible(SagaInstanceEntity saga, MasterOrderEntity master, UUID sagaId) {

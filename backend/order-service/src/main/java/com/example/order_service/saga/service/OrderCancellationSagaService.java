@@ -73,10 +73,13 @@ public class OrderCancellationSagaService {
       if (reservationId == null) continue;
       UUID stepId = namedId(cancellationId + ":reservation:" + reservationId);
       UUID commandId = namedId(cancellationId + ":release:" + reservationId + ":retry:0");
-      jdbc.update("INSERT INTO order_cancellation_saga_steps(id,cancellation_saga_id,command_id,reservation_id,sku_id,status,retry_count,created_at,updated_at) VALUES (?,?,?,?,?,'QUEUED',0,?,?)",
+      String sourceOrder = item.getFlashSaleLineId() == null ? "NORMAL" : "FLASH_SALE";
+      jdbc.update("INSERT INTO order_cancellation_saga_steps(id,cancellation_saga_id,command_id,reservation_id,sku_id,source_order,flash_sale_line_id,status,retry_count,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'QUEUED',0,?,?)",
           uuidBytes(stepId), uuidBytes(cancellationId), uuidBytes(commandId), uuidBytes(reservationId),
-          uuidBytes(item.getSkuId()), Timestamp.from(now), Timestamp.from(now));
-      enqueueRelease(cancellationId, commandId, order, item.getSkuId(), reservationId);
+          uuidBytes(item.getSkuId()), sourceOrder, item.getFlashSaleLineId() == null ? null : uuidBytes(item.getFlashSaleLineId()),
+          Timestamp.from(now), Timestamp.from(now));
+      enqueueRelease(cancellationId, commandId, order, item.getSkuId(), reservationId,
+          sourceOrder, item.getFlashSaleLineId());
       queued++;
     }
     if (queued == 0) completeIfReleased(cancellationId, orderId);
@@ -146,7 +149,7 @@ public class OrderCancellationSagaService {
     for (byte[] sagaIdBytes : sagaIds) {
       UUID sagaId = uuid(sagaIdBytes);
       List<Map<String, Object>> failed = jdbc.query("""
-          SELECT s.id, s.reservation_id, s.sku_id, s.retry_count,
+          SELECT s.id, s.reservation_id, s.sku_id, s.source_order, s.flash_sale_line_id, s.retry_count,
                  o.id AS order_id, o.master_order_id
           FROM order_cancellation_saga_steps s
           JOIN order_cancellation_sagas c ON c.id=s.cancellation_saga_id
@@ -158,6 +161,8 @@ public class OrderCancellationSagaService {
             value.put("stepId", rs.getBytes("id"));
             value.put("reservationId", rs.getBytes("reservation_id"));
             value.put("skuId", rs.getBytes("sku_id"));
+            value.put("sourceOrder", rs.getString("source_order"));
+            value.put("flashSaleLineId", rs.getBytes("flash_sale_line_id"));
             value.put("retryCount", rs.getInt("retry_count"));
             value.put("orderId", rs.getBytes("order_id"));
             value.put("masterOrderId", rs.getBytes("master_order_id"));
@@ -181,7 +186,10 @@ public class OrderCancellationSagaService {
 
         OrderEntity order = orders.findById(orderId).orElseThrow();
         UUID skuId = uuid((byte[]) step.get("skuId"));
-        enqueueRelease(sagaId, commandId, order, skuId, reservationId);
+        byte[] flashSaleLineBytes = (byte[]) step.get("flashSaleLineId");
+        UUID flashSaleLineId = flashSaleLineBytes == null ? null : uuid(flashSaleLineBytes);
+        enqueueRelease(sagaId, commandId, order, skuId, reservationId,
+            String.valueOf(step.get("sourceOrder")), flashSaleLineId);
       }
       Integer queued = jdbc.queryForObject(
           "SELECT COUNT(*) FROM order_cancellation_saga_steps WHERE cancellation_saga_id=? AND status='QUEUED'",
@@ -206,7 +214,7 @@ public class OrderCancellationSagaService {
   }
 
   private void enqueueRelease(UUID cancellationId, UUID commandId, OrderEntity order,
-      UUID skuId, UUID reservationId) {
+      UUID skuId, UUID reservationId, String sourceOrder, UUID flashSaleLineId) {
     Map<String, Object> command = new LinkedHashMap<>();
     command.put("commandId", commandId);
     command.put("sagaId", cancellationId);
@@ -214,6 +222,8 @@ public class OrderCancellationSagaService {
     command.put("sellerOrderId", order.getId());
     command.put("skuId", skuId);
     command.put("reservationId", reservationId);
+    command.put("sourceOrder", sourceOrder);
+    command.put("flashSaleLineId", flashSaleLineId);
     try {
       EventEnvelope<Map<String, Object>> envelope = EventEnvelope.of(
           RELEASE_TOPIC, "order-service", "ORDER_CANCELLATION_SAGA", order.getId(), command);

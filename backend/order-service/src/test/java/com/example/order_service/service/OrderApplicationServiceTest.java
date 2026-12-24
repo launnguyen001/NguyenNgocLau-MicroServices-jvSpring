@@ -1,11 +1,9 @@
 package com.example.order_service.service;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.example.order_service.client.CheckoutClients;
-import com.example.order_service.dto.OrderDtos;
+import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.repository.OrderPersistence;
 import com.example.order_service.repository.OrderRepository;
 import java.math.BigDecimal;
@@ -17,8 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,103 +22,90 @@ import org.springframework.web.server.ResponseStatusException;
 class OrderApplicationServiceTest {
   private OrderRepository orders;
   private OrderPersistence persistence;
-  private CheckoutClients clients;
-  private CartService cart;
   private OrderApplicationService service;
   private UUID customerId;
-  private UUID addressId;
-  private UUID sellerId;
-  private UUID warehouseId;
-  private UUID skuId;
-  private UUID quoteId;
+  private UUID orderId;
 
   @BeforeEach
   void setUp() {
     orders = mock(OrderRepository.class);
     persistence = mock(OrderPersistence.class);
-    clients = mock(CheckoutClients.class);
-    cart = mock(CartService.class);
-    service = new OrderApplicationService(orders, persistence, clients, cart);
+    service = new OrderApplicationService(orders, persistence);
     customerId = UUID.randomUUID();
-    addressId = UUID.randomUUID();
-    sellerId = UUID.randomUUID();
-    warehouseId = UUID.randomUUID();
-    skuId = UUID.randomUUID();
-    quoteId = UUID.randomUUID();
-    Instant now = Instant.now();
+    orderId = UUID.randomUUID();
     Jwt jwt = Jwt.withTokenValue("test-token").header("alg", "HS256")
-      .subject(customerId.toString()).claim("email", "customer@example.test")
-      .issuedAt(now).expiresAt(now.plusSeconds(3600)).build();
-    SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
-      List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))));
-    when(orders.findByCustomerIdAndIdempotencyKey(any(), anyString())).thenReturn(Optional.empty());
-    when(clients.address(addressId)).thenReturn(new CheckoutClients.Address(addressId, customerId,
-      "Customer", "+84901234567", "VN", null, "Hà Nội", "Hà Nội", "Ba Đình", "Phúc Xá", "1 Phố Nhận", null));
-    when(clients.sku(skuId)).thenReturn(new CheckoutClients.Sku(skuId, UUID.randomUUID(), "SKU-1",
-      new BigDecimal("150000"), "VND", "ACTIVE", warehouseId));
-    UUID productId = UUID.randomUUID();
-    when(clients.listing(any())).thenReturn(new CheckoutClients.Listing(UUID.randomUUID(), productId,
-      sellerId, "Test listing", "APPROVED"));
-    when(clients.product(productId)).thenReturn(new CheckoutClients.Product(productId, UUID.randomUUID(),
-      UUID.randomUUID(), "Test product", "test-product"));
-    when(clients.inventoryForSku(skuId)).thenReturn(new CheckoutClients.Inventory(UUID.randomUUID(), skuId, 10, 1));
-    when(clients.reserve(any(), any(), anyLong(), anyString())).thenAnswer(invocation -> {
-      var inventory = (CheckoutClients.Inventory) invocation.getArgument(0);
-      return new CheckoutClients.Reservation(UUID.randomUUID(), inventory.id(), invocation.getArgument(1),
-        invocation.getArgument(2), "ACTIVE", null, null);
-    });
-    when(clients.sellerPickupAddress(sellerId, warehouseId)).thenReturn(new CheckoutClients.SellerPickupAddress(
-      warehouseId, sellerId, "WAREHOUSE", "VN", null, "Hà Nội", "Hà Nội", "Cầu Giấy", "Dịch Vọng",
-      "12 Phố Kho", null));
-    when(persistence.saveCreated(any())).thenAnswer(invocation -> invocation.getArgument(0));
+      .subject(customerId.toString()).issuedAt(Instant.now())
+      .expiresAt(Instant.now().plusSeconds(3600)).build();
+    org.springframework.security.core.context.SecurityContextHolder.getContext()
+      .setAuthentication(new JwtAuthenticationToken(jwt, List.of()));
   }
 
   @AfterEach
   void clearSecurityContext() {
-    SecurityContextHolder.clearContext();
+    org.springframework.security.core.context.SecurityContextHolder.clearContext();
   }
 
   @Test
-  void createsOrderFromTheCustomerOwnedPrequotedShippingFee() {
-    var shipping = requestShipping();
-    var quotedRequest = new OrderDtos.ShippingRequest("GHN", "Hà Nội", "Cầu Giấy", "Dịch Vọng", "12 Phố Kho",
-      "Hà Nội", "Ba Đình", "Phúc Xá", "1 Phố Nhận", 500, 150000L, 20, 15, 10, null, null, null, null);
-    when(clients.shippingQuote(quoteId)).thenReturn(new CheckoutClients.ShippingQuoteDetails(quoteId, "GHN",
-      25000, "VND", true, Instant.now().plusSeconds(300), quotedRequest));
+  void readsOnlyAnOrderOwnedByTheAuthenticatedCustomer() {
+    OrderEntity order = order("PENDING");
+    when(orders.findByIdAndCustomerId(orderId, customerId)).thenReturn(Optional.of(order));
 
-    var response = service.create(createRequest(shipping), "checkout:test-key");
+    var response = service.get(orderId);
 
-    assertEquals(quoteId, response.shippingQuoteId());
-    assertEquals(25000, response.shippingFee());
-    verify(clients).shippingQuote(quoteId);
-    verify(persistence).saveCreated(argThat(order -> quoteId.equals(order.getShippingQuoteId())
-      && order.getShippingFee() == 25000
-      && order.getItems().get(0).getProductId() != null
-      && order.getItems().get(0).getBrandId() != null
-      && order.getItems().get(0).getCategoryId() != null));
+    assertEquals(orderId, response.id());
+    assertEquals(customerId, response.customerId());
+    assertEquals("PENDING", response.status());
   }
 
   @Test
-  void rejectsBlankWarehouseWardBeforeCreatingAnOrder() {
-    when(clients.sellerPickupAddress(sellerId, warehouseId)).thenReturn(new CheckoutClients.SellerPickupAddress(
-      warehouseId, sellerId, "WAREHOUSE", "VN", null, "Hà Nội", "Hà Nội", "Cầu Giấy", " ", "12 Phố Kho", null));
+  void returnsNotFoundForAnOrderOwnedByAnotherCustomer() {
+    when(orders.findByIdAndCustomerId(orderId, customerId)).thenReturn(Optional.empty());
 
-    var error = assertThrows(ResponseStatusException.class,
-      () -> service.create(createRequest(requestShipping()), "checkout:blank-ward"));
+    var error = assertThrows(ResponseStatusException.class, () -> service.get(orderId));
 
-    assertEquals(HttpStatus.UNPROCESSABLE_CONTENT, error.getStatusCode());
-    verify(clients, never()).shippingQuote(any());
-    verify(persistence, never()).saveCreated(any());
-    verify(clients).release(any());
+    assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
   }
 
-  private OrderDtos.CreateRequest createRequest(OrderDtos.ShippingRequest shipping) {
-    return new OrderDtos.CreateRequest(addressId, quoteId,
-      List.of(new OrderDtos.LineRequest(skuId, 1)), shipping);
+  @Test
+  void requestsCancellationForAnEligibleOrder() {
+    OrderEntity order = order("CONFIRMED");
+    when(orders.findLockedByIdAndCustomerId(orderId, customerId)).thenReturn(Optional.of(order));
+    when(persistence.requestCancellation(order, "CANCELLED", "CUSTOMER", "CUSTOMER_REQUESTED",
+      "Customer requested order cancellation.")).thenReturn(order);
+
+    var response = service.cancel(orderId);
+
+    assertEquals("CONFIRMED", response.status());
+    verify(persistence).requestCancellation(order, "CANCELLED", "CUSTOMER", "CUSTOMER_REQUESTED",
+      "Customer requested order cancellation.");
   }
 
-  private OrderDtos.ShippingRequest requestShipping() {
-    return new OrderDtos.ShippingRequest("GHN", null, null, null, null, null, null, null, null,
-      500, 0L, 20, 15, 10, null, null, null, null);
+  @Test
+  void rejectsCancellationAfterCarrierPickup() {
+    OrderEntity order = order("PICKUP");
+    when(orders.findLockedByIdAndCustomerId(orderId, customerId)).thenReturn(Optional.of(order));
+
+    var error = assertThrows(ResponseStatusException.class, () -> service.cancel(orderId));
+
+    assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+    verifyNoInteractions(persistence);
+  }
+
+  private OrderEntity order(String status) {
+    OrderEntity order = new OrderEntity();
+    order.setId(orderId);
+    order.setCustomerId(customerId);
+    order.setStatus(status);
+    order.setSubtotal(BigDecimal.ZERO);
+    order.setShippingFee(0);
+    order.setShippingProvider("GHN");
+    order.setCurrency("VND");
+    order.setAddressId(UUID.randomUUID());
+    order.setRecipientName("Customer");
+    order.setRecipientPhone("+84901234567");
+    order.setCountryCode("VN");
+    order.setCity("Hà Nội");
+    order.setAddressLine1("1 Phố Nhận");
+    return order;
   }
 }

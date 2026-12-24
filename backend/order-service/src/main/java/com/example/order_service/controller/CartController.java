@@ -30,9 +30,20 @@ public class CartController {
     return service.update(skuId, request);
   }
 
+  @PutMapping("/lines/{itemId}")
+  public CartDtos.Cart updateLine(@PathVariable UUID itemId,
+      @Valid @RequestBody CartDtos.UpdateItemRequest request) {
+    return service.updateLine(itemId, request);
+  }
+
   @DeleteMapping("/items/{skuId}")
   public CartDtos.Cart remove(@PathVariable UUID skuId) {
     return service.remove(skuId);
+  }
+
+  @DeleteMapping("/lines/{itemId}")
+  public CartDtos.Cart removeLine(@PathVariable UUID itemId) {
+    return service.removeLine(itemId);
   }
 
   @DeleteMapping

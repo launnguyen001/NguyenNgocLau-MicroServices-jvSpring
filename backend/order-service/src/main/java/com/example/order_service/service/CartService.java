@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class CartService {
+  private static final UUID NORMAL_LINE_KEY = new UUID(0L, 0L);
   private final CartItemRepository items;
   private final CheckoutClients clients;
 
@@ -42,15 +43,26 @@ public class CartService {
     if (!"APPROVED".equals(listing.listingStatus()))
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available: " + listing.id());
 
-    CartItemEntity item = items.findByCustomerIdAndSkuId(customerId, request.skuId()).orElseGet(() -> {
+    UUID lineKey = request.flashSaleLineId() == null ? NORMAL_LINE_KEY : request.flashSaleLineId();
+    CartItemEntity item = items.findByCustomerIdAndSkuIdAndFlashSaleLineKey(
+        customerId, request.skuId(), lineKey).orElseGet(() -> {
       CartItemEntity created = new CartItemEntity();
       created.setId(UUID.randomUUID());
       created.setCustomerId(customerId);
       created.setSkuId(request.skuId());
+      created.setFlashSaleLineId(request.flashSaleLineId());
       created.setQuantity(0);
       return created;
     });
     long next = Math.min(99L, item.getQuantity() + request.quantity());
+    if (request.flashSaleLineId() != null) {
+      CheckoutClients.FlashSaleLineValidation flash = clients.validateFlashSaleLine(
+          request.flashSaleLineId(), sku.id(), listing.sellerId(), next);
+      if (!flash.active() || !request.skuId().equals(flash.skuId())
+          || !listing.sellerId().equals(flash.sellerId())) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Flash Sale line is not available for this SKU.");
+      }
+    }
     item.setQuantity(next);
     items.save(item);
     return viewFor(customerId);
@@ -59,8 +71,24 @@ public class CartService {
   @Transactional
   public CartDtos.Cart update(UUID skuId, CartDtos.UpdateItemRequest request) {
     UUID customerId = callerId();
-    CartItemEntity item = items.findByCustomerIdAndSkuId(customerId, skuId)
+    CartItemEntity item = items.findByCustomerIdAndSkuIdAndFlashSaleLineKey(customerId, skuId, NORMAL_LINE_KEY)
       .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cart item not found."));
+    item.setQuantity(request.quantity());
+    items.save(item);
+    return viewFor(customerId);
+  }
+
+  @Transactional
+  public CartDtos.Cart updateLine(UUID itemId, CartDtos.UpdateItemRequest request) {
+    UUID customerId = callerId();
+    CartItemEntity item = items.findByCustomerIdAndId(customerId, itemId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cart item not found."));
+    if (item.getFlashSaleLineId() != null) {
+      CheckoutClients.Sku sku = clients.sku(item.getSkuId());
+      if (sku == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Flash Sale SKU is no longer available.");
+      CheckoutClients.Listing listing = clients.listing(sku.listingId());
+      clients.validateFlashSaleLine(item.getFlashSaleLineId(), item.getSkuId(), listing.sellerId(), request.quantity());
+    }
     item.setQuantity(request.quantity());
     items.save(item);
     return viewFor(customerId);
@@ -70,6 +98,13 @@ public class CartService {
   public CartDtos.Cart remove(UUID skuId) {
     UUID customerId = callerId();
     items.deleteByCustomerIdAndSkuId(customerId, skuId);
+    return viewFor(customerId);
+  }
+
+  @Transactional
+  public CartDtos.Cart removeLine(UUID itemId) {
+    UUID customerId = callerId();
+    items.deleteByCustomerIdAndId(customerId, itemId);
     return viewFor(customerId);
   }
 
@@ -116,15 +151,38 @@ public class CartService {
       } catch (ResponseStatusException ex) {
         if (ex.getStatusCode().value() != 404) throw ex;
       }
+      UUID flashSaleLineId = item.getFlashSaleLineId();
+      boolean flashSaleActive = false;
+      Long availableQuantity = null;
+      BigDecimal price = sku.price();
+      if (flashSaleLineId != null) {
+        try {
+          CheckoutClients.FlashSaleLine line = clients.flashSaleLine(flashSaleLineId);
+          flashSaleActive = "ACTIVE".equals(line.campaignStatus()) && "APPROVED".equals(line.status())
+              && sku.id().equals(line.skuId()) && listing.sellerId().equals(line.sellerId());
+          availableQuantity = line.allocatedQuantity();
+          if (flashSaleActive) price = line.salePrice();
+        } catch (ResponseStatusException ex) {
+          if (ex.getStatusCode().value() == 404) {
+            stale.add(item);
+            continue;
+          }
+          throw ex;
+        }
+      }
       visible.add(new CartDtos.Item(
+        item.getId(),
         sku.id(),
+        flashSaleLineId,
+        flashSaleActive,
+        availableQuantity,
         listing.id(),
         listing.productId(),
         listing.sellerId(),
         product == null ? "Sản phẩm" : product.name(),
         listing.title(),
         sku.sellerSku(),
-        sku.price(),
+        price,
         sku.currency(),
         item.getQuantity(),
         sku.warehouseAddressId(),

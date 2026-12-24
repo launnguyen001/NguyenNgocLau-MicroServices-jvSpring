@@ -19,6 +19,9 @@ public class OrderItemEntity {
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "product_id") private UUID productId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "brand_id") private UUID brandId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "category_id") private UUID categoryId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "flash_sale_campaign_id") private UUID flashSaleCampaignId;
+  @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "flash_sale_line_id") private UUID flashSaleLineId;
+  @Column(name = "flash_sale_sale_price", precision = 19, scale = 4) private BigDecimal flashSaleSalePrice;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "seller_id", nullable = false) private UUID sellerId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "inventory_id", nullable = false) private UUID inventoryId;
   @JdbcTypeCode(SqlTypes.BINARY) @Column(name = "reservation_id", nullable = true) private UUID reservationId;
@@ -43,6 +46,12 @@ public class OrderItemEntity {
   public void setBrandId(UUID v) { brandId = v; }
   public UUID getCategoryId() { return categoryId; }
   public void setCategoryId(UUID v) { categoryId = v; }
+  public UUID getFlashSaleCampaignId() { return flashSaleCampaignId; }
+  public void setFlashSaleCampaignId(UUID v) { flashSaleCampaignId = v; }
+  public UUID getFlashSaleLineId() { return flashSaleLineId; }
+  public void setFlashSaleLineId(UUID v) { flashSaleLineId = v; }
+  public BigDecimal getFlashSaleSalePrice() { return flashSaleSalePrice; }
+  public void setFlashSaleSalePrice(BigDecimal v) { flashSaleSalePrice = v; }
   public UUID getSellerId() { return sellerId; }
   public void setSellerId(UUID v) { sellerId = v; }
   public UUID getInventoryId() { return inventoryId; }

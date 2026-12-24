@@ -1,6 +1,23 @@
 # Order checkout API
 
-`POST /api/v1/orders` requires a customer JWT and an `Idempotency-Key` header. Checkout first requests a live quote from Shipping Service, then includes its `shippingQuoteId` when placing the order. Order Service verifies that the quote belongs to the authenticated customer, is unexpired, and exactly matches the server-derived pickup, destination, package, and declared value before persisting the order. It verifies product/listing state and creates Product Service inventory reservations through the checkout Saga. A successful reservation is a durable business hold; it has no TTL and remains reserved until an explicit seller confirmation commit or a valid cancellation/release.
+All order creation uses the checkout Saga. `POST /api/v1/checkouts` is the canonical endpoint and supports multi-seller checkouts with one Shipping quote per seller. The compatibility `POST /api/v1/orders` endpoint accepts the older single-seller request shape, adapts it to the same Saga, and returns HTTP `202 Accepted`; it does not reserve inventory or persist an order through a separate path. It requires a customer JWT and an `Idempotency-Key` header. Order Service verifies that each quote belongs to the authenticated customer, is unexpired, and matches the server-derived pickup, destination, package, and declared value. A successful reservation is a durable business hold; it has no TTL and remains reserved until an explicit seller confirmation commit or a valid cancellation/release.
+
+Flash Sale orders use `POST /api/v1/checkouts` with the same customer JWT and `Idempotency-Key` header. A line may include `flashSaleLineId`; omit it for normal inventory. Order Service validates each Flash Sale line with Product Service and uses the returned sale price and campaign identity, so the client does not submit an authoritative price. The supplied seller shipping quote must match the final subtotal calculated from those server-side prices. A stale or mismatched quote returns HTTP `409`.
+
+```json
+{
+  "addressId": "<customer-address-uuid>",
+  "items": [
+    { "skuId": "<normal-sku-uuid>", "quantity": 1 },
+    { "skuId": "<flash-sku-uuid>", "quantity": 2, "flashSaleLineId": "<approved-line-uuid>" }
+  ],
+  "sellerShippingQuotes": [
+    { "sellerId": "<seller-uuid>", "shippingQuoteId": "<quote-uuid>" }
+  ]
+}
+```
+
+Repeated normal items are merged by SKU. Flash Sale items are merged by `(skuId, flashSaleLineId)`, which allows separate approved lines for the same SKU to reserve independently. The compatibility endpoint accepts optional `flashSaleLineId` on each item; top-level `flashSaleLineId` is supported only for a single-item request. `sourceOrder` is optional and checked against the supplied lines when present. The compatibility endpoint supports one seller and one quote; use `/api/v1/checkouts` for multiple sellers.
 
 ```json
 {
@@ -35,6 +52,7 @@ The response contains `subtotal`, `shippingFee`, `shippingProvider`, and `shippi
 ## Customer order history and cancellation
 
 - `GET /api/v1/orders?page=0&size=20` returns the authenticated customer's orders.
+- Each order line response includes nullable `flashSaleCampaignId`, `flashSaleLineId`, and `flashSaleSalePrice`; these are immutable checkout snapshots and remain available after campaign closure.
 - Customers can request cancellation while an order is `PENDING`, `CONFIRMED`, `PACKING`, or `READY`, before carrier pickup.
 - Order cancellation is asynchronous and handled by a per-order Saga, separate from the checkout Saga. A `PENDING` order has no shipment, so its Saga skips Shipping and publishes Product release commands. For a later order, it first asks Shipping to cancel the shipment; only after Shipping confirms does it publish Product release commands. Order commits the terminal status after every Product release result succeeds.
 - GHN webhook updates move the order through `IN_TRANSIT`, `DELIVERED`, and `RETURNED` via the shipment status Kafka event.
@@ -49,6 +67,7 @@ Checkout splits a multi-seller cart into one Order per seller because a single c
 - Admin receives full order snapshots across the marketplace.
 - Seller must provide `sellerId` as a selected shop context: `GET /api/v1/orders/operations?sellerId={sellerId}&page=0&size=20`.
 - Seller receives only line items belonging to that seller, plus the delivery snapshot needed for fulfillment. The seller ID must be present in the authenticated JWT `seller_ids` claim and User Service must grant `order:read`. Seller IDs are never accepted as proof of actor identity.
+- Seller and Admin order line responses include the same nullable Flash Sale snapshot fields as customer order history.
 
 ### Seller status actions
 

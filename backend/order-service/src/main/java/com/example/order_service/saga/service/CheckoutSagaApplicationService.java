@@ -3,6 +3,7 @@ package com.example.order_service.saga.service;
 import com.example.order_service.client.CheckoutClients;
 import com.example.order_service.client.CheckoutClients.*;
 import com.example.order_service.dto.CheckoutDtos;
+import com.example.order_service.dto.OrderDtos;
 import com.example.order_service.entity.MasterOrderEntity;
 import com.example.order_service.entity.OrderEntity;
 import com.example.order_service.entity.OrderItemEntity;
@@ -27,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class CheckoutSagaApplicationService {
   private static final String RESERVE_TOPIC = "inventory.reserve.command.v1";
+  private static final String SOURCE_NORMAL = "NORMAL";
+  private static final String SOURCE_FLASH_SALE = "FLASH_SALE";
 
   private final MasterOrderRepository masterOrders;
   private final OrderRepository orders;
@@ -62,21 +65,34 @@ public class CheckoutSagaApplicationService {
     }
     validateAddress(address);
 
-    Map<UUID, Long> quantities = new TreeMap<>();
-    for (var line : request.items()) quantities.merge(line.skuId(), line.quantity(), Math::addExact);
+    // Merge by (skuId, flashSaleLineId): multiple Flash Sale lines of the same SKU are allowed,
+    // while repeated normal SKUs and repeated quantities of the same Flash Sale line collapse.
+    Map<LineKey, Long> quantities = new TreeMap<>();
+    for (var line : request.items()) {
+      if (line.quantity() <= 0) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Item quantity must be positive.");
+      }
+      quantities.merge(new LineKey(line.skuId(), line.flashSaleLineId()), line.quantity(), Math::addExact);
+    }
     if (quantities.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Checkout has no items.");
 
     UUID masterOrderId = UUID.nameUUIDFromBytes((customerId + ":checkout:" + idempotencyKey).getBytes(StandardCharsets.UTF_8));
     Map<UUID, SellerGroup> groups = new TreeMap<>();
     String currency = null;
     for (var line : quantities.entrySet()) {
-      Sku sku = clients.sku(line.getKey());
+      UUID skuId = line.getKey().skuId();
+      UUID flashSaleLineId = line.getKey().flashSaleLineId();
+      Sku sku = clients.sku(skuId);
       if (sku == null || !"ACTIVE".equals(sku.skuStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU is not active: " + line.getKey());
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "SKU is not active: " + skuId);
       }
       Listing listing = clients.listing(sku.listingId());
       if (listing == null || !"APPROVED".equals(listing.listingStatus())) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available for SKU: " + line.getKey());
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "Listing is not available for SKU: " + skuId);
+      }
+      Product product = clients.product(listing.productId());
+      if (product == null || !listing.productId().equals(product.id())) {
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Product Service returned invalid product details for checkout.");
       }
       if (currency != null && !currency.equals(sku.currency())) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A checkout cannot mix currencies.");
@@ -87,9 +103,32 @@ public class CheckoutSagaApplicationService {
       if (sku.warehouseAddressId() == null) {
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "SKU has no seller warehouse: " + sku.id());
       }
-      Inventory inventory = clients.inventoryForSku(sku.id());
+
+      String sourceOrder = flashSaleLineId == null ? SOURCE_NORMAL : SOURCE_FLASH_SALE;
+      Inventory inventory;
+      BigDecimal unitPrice = sku.price();
+      UUID campaignId = null;
+      if (flashSaleLineId != null) {
+        // Server-side validation: campaign ACTIVE, line APPROVED, SKU/seller match and line allocation >= quantity.
+        FlashSaleLineValidation validated = clients.validateFlashSaleLine(
+            flashSaleLineId, sku.id(), listing.sellerId(), line.getValue());
+        if (validated == null || !validated.active() || !skuId.equals(validated.skuId())
+            || !listing.sellerId().equals(validated.sellerId())
+            || !sku.currency().equals(validated.currency())
+            || validated.inventoryId() == null || validated.campaignId() == null
+            || validated.salePrice() == null || validated.salePrice().signum() <= 0
+            || validated.availableQuantity() < line.getValue()) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT,
+              "Flash Sale line is not available for this checkout: " + flashSaleLineId);
+        }
+        inventory = new Inventory(validated.inventoryId(), sku.id(), validated.availableQuantity(), 0);
+        unitPrice = validated.salePrice();
+        campaignId = validated.campaignId();
+      } else {
+        inventory = clients.inventoryForSku(sku.id());
+      }
       SellerGroup group = groups.computeIfAbsent(listing.sellerId(), SellerGroup::new);
-      group.add(sku, listing, inventory, line.getValue());
+      group.add(sku, listing, product, inventory, sourceOrder, flashSaleLineId, campaignId, unitPrice, line.getValue());
       currency = sku.currency();
     }
 
@@ -133,20 +172,28 @@ public class CheckoutSagaApplicationService {
       order.setPickupAddressId(warehouse.id());
       order.setCurrency(currency);
       order.setIdempotencyKey(UUID.nameUUIDFromBytes((masterOrderId + ":idempotency:" + group.sellerId).getBytes(StandardCharsets.UTF_8)).toString());
+      order.setSourceOrder(group.items.values().stream().anyMatch(i -> SOURCE_FLASH_SALE.equals(i.sourceOrder))
+          ? SOURCE_FLASH_SALE : SOURCE_NORMAL);
       copyAddress(order, address);
       for (PreparedItem prepared : group.items.values()) {
         OrderItemEntity item = new OrderItemEntity();
-        item.setId(UUID.nameUUIDFromBytes((sellerOrderId + ":item:" + prepared.sku.id()).getBytes(StandardCharsets.UTF_8)));
+        item.setId(UUID.nameUUIDFromBytes(itemIdKey(sellerOrderId, prepared.sku.id(), prepared.flashSaleLineId).getBytes(StandardCharsets.UTF_8)));
         item.setOrder(order);
         item.setSkuId(prepared.sku.id());
         item.setListingId(prepared.listing.id());
+        item.setProductId(prepared.product.id());
+        item.setBrandId(prepared.product.brandId());
+        item.setCategoryId(prepared.product.categoryId());
         item.setSellerId(group.sellerId);
         item.setInventoryId(prepared.inventory.id());
         item.setReservationId(null);
         item.setQuantity(prepared.quantity);
-        item.setUnitPrice(prepared.sku.price());
+        item.setUnitPrice(prepared.unitPrice);
         item.setCurrency(prepared.sku.currency());
         item.setSkuLabel(prepared.sku.sellerSku());
+        item.setFlashSaleCampaignId(prepared.campaignId);
+        item.setFlashSaleLineId(prepared.flashSaleLineId);
+        item.setFlashSaleSalePrice(SOURCE_FLASH_SALE.equals(prepared.sourceOrder) ? prepared.unitPrice : null);
         order.getItems().add(item);
       }
       sellerOrders.add(order);
@@ -172,7 +219,7 @@ public class CheckoutSagaApplicationService {
     List<CheckoutSagaPersistenceService.PendingCommand> commands = new ArrayList<>();
     for (OrderEntity sellerOrder : sellerOrders) {
       for (OrderItemEntity item : sellerOrder.getItems()) {
-        String stepKey = sellerOrder.getId() + ":" + item.getSkuId();
+        String stepKey = stepKey(sellerOrder.getId(), item.getSkuId(), item.getFlashSaleLineId());
         UUID commandId = UUID.nameUUIDFromBytes((sagaId + ":reserve:" + stepKey).getBytes(StandardCharsets.UTF_8));
         SagaStepEntity step = new SagaStepEntity();
         step.setId(UUID.nameUUIDFromBytes((sagaId + ":step:" + stepKey).getBytes(StandardCharsets.UTF_8)));
@@ -181,6 +228,8 @@ public class CheckoutSagaApplicationService {
         step.setStepType(SagaStepType.RESERVE_INVENTORY.name());
         step.setSellerOrderId(sellerOrder.getId());
         step.setSkuId(item.getSkuId());
+        step.setSourceOrder(item.getFlashSaleLineId() == null ? SOURCE_NORMAL : SOURCE_FLASH_SALE);
+        step.setFlashSaleLineId(item.getFlashSaleLineId());
         step.setQuantity(item.getQuantity());
         step.setStatus(SagaStepStatus.COMMAND_QUEUED.name());
         step.setCommandId(commandId);
@@ -195,6 +244,8 @@ public class CheckoutSagaApplicationService {
         command.put("skuId", item.getSkuId());
         command.put("quantity", item.getQuantity());
         command.put("idempotencyKey", "saga-reserve:" + commandId);
+        command.put("sourceOrder", step.getSourceOrder());
+        command.put("flashSaleLineId", step.getFlashSaleLineId());
         commands.add(new CheckoutSagaPersistenceService.PendingCommand(sellerOrder.getId(), commandId, command));
       }
     }
@@ -207,6 +258,55 @@ public class CheckoutSagaApplicationService {
     }
 
     return response(master);
+  }
+
+  /** Compatibility adapter for the older single-seller order request; creation still uses the checkout Saga. */
+  public CheckoutDtos.Response createLegacy(OrderDtos.CreateRequest request, String idempotencyKey) {
+    if (request.shippingQuoteId() == null || request.shipping() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "shippingQuoteId and shipping details are required for the legacy order request.");
+    }
+    if (request.flashSaleLineId() != null && request.items().size() != 1) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Top-level flashSaleLineId can only be used with one item; use line-level IDs for multiple Flash Sale items.");
+    }
+    if (request.sourceOrder() != null && !request.sourceOrder().isBlank()
+        && !SOURCE_NORMAL.equalsIgnoreCase(request.sourceOrder().trim())
+        && !SOURCE_FLASH_SALE.equalsIgnoreCase(request.sourceOrder().trim())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sourceOrder must be NORMAL or FLASH_SALE.");
+    }
+
+    UUID sellerId = null;
+    List<CheckoutDtos.LineRequest> lines = new ArrayList<>();
+    boolean hasFlashSaleLine = false;
+    boolean allItemsAreFlashSale = true;
+    for (OrderDtos.LineRequest item : request.items()) {
+      UUID lineId = item.flashSaleLineId() == null ? request.flashSaleLineId() : item.flashSaleLineId();
+      hasFlashSaleLine |= lineId != null;
+      allItemsAreFlashSale &= lineId != null;
+      Sku sku = clients.sku(item.skuId());
+      if (sku == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "SKU not found: " + item.skuId());
+      Listing listing = clients.listing(sku.listingId());
+      if (listing == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Listing not found for SKU: " + item.skuId());
+      if (sellerId != null && !sellerId.equals(listing.sellerId())) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "The legacy order request accepts one seller only; use /api/v1/checkouts with one quote per seller.");
+      }
+      sellerId = listing.sellerId();
+      lines.add(new CheckoutDtos.LineRequest(item.skuId(), item.quantity(), lineId));
+    }
+    if (SOURCE_FLASH_SALE.equalsIgnoreCase(request.sourceOrder() == null ? "" : request.sourceOrder().trim())
+        && !allItemsAreFlashSale) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "FLASH_SALE sourceOrder requires flashSaleLineId on every item.");
+    }
+    if (SOURCE_NORMAL.equalsIgnoreCase(request.sourceOrder() == null ? "" : request.sourceOrder().trim())
+        && hasFlashSaleLine) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "A request marked NORMAL cannot contain Flash Sale lines.");
+    }
+    return create(new CheckoutDtos.CreateRequest(request.addressId(), lines,
+        List.of(new CheckoutDtos.SellerShippingQuote(sellerId, request.shippingQuoteId()))), idempotencyKey);
   }
 
   public CheckoutDtos.Response cancel(UUID masterOrderId) {
@@ -289,6 +389,16 @@ public class CheckoutSagaApplicationService {
   }
   private boolean blank(String value) { return value == null || value.isBlank(); }
 
+  private String itemIdKey(UUID sellerOrderId, UUID skuId, UUID flashSaleLineId) {
+    String base = sellerOrderId + ":item:" + skuId;
+    return flashSaleLineId == null ? base : base + ":flash-sale-line:" + flashSaleLineId;
+  }
+
+  private String stepKey(UUID sellerOrderId, UUID skuId, UUID flashSaleLineId) {
+    String base = sellerOrderId + ":" + skuId;
+    return flashSaleLineId == null ? base : base + ":flash-sale-line:" + flashSaleLineId;
+  }
+
   private UUID callerId() {
     var auth = SecurityContextHolder.getContext().getAuthentication();
     if (!(auth instanceof JwtAuthenticationToken jwt)) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Customer authentication is required.");
@@ -307,22 +417,39 @@ public class CheckoutSagaApplicationService {
 
   private static final class SellerGroup {
     private final UUID sellerId;
-    private final Map<UUID, PreparedItem> items = new TreeMap<>();
+    private final Map<LineKey, PreparedItem> items = new TreeMap<>();
     private UUID warehouseId;
     private SellerGroup(UUID sellerId) { this.sellerId = sellerId; }
-    private void add(Sku sku, Listing listing, Inventory inventory, long quantity) {
+    private void add(Sku sku, Listing listing, Product product, Inventory inventory,
+        String sourceOrder, UUID flashSaleLineId, UUID campaignId, BigDecimal unitPrice, long quantity) {
       if (warehouseId == null) warehouseId = sku.warehouseAddressId();
       else if (!warehouseId.equals(sku.warehouseAddressId())) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A seller order cannot combine SKUs from different warehouses.");
       }
-      PreparedItem existing = items.get(sku.id());
-      items.put(sku.id(), new PreparedItem(sku, listing, inventory,
-          quantity + (existing == null ? 0 : existing.quantity)));
+      LineKey key = new LineKey(sku.id(), flashSaleLineId);
+      PreparedItem existing = items.get(key);
+      if (existing != null && (!existing.inventory.id().equals(inventory.id())
+          || !existing.unitPrice.equals(unitPrice) || !existing.sourceOrder.equals(sourceOrder))) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Repeated checkout lines resolved to inconsistent product or inventory data.");
+      }
+      items.put(key, new PreparedItem(sku, listing, product, inventory, sourceOrder,
+          flashSaleLineId, campaignId, unitPrice,
+          Math.addExact(quantity, existing == null ? 0 : existing.quantity)));
     }
     private BigDecimal subtotal() {
-      return items.values().stream().map(item -> item.sku.price().multiply(BigDecimal.valueOf(item.quantity)))
+      return items.values().stream().map(item -> item.unitPrice.multiply(BigDecimal.valueOf(item.quantity)))
           .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
   }
-  private record PreparedItem(Sku sku, Listing listing, Inventory inventory, long quantity) {}
+  private record LineKey(UUID skuId, UUID flashSaleLineId) implements Comparable<LineKey> {
+    @Override public int compareTo(LineKey other) {
+      int bySku = skuId.compareTo(other.skuId);
+      if (bySku != 0) return bySku;
+      if (flashSaleLineId == null) return other.flashSaleLineId == null ? 0 : -1;
+      return other.flashSaleLineId == null ? 1 : flashSaleLineId.compareTo(other.flashSaleLineId);
+    }
+  }
+  private record PreparedItem(Sku sku, Listing listing, Product product, Inventory inventory,
+      String sourceOrder, UUID flashSaleLineId, UUID campaignId, BigDecimal unitPrice, long quantity) {}
 }
