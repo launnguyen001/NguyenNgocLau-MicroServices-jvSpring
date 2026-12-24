@@ -20,19 +20,22 @@ public class InventoryService {
   private final SkuRepository skus;
   private final InventoryMapper mapper;
   private final SellerOwnershipGuard ownership;
+  private final InventoryRedisService inventoryRedis;
 
   public InventoryService(
     InventoryRepository inventories,
     InventoryMovementRepository movements,
     SkuRepository skus,
     InventoryMapper mapper,
-    SellerOwnershipGuard ownership
+    SellerOwnershipGuard ownership,
+    InventoryRedisService inventoryRedis
   ) {
     this.inventories = inventories;
     this.movements = movements;
     this.skus = skus;
     this.mapper = mapper;
     this.ownership = ownership;
+    this.inventoryRedis = inventoryRedis;
   }
 
   public InventoryDtos.Response create(InventoryDtos.CreateRequest request) {
@@ -50,6 +53,7 @@ public class InventoryService {
       opening.setInventoryId(saved.getId());
       opening.setMovementType("ADJUSTMENT");
       opening.setOnHandDelta(saved.getOnHandQuantity());
+      opening.setAllocatedDelta(0);
       opening.setReservedDelta(0);
       opening.setReferenceType("OPENING_STOCK");
       opening.setReason(request.reason() == null || request.reason().isBlank()
@@ -122,18 +126,21 @@ public class InventoryService {
     catch (ArithmeticException ex) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inventory quantity overflow");
     }
-    if (next < inventory.getReservedQuantity()) {
+    // Meaning B: on_hand is the normal pool, disjoint from allocated and reserved.
+    if (next < 0) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
-        "Adjustment would reduce on-hand stock below reserved quantity");
+        "Adjustment would reduce normal on-hand stock below zero");
     }
     inventory.setOnHandQuantity(next);
     inventory.setVersion(Math.addExact(inventory.getVersion(), 1));
     inventories.save(inventory);
+    inventoryRedis.invalidate(inventory);
 
     InventoryMovementEntity movement = new InventoryMovementEntity();
     movement.setInventoryId(id);
     movement.setMovementType("ADJUSTMENT");
     movement.setOnHandDelta(request.onHandDelta());
+    movement.setAllocatedDelta(0);
     movement.setReservedDelta(0);
     movement.setReason(request.reason().trim());
     movement.setIdempotencyKey(idempotencyKey);

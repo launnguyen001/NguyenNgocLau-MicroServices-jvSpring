@@ -1014,6 +1014,7 @@ Tài liệu chi tiết được quản lý trong `docs/`.
 | Tài liệu | Nội dung |
 |---|---|
 | `docs/architecture/service-boundaries.md` | Ranh giới và ownership của từng Service |
+| `docs/architecture/flash-sale-p0-baseline.md` | Flash Sale — invariant nghĩa B, migration, Lua/Kafka contract và kế hoạch cutover (P0; P1–P2 Product đã triển khai trên branch `flash-sale`) |
 | Entity/ERD baseline | Danh sách Entity, quan hệ và ERD được duyệt |
 | Database architecture | Topology, logical database và data ownership |
 | Event contracts | Event schema, version và producer/consumer |

@@ -21,6 +21,10 @@ public class InventoryEntity {
   @Column(name = "on_hand_quantity", nullable = false)
   private long onHandQuantity;
 
+  // Meaning B: normal sellable pool, excluding earmarked (allocated) and reserved units.
+  @Column(name = "allocated_quantity", nullable = false)
+  private long allocatedQuantity;
+
   @Column(name = "reserved_quantity", nullable = false)
   private long reservedQuantity;
 
@@ -55,6 +59,14 @@ public class InventoryEntity {
 
   public void setOnHandQuantity(long v) {
     onHandQuantity = v;
+  }
+
+  public long getAllocatedQuantity() {
+    return allocatedQuantity;
+  }
+
+  public void setAllocatedQuantity(long v) {
+    allocatedQuantity = v;
   }
 
   public long getReservedQuantity() {

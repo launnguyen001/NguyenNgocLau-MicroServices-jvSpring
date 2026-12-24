@@ -26,8 +26,17 @@ public class InventoryMovementEntity {
   @Column(name = "on_hand_delta", nullable = false)
   private long onHandDelta;
 
+  @Column(name = "allocated_delta", nullable = false)
+  private long allocatedDelta;
+
   @Column(name = "reserved_delta", nullable = false)
   private long reservedDelta;
+
+  @Column(name = "flash_sale_line_id")
+  private UUID flashSaleLineId;
+
+  @Column(name = "campaign_id")
+  private UUID campaignId;
 
   @Column(name = "reference_type", length = 40)
   private String referenceType;
@@ -83,8 +92,32 @@ public class InventoryMovementEntity {
     onHandDelta = v;
   }
 
+  public long getAllocatedDelta() {
+    return allocatedDelta;
+  }
+
+  public void setAllocatedDelta(long v) {
+    allocatedDelta = v;
+  }
+
   public long getReservedDelta() {
     return reservedDelta;
+  }
+
+  public UUID getFlashSaleLineId() {
+    return flashSaleLineId;
+  }
+
+  public void setFlashSaleLineId(UUID v) {
+    flashSaleLineId = v;
+  }
+
+  public UUID getCampaignId() {
+    return campaignId;
+  }
+
+  public void setCampaignId(UUID v) {
+    campaignId = v;
   }
 
   public void setReservedDelta(long v) {

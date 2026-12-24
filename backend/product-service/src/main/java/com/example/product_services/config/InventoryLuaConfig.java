@@ -35,4 +35,14 @@ public class InventoryLuaConfig {
   public RedisScript<Long> restockCommittedScript() {
     return script("redis/lua/restock_committed.lua");
   }
+
+  @Bean
+  public RedisScript<Long> allocateStockScript() {
+    return script("redis/lua/flash_sale/allocate_stock.lua");
+  }
+
+  @Bean
+  public RedisScript<Long> closeCampaignStockScript() {
+    return script("redis/lua/flash_sale/close_campaign_stock.lua");
+  }
 }

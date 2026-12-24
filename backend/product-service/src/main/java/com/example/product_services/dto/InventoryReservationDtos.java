@@ -12,8 +12,14 @@ public final class InventoryReservationDtos {
     @NotNull UUID inventoryId,
     @NotNull UUID orderId,
     @Positive long quantity,
-    @NotBlank @Size(max = 160) String idempotencyKey
-  ) {}
+    @NotBlank @Size(max = 160) String idempotencyKey,
+    String sourceOrder,
+    UUID flashSaleLineId
+  ) {
+    public String effectiveSourceOrder() {
+      return sourceOrder == null || sourceOrder.isBlank() ? "NORMAL" : sourceOrder.trim();
+    }
+  }
 
   public record Response(
     UUID id,
@@ -21,6 +27,8 @@ public final class InventoryReservationDtos {
     UUID orderId,
     long quantity,
     String idempotencyKey,
+    String sourceOrder,
+    UUID flashSaleLineId,
     String reservationStatus,
     Instant committedAt,
     Instant releasedAt,

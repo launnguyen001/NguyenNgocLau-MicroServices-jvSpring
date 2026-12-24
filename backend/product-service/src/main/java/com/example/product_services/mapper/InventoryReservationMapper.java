@@ -15,6 +15,8 @@ public class InventoryReservationMapper {
     e.setOrderId(r.orderId());
     e.setQuantity(r.quantity());
     e.setIdempotencyKey(r.idempotencyKey().trim());
+    e.setSourceOrder(r.effectiveSourceOrder());
+    e.setFlashSaleLineId(r.flashSaleLineId());
     return e;
   }
 
@@ -27,6 +29,8 @@ public class InventoryReservationMapper {
       e.getOrderId(),
       e.getQuantity(),
       e.getIdempotencyKey(),
+      e.getSourceOrder(),
+      e.getFlashSaleLineId(),
       e.getReservationStatus(),
       e.getCommittedAt(),
       e.getReleasedAt(),

@@ -24,6 +24,12 @@ public class InventoryReservationEntity {
   @Column(name = "quantity", nullable = false)
   private long quantity;
 
+  @Column(name = "source_order", nullable = false, length = 16)
+  private String sourceOrder = "NORMAL";
+
+  @Column(name = "flash_sale_line_id")
+  private UUID flashSaleLineId;
+
   @Column(
     name = "idempotency_key",
     nullable = false,
@@ -77,6 +83,22 @@ public class InventoryReservationEntity {
 
   public void setQuantity(long v) {
     quantity = v;
+  }
+
+  public String getSourceOrder() {
+    return sourceOrder;
+  }
+
+  public void setSourceOrder(String v) {
+    sourceOrder = v;
+  }
+
+  public UUID getFlashSaleLineId() {
+    return flashSaleLineId;
+  }
+
+  public void setFlashSaleLineId(UUID v) {
+    flashSaleLineId = v;
   }
 
   public String getIdempotencyKey() {
