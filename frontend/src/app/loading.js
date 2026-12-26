@@ -4,7 +4,7 @@ export default function RootLoading() {
   return (
     <AuthSessionSkeleton
       title="Đang khởi tạo hệ thống…"
-      subtitle="NNL MARKET · NANOTECH CORE"
+      subtitle="SILKROAD V3 · NANOTECH CORE"
     />
   );
 }

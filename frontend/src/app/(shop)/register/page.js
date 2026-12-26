@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,8 +35,9 @@ export default function RegisterPage() {
   return (
     <div className="shop-container py-12">
       <Card className="mx-auto max-w-xl p-6 sm:p-9">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-900">
-          <Icon name="arrowLeft" size={15} /> NguyenNgocLau Market
+        <Link href="/" aria-label="SilkRoad V3 - Trang chủ" className="inline-flex items-center gap-3 text-sm font-semibold text-slate-500 hover:text-slate-900">
+          <Icon name="arrowLeft" size={15} />
+          <Image src="/images/silkroad-v3-logo.svg" alt="SilkRoad V3" width={520} height={190} className="block h-8 w-auto" />
         </Link>
         <h1 className="mt-6 text-2xl font-bold text-slate-900">Tạo tài khoản</h1>
         <p className="mt-2 text-sm leading-6 text-slate-500">Đăng ký tài khoản CUSTOMER. Sau khi đăng ký, bạn có thể tạo cửa hàng hoặc nhận lời mời tham gia seller.</p>

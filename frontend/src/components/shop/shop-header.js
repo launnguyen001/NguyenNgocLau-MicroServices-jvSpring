@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -93,7 +94,7 @@ export default function ShopHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/95 shadow-[0_3px_18px_rgba(15,23,42,0.035)] backdrop-blur-xl">
       <div className="shop-container">
-        <div className="grid h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:grid-cols-[190px_minmax(0,1fr)_auto] xl:grid-cols-[210px_minmax(0,1fr)_auto]">
+        <div className="grid h-[76px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -104,13 +105,14 @@ export default function ShopHeader() {
             >
               <Icon name={mobileOpen ? "close" : "menu"} size={22} />
             </button>
-            <Link href="/" aria-label="SilkRoad V3 - Trang chủ" className="block w-[142px] shrink-0 sm:w-[166px] lg:w-[174px] xl:w-[190px]">
-              <img
+            <Link href="/" aria-label="SilkRoad V3 - Trang chủ" className="inline-flex h-10 shrink-0 items-center" title="SilkRoad V3">
+              <Image
                 src="/images/silkroad-v3-logo.svg"
                 alt="SilkRoad V3"
-                className="block h-auto w-full"
-                width="520"
-                height="190"
+                width={520}
+                height={190}
+                priority
+                className="block h-8 w-auto sm:h-9"
               />
             </Link>
           </div>

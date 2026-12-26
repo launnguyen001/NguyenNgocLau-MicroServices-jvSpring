@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -97,13 +98,15 @@ function LoginContent() {
       <div className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl lg:grid-cols-[0.95fr_1.05fr]">
         <div className="gradient-mesh relative hidden p-10 lg:flex lg:flex-col lg:justify-between">
           <div>
-            <Link href="/" className="flex items-center gap-2.5 text-white">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 backdrop-blur">
-                <Icon name="store" size={21} />
-              </span>
-              <span className="text-lg font-extrabold tracking-tight">
-                NguyenNgocLau Market
-              </span>
+            <Link href="/" className="inline-block w-[190px]" aria-label="SilkRoad V3 - Trang chủ">
+              <Image
+                src="/images/silkroad-v3-logo.svg"
+                alt="SilkRoad V3"
+                width={520}
+                height={190}
+                priority
+                className="block h-auto w-full brightness-110 drop-shadow-sm"
+              />
             </Link>
             <h1 className="mt-10 text-3xl font-black leading-tight tracking-tight text-white">
               Một tài khoản,
@@ -139,11 +142,15 @@ function LoginContent() {
         <div className="p-6 sm:p-10">
           <div className="mx-auto max-w-md">
             <div className="lg:hidden">
-              <Link href="/" className="inline-flex items-center gap-2 text-slate-900">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-teal-700 text-white">
-                  <Icon name="store" size={19} />
-                </span>
-                <span className="font-extrabold tracking-tight">NguyenNgocLau Market</span>
+              <Link href="/" aria-label="SilkRoad V3 - Trang chủ" className="inline-block w-[170px]">
+                <Image
+                  src="/images/silkroad-v3-logo.svg"
+                  alt="SilkRoad V3"
+                  width={520}
+                  height={190}
+                  priority
+                  className="block h-auto w-full"
+                />
               </Link>
             </div>
             <h2 className="mt-8 text-2xl font-bold tracking-tight text-slate-900 lg:mt-0">

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -94,16 +95,20 @@ function SellerSwitcher({ sellers, seller, onSelect }) {
 function SidebarContent({ pathname, session, seller, sellers, role, onSelectSeller, logout, onNavigate }) {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center gap-2.5 px-5">
-        <Link href="/seller" className="flex items-center gap-2.5 text-white" onClick={onNavigate}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-teal-700 text-white shadow-lg shadow-brand-950/30">
-            <Icon name="store" size={19} />
-          </span>
-          <span>
-            <span className="block text-[13px] font-extrabold leading-tight tracking-tight">
-              NNL Seller
+      <div className="flex h-16 items-center gap-3 px-5">
+        <Link href="/seller" className="flex min-w-0 items-center gap-3 text-white" onClick={onNavigate}>
+          <Image
+            src="/images/silkroad-v3-logo.svg"
+            alt="SilkRoad V3"
+            width={520}
+            height={190}
+            className="block h-9 w-auto shrink-0"
+          />
+          <span className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-[0.18em] text-brand-300">
+              SilkRoad V3
             </span>
-            <span className="block text-[10px] font-medium text-slate-400">
+            <span className="block truncate text-[13px] font-extrabold leading-tight tracking-tight">
               Kênh người bán
             </span>
           </span>

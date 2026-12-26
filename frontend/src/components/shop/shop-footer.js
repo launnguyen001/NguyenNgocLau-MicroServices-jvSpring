@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import Icon from "@/components/icons";
 
 const COLUMNS = [
   {
@@ -35,14 +35,15 @@ export default function ShopFooter() {
       <div className="shop-container py-12">
         <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-teal-700 text-white">
-                <Icon name="store" size={20} />
-              </span>
-              <span className="text-[15px] font-extrabold tracking-tight text-slate-900">
-                NguyenNgocLau <span className="text-brand-700">Market</span>
-              </span>
-            </div>
+            <Link href="/" aria-label="SilkRoad V3 - Trang chủ" className="inline-block w-[170px]">
+              <Image
+                src="/images/silkroad-v3-logo.svg"
+                alt="SilkRoad V3"
+                width={520}
+                height={190}
+                className="block h-auto w-full"
+              />
+            </Link>
             <p className="mt-4 max-w-sm text-sm leading-6 text-slate-500">
               Marketplace đa nhà bán kết nối người mua với các nhà bán đã xác
               minh. Giao diện được xây dựng trên các API hiện có của Product
