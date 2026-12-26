@@ -115,6 +115,7 @@ function MovementsModal({ inventory, open, onClose }) {
               <tr>
                 <th>Loại</th>
                 <th>On-hand Δ</th>
+                <th>Allocated Δ</th>
                 <th>Reserved Δ</th>
                 <th>Tham chiếu</th>
                 <th>Lý do</th>
@@ -138,6 +139,18 @@ function MovementsModal({ inventory, open, onClose }) {
                   >
                     {movement.onHandDelta > 0 ? "+" : ""}
                     {formatNumber(movement.onHandDelta)}
+                  </td>
+                  <td
+                    className={`font-semibold ${
+                      Number(movement.allocatedDelta) > 0
+                        ? "text-amber-700"
+                        : Number(movement.allocatedDelta) < 0
+                          ? "text-emerald-700"
+                          : "text-slate-500"
+                    }`}
+                  >
+                    {movement.allocatedDelta > 0 ? "+" : ""}
+                    {formatNumber(movement.allocatedDelta ?? 0)}
                   </td>
                   <td className="font-semibold text-slate-700">
                     {movement.reservedDelta > 0 ? "+" : ""}
@@ -190,11 +203,12 @@ export default function AdminInventoryPage() {
     return (list.data || []).reduce(
       (acc, item) => {
         acc.onHand += Number(item.onHandQuantity) || 0;
+        acc.allocated += Number(item.allocatedQuantity) || 0;
         acc.reserved += Number(item.reservedQuantity) || 0;
         acc.available += Number(item.availableQuantity) || 0;
         return acc;
       },
-      { onHand: 0, reserved: 0, available: 0 },
+      { onHand: 0, allocated: 0, reserved: 0, available: 0 },
     );
   }, [list.data]);
 
@@ -243,11 +257,12 @@ export default function AdminInventoryPage() {
         </Alert>
       )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["Tổng on-hand", totals.onHand, "layers", "brand"],
-          ["Đang giữ (reserved)", totals.reserved, "clock", "amber"],
-          ["Có thể bán", totals.available, "check", "sky"],
+          ["On-hand (pool thường)", totals.onHand, "layers", "brand"],
+          ["Allocated (Flash Sale)", totals.allocated, "calendar", "amber"],
+          ["Đang giữ (reserved)", totals.reserved, "clock", "violet"],
+          ["Có thể bán (available)", totals.available, "check", "sky"],
         ].map(([label, value, icon, tone]) => (
           <Card key={label} className="flex items-center gap-4 p-5">
             <span
@@ -256,7 +271,9 @@ export default function AdminInventoryPage() {
                   ? "bg-brand-50 text-brand-700"
                   : tone === "amber"
                     ? "bg-amber-50 text-amber-700"
-                    : "bg-sky-50 text-sky-700"
+                    : tone === "violet"
+                      ? "bg-violet-50 text-violet-700"
+                      : "bg-sky-50 text-sky-700"
               }`}
             >
               <Icon name={icon} size={21} />
@@ -302,6 +319,7 @@ export default function AdminInventoryPage() {
                   <th>Sản phẩm / listing</th>
                   <th>Kho xuất hàng</th>
                   <th>On-hand</th>
+                  <th>Allocated</th>
                   <th>Reserved</th>
                   <th>Available</th>
                   <th>Cập nhật</th>
@@ -359,7 +377,10 @@ export default function AdminInventoryPage() {
                       <td className="font-semibold text-slate-900">
                         {formatNumber(item.onHandQuantity)}
                       </td>
-                      <td className="text-amber-700">
+                      <td className="font-semibold text-amber-700">
+                        {formatNumber(item.allocatedQuantity ?? 0)}
+                      </td>
+                      <td className="text-violet-700">
                         {formatNumber(item.reservedQuantity)}
                       </td>
                       <td>

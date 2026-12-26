@@ -64,11 +64,12 @@ function MovementsModal({ inventory, open, onClose }) {
         movements.data?.length ? (
           <div className="overflow-x-auto">
             <table className="data-table">
-              <thead><tr><th>Loại</th><th>On-hand Δ</th><th>Reserved Δ</th><th>Lý do</th><th>Thời điểm</th></tr></thead>
+              <thead><tr><th>Loại</th><th>On-hand Δ</th><th>Allocated Δ</th><th>Reserved Δ</th><th>Lý do</th><th>Thời điểm</th></tr></thead>
               <tbody>{movements.data.map((movement) => (
                 <tr key={movement.id}>
                   <td><StatusBadge status={movement.movementType} /></td>
                   <td className="font-semibold">{movement.onHandDelta > 0 ? "+" : ""}{formatNumber(movement.onHandDelta)}</td>
+                  <td className={`font-semibold ${Number(movement.allocatedDelta) > 0 ? "text-amber-700" : Number(movement.allocatedDelta) < 0 ? "text-emerald-700" : "text-slate-500"}`}>{movement.allocatedDelta > 0 ? "+" : ""}{formatNumber(movement.allocatedDelta ?? 0)}</td>
                   <td>{movement.reservedDelta > 0 ? "+" : ""}{formatNumber(movement.reservedDelta)}</td>
                   <td className="text-sm">{movement.reason || "—"}</td>
                   <td className="text-xs text-slate-500">{formatDateTime(movement.createdAt)}</td>
@@ -97,10 +98,11 @@ export default function SellerInventoryPage() {
   const availableSkus = (list.data?.skus || []).filter((sku) => !inventoryBySku.has(sku.id) && sku.listingStatus !== "ARCHIVED");
   const totals = (list.data?.inventories || []).reduce((acc, item) => {
     acc.onHand += Number(item.onHandQuantity) || 0;
+    acc.allocated += Number(item.allocatedQuantity) || 0;
     acc.reserved += Number(item.reservedQuantity) || 0;
     acc.available += Number(item.availableQuantity) || 0;
     return acc;
-  }, { onHand: 0, reserved: 0, available: 0 });
+  }, { onHand: 0, allocated: 0, reserved: 0, available: 0 });
 
   if (!seller) return null;
 
@@ -115,14 +117,15 @@ export default function SellerInventoryPage() {
       {notice && <Alert tone="info" className="mt-5" onClose={() => setNotice("")}>{notice}</Alert>}
       {list.error && <Alert tone="danger" className="mt-5">{list.error.message}</Alert>}
       {!canAdjust && <Alert tone="warning" className="mt-5">Vai trò STAFF chỉ có quyền xem tồn kho và lịch sử movement. OWNER/MANAGER mới được tạo inventory hoặc điều chỉnh số lượng.</Alert>}
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["On-hand", totals.onHand, "layers"],
-          ["Reserved", totals.reserved, "clock"],
-          ["Available", totals.available, "check"],
-        ].map(([label, value, icon]) => (
+          ["On-hand (pool thường)", totals.onHand, "layers", "bg-brand-50 text-brand-700"],
+          ["Allocated (Flash Sale)", totals.allocated, "calendar", "bg-amber-50 text-amber-700"],
+          ["Reserved (đang giữ)", totals.reserved, "clock", "bg-violet-50 text-violet-700"],
+          ["Available (có thể bán)", totals.available, "check", "bg-emerald-50 text-emerald-700"],
+        ].map(([label, value, icon, tone]) => (
           <Card key={label} className="flex items-center gap-4 p-5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><Icon name={icon} size={21} /></span>
+            <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${tone}`}><Icon name={icon} size={21} /></span>
             <div><div className="text-sm font-medium text-slate-500">{label}</div>{list.loading ? <SkeletonLine className="mt-1.5 h-7 w-16" /> : <div className="text-2xl font-bold text-slate-900">{formatNumber(value)}</div>}</div>
           </Card>
         ))}
@@ -141,12 +144,13 @@ export default function SellerInventoryPage() {
         {list.data?.inventories?.length ? (
             <div className="-m-5 overflow-x-auto">
               <table className="data-table">
-                <thead><tr><th>SKU</th><th>Product / Listing</th><th>On-hand</th><th>Reserved</th><th>Available</th><th>Thao tác</th></tr></thead>
+                <thead><tr><th>SKU</th><th>Product / Listing</th><th>On-hand</th><th>Allocated</th><th>Reserved</th><th>Available</th><th>Thao tác</th></tr></thead>
                 <tbody>{list.data.inventories.map((item) => (
                   <tr key={item.id}>
                     <td><div className="font-semibold">{item.sku?.sellerSku || shortId(item.skuId, 8)}</div><div className="font-mono text-[10px] text-slate-400">{shortId(item.id, 12)}</div></td>
                     <td><div className="font-medium">{item.sku?.productName}</div><div className="text-xs text-slate-500">{item.sku?.listingTitle}</div><div className="mt-1"><StatusBadge status={item.sku?.listingStatus} /></div></td>
                     <td className="font-semibold">{formatNumber(item.onHandQuantity)}</td>
+                    <td className="text-amber-700 font-semibold">{formatNumber(item.allocatedQuantity ?? 0)}</td>
                     <td>{formatNumber(item.reservedQuantity)}</td>
                     <td className="font-semibold text-emerald-700">{formatNumber(item.availableQuantity)}</td>
                     <td><div className="flex gap-1">

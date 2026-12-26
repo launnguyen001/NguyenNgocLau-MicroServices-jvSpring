@@ -14,7 +14,6 @@ const NAV_ITEMS = [
   { href: "/products", label: "Sản phẩm" },
   { href: "/flash-sales", label: "Flash Sale" },
   { href: "/sellers", label: "Nhà bán" },
-  { href: "/products?sort=new", label: "Mới nhất" },
   { href: "/cart", label: "Giỏ hàng" },
 ];
 

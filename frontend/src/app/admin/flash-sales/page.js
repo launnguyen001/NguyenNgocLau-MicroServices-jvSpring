@@ -123,11 +123,11 @@ export default function AdminFlashSalesPage() {
       </div>
 
       {selected && <Card className="mt-5 overflow-hidden">
-        <div className="border-b border-slate-100 p-5"><h2 className="text-lg font-bold text-slate-900">Line đăng ký</h2><p className="mt-1 text-sm text-slate-500">Duyệt line sẽ chuyển số lượng từ on-hand sang allocation.</p></div>
+        <div className="border-b border-slate-100 p-5"><h2 className="text-lg font-bold text-slate-900">Line đăng ký</h2><p className="mt-1 text-sm text-slate-500">Duyệt line sẽ earmark số lượng từ on-hand sang allocated (pool Flash Sale). Đóng campaign sẽ trả phần allocated chưa reserve về on-hand.</p></div>
         {lines.loading ? <div className="p-5"><LoadingPanel label="Đang tải line..." rows={3} /></div> : !lines.data?.length ? <div className="p-5"><EmptyState icon="box" title="Chưa có line đăng ký" description="Seller có thể đăng ký sau khi campaign mở." /></div> : (
           <div className="divide-y divide-slate-100">
             {lines.data.map((line) => <div key={line.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-              <div className="min-w-[240px] flex-1"><div className="flex items-center gap-2"><span className="font-semibold text-slate-900">SKU {shortId(line.skuId)}</span><StatusBadge status={line.status} /></div><div className="mt-1 text-xs text-slate-500">Seller {shortId(line.sellerId)} · đăng ký {line.registeredQuantity} · allocation {line.allocatedQuantity}</div><div className="mt-1 text-sm font-bold text-brand-700">{formatMoney(line.salePrice, line.currency)}</div></div>
+              <div className="min-w-[240px] flex-1"><div className="flex items-center gap-2"><span className="font-semibold text-slate-900">SKU {shortId(line.skuId)}</span><StatusBadge status={line.status} /></div><div className="mt-1 text-xs text-slate-500">Seller {shortId(line.sellerId)} · Đăng ký {line.registeredQuantity} · Đã earmark (allocated) {line.allocatedQuantity}</div><div className="mt-1 text-sm font-bold text-brand-700">{formatMoney(line.salePrice, line.currency)}</div></div>
               {line.status === "PENDING" && <div className="flex gap-2"><Button size="sm" disabled={Boolean(busy)} onClick={() => reviewLine(line, "approve")}>Duyệt</Button><button className="btn btn-secondary btn-sm" disabled={Boolean(busy)} onClick={() => reviewLine(line, "reject")}>Từ chối</button></div>}
             </div>)}
           </div>
