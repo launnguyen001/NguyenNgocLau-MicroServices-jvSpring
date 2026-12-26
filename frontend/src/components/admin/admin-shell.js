@@ -146,9 +146,57 @@ function SidebarContent({ pathname, session, logout, onNavigate }) {
   );
 }
 
+function PirateSkull({ className = "" }) {
+  return (
+    <svg viewBox="0 0 120 120" className={className} aria-hidden="true" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f5efe2" />
+          <stop offset="100%" stopColor="#b8a88a" />
+        </linearGradient>
+        <linearGradient id="boneDark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#d8ccb3" />
+          <stop offset="100%" stopColor="#8f7f66" />
+        </linearGradient>
+        <filter id="glowRed" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="2" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+      <g transform="rotate(-28 28 95)">
+        <rect x="10" y="90" width="52" height="9" rx="4.5" fill="url(#boneDark)" />
+        <circle cx="12" cy="90" r="5.5" fill="url(#bone)" />
+        <circle cx="12" cy="99" r="5.5" fill="url(#bone)" />
+        <circle cx="60" cy="90" r="5.5" fill="url(#bone)" />
+        <circle cx="60" cy="99" r="5.5" fill="url(#bone)" />
+      </g>
+      <g transform="rotate(28 92 95)">
+        <rect x="58" y="90" width="52" height="9" rx="4.5" fill="url(#boneDark)" />
+        <circle cx="60" cy="90" r="5.5" fill="url(#bone)" />
+        <circle cx="60" cy="99" r="5.5" fill="url(#bone)" />
+        <circle cx="108" cy="90" r="5.5" fill="url(#bone)" />
+        <circle cx="108" cy="99" r="5.5" fill="url(#bone)" />
+      </g>
+      <path d="M60 14C39 14 24 29 24 49c0 11 4 19 10 25v11c0 3 2 5 5 6l4 1v7c0 2 2 4 4 4h26c2 0 4-2 4-4v-7l4-1c3-1 5-3 5-6V74c6-6 10-14 10-25 0-20-15-35-36-35Z" fill="url(#bone)" stroke="#7a6a52" strokeWidth="1.5" />
+      <path d="M40 71h40v8c0 3-2 5-5 6l-4 1v5H49v-5l-4-1c-3-1-5-3-5-6v-8Z" fill="#d9ccb5" stroke="#8a7a62" strokeWidth="1" />
+      <path d="M49 80v14M60 79v16M71 80v14" stroke="#6f5f4a" strokeWidth="1.6" strokeLinecap="round" />
+      <ellipse cx="46" cy="52" rx="8.5" ry="9.5" fill="#120d0a" />
+      <ellipse cx="74" cy="52" rx="8.5" ry="9.5" fill="#120d0a" />
+      <ellipse cx="46" cy="52" rx="4" ry="4.5" fill="#dc2626" opacity="0.95" filter="url(#glowRed)" />
+      <ellipse cx="74" cy="52" rx="4" ry="4.5" fill="#dc2626" opacity="0.95" filter="url(#glowRed)" />
+      <path d="M56 57l4-8 4 8-4 2-4-2Z" fill="#2a1f18" />
+      <path d="M41 71c4 3 10 5 19 5s15-2 19-5" stroke="#6f5f4a" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M33 36c7-11 17-16 29-16 10 0 19 4 25 12" stroke="#fff7e8" strokeWidth="2.2" strokeLinecap="round" opacity="0.55" />
+    </svg>
+  );
+}
+
 export default function AdminShell({ children }) {
   const pathname = usePathname();
-  const { session, ready, isAdmin, logout } = useAuth();
+  const { session, ready, isAdmin, hasRole, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [navigating, setNavigating] = useState(false);
 
@@ -207,36 +255,142 @@ export default function AdminShell({ children }) {
     const current = ALL_ITEMS.find(
       (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
     );
+    const isSeller = hasRole("SELLER");
+    const navLinks = [
+      { href: "/", label: "Về cửa hàng", icon: "store", note: "Quay lại mặt tiền SilkRoad" },
+      { href: "/account", label: "Tài khoản của tôi", icon: "user", note: "Hồ sơ, bảo mật, đơn hàng" },
+      ...(isSeller ? [{ href: "/seller", label: "Kênh người bán", icon: "dashboard", note: "Khu vực dành cho seller" }] : []),
+      { href: "/products", label: "Xem sản phẩm", icon: "box", note: "Tiếp tục khám phá marketplace" },
+    ];
+
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-        <Card className="w-full max-w-lg p-8 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
-            <Icon name="alert" size={26} />
-          </span>
-          <h1 className="mt-4 text-2xl font-bold text-slate-900">
-            Không có quyền quản trị
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
-            Tài khoản {session.email} có role{" "}
-            <span className="font-semibold text-slate-700">
-              {(session.roles || []).join(", ") || "không xác định"}
-            </span>
-            . Giao diện admin yêu cầu role <code>ADMIN</code>.
-          </p>
-          {current && (
-            <p className="mt-2 text-xs text-slate-400">
-              Trang yêu cầu: {current.label}
-            </p>
-          )}
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-            <Link href="/account" className={buttonClass("dark", "lg")}>
-              Tài khoản của tôi
-            </Link>
-            <Button variant="secondary" size="lg" onClick={logout}>
-              Đăng xuất
-            </Button>
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#120b08] px-4 py-10 text-slate-100">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(180,83,9,0.28),transparent_34%),radial-gradient(circle_at_20%_80%,rgba(127,29,29,0.28),transparent_28%),linear-gradient(180deg,#1a120d_0%,#0b0908_45%,#050505_100%)]" />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: "repeating-linear-gradient(135deg,#000 0,#000 14px,#2a1a12 14px,#2a1a12 28px)" }} />
+        <div className="pointer-events-none absolute -left-16 top-10 h-56 w-56 rotate-12 rounded-full border border-amber-900/40 bg-amber-950/20 blur-sm" />
+        <div className="pointer-events-none absolute -right-10 bottom-10 h-72 w-72 -rotate-12 rounded-full border border-red-900/40 bg-red-950/20 blur-sm" />
+
+        <div className="relative w-full max-w-5xl overflow-hidden rounded-[28px] border border-amber-900/60 bg-[#17110d]/95 shadow-[0_30px_120px_rgba(0,0,0,0.75),0_0_0_1px_rgba(120,53,15,0.35)]">
+          <div className="border-b border-amber-900/50 bg-[linear-gradient(90deg,rgba(69,10,10,0.65),rgba(23,17,13,0.2),rgba(69,10,10,0.65))] px-6 py-4 sm:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-red-700/60 bg-red-950/70 text-red-200 shadow-[0_0_18px_rgba(220,38,38,0.35)]">
+                  <Icon name="alert" size={20} />
+                </span>
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-[0.35em] text-amber-500/90">Vùng cấm · Admin Deck</p>
+                  <p className="text-sm text-amber-100/70">Chỉ thuyền trưởng có huy hiệu ADMIN mới được qua.</p>
+                </div>
+              </div>
+              <div className="rounded-full border border-amber-800/60 bg-black/30 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300/80">
+                Mã cảnh báo: 403-PRIVATEER
+              </div>
+            </div>
           </div>
-        </Card>
+
+          <div className="grid gap-0 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+            <div className="relative px-6 py-8 sm:px-8 sm:py-10">
+              <div className="absolute left-6 top-6 text-4xl font-black tracking-[0.25em] text-red-900/30 select-none sm:text-5xl">DEAD MEN</div>
+              <div className="absolute bottom-6 right-6 text-4xl font-black tracking-[0.25em] text-red-900/20 select-none sm:text-5xl">TELL NO TALES</div>
+
+              <div className="relative">
+                <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
+                  <div className="relative shrink-0">
+                    <div className="absolute inset-0 rounded-full bg-red-700/20 blur-2xl" />
+                    <PirateSkull className="relative h-40 w-40 drop-shadow-[0_10px_30px_rgba(0,0,0,0.8)] sm:h-44 sm:w-44" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="inline-flex rounded-md border border-red-800/70 bg-red-950/50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.28em] text-red-300">
+                      Không phận sự, cút khỏi boong tàu
+                    </p>
+                    <h1 className="mt-4 font-black uppercase leading-[0.95] tracking-tight text-amber-50">
+                      <span className="block text-4xl sm:text-5xl">Lối vào</span>
+                      <span className="mt-1 block text-4xl text-red-500 drop-shadow-[0_2px_0_rgba(0,0,0,0.8)] sm:text-5xl">bị phong tỏa</span>
+                    </h1>
+                    <p className="mt-4 max-w-xl text-sm leading-7 text-amber-100/75 sm:text-base">
+                      Tài khoản <span className="font-semibold text-amber-50">{session.email}</span> không mang huy hiệu
+                      <span className="mx-1 rounded bg-amber-950/80 px-1.5 py-0.5 font-mono text-amber-300 ring-1 ring-amber-700/60">ADMIN</span>.
+                      Kho báu quản trị chỉ dành cho thuyền trưởng. Quay đầu trước khi bị ném xuống biển.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-amber-900/50 bg-black/25 p-4">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-500/80">Danh tính trên tàu</div>
+                    <div className="mt-2 truncate text-sm font-semibold text-amber-50">{session.email}</div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {(session.roles || []).length ? (session.roles || []).map((role) => (
+                        <span key={role} className="rounded-md border border-amber-800/60 bg-amber-950/50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">
+                          {role}
+                        </span>
+                      )) : <span className="text-xs text-amber-200/60">Không xác định</span>}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-red-900/50 bg-red-950/20 p-4">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-red-400/80">Khu vực bị chặn</div>
+                    <div className="mt-2 text-sm font-semibold text-red-100">{current?.label || "Bảng điều khiển Admin"}</div>
+                    <div className="mt-1 font-mono text-xs text-red-200/60">{pathname || "/admin"}</div>
+                    <p className="mt-2 text-xs leading-5 text-amber-100/60">Muốn vào đây phải có quyền ADMIN do hệ thống cấp.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-amber-900/50 bg-black/25 px-6 py-8 sm:px-8 sm:py-10 lg:border-l lg:border-t-0">
+              <div className="flex items-center gap-2">
+                <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-700/70 to-transparent" />
+                <span className="text-[11px] font-black uppercase tracking-[0.3em] text-amber-400/90">Chọn đường thoát</span>
+                <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-700/70 to-transparent" />
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {navLinks.map((item) => (
+                  <Link
+                    key={item.href + item.label}
+                    href={item.href}
+                    className="group flex items-center gap-4 rounded-xl border border-amber-900/50 bg-[#1b1410] px-4 py-3.5 transition hover:-translate-y-0.5 hover:border-amber-600/70 hover:bg-[#241916] hover:shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
+                  >
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-amber-800/60 bg-amber-950/40 text-amber-300 transition group-hover:border-amber-500/70 group-hover:text-amber-100">
+                      <Icon name={item.icon} size={18} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold text-amber-50">{item.label}</span>
+                      <span className="block text-xs text-amber-100/55">{item.note}</span>
+                    </span>
+                    <Icon name="chevronRight" size={16} className="shrink-0 text-amber-700 transition group-hover:translate-x-0.5 group-hover:text-amber-300" />
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-6 rounded-xl border border-red-900/40 bg-red-950/20 p-4">
+                <p className="text-xs leading-6 text-amber-100/65">
+                  Nếu bạn cần quyền admin, hãy liên hệ người quản trị hệ thống để được cấp role <span className="font-semibold text-amber-200">ADMIN</span>.
+                </p>
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-700/70 bg-red-950/60 px-4 py-2.5 text-sm font-bold text-red-100 transition hover:bg-red-900/70"
+                  >
+                    <Icon name="logout" size={16} />
+                    Bỏ tàu (đăng xuất)
+                  </button>
+                  <Link
+                    href="/login?next=%2Fadmin"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-amber-800/60 bg-transparent px-4 py-2.5 text-sm font-semibold text-amber-200 transition hover:bg-amber-950/40"
+                  >
+                    Đổi tài khoản
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-amber-900/50 bg-black/35 px-6 py-3 text-center text-[11px] tracking-[0.18em] text-amber-700/80 sm:px-8">
+            ☠ BLACK FLAG PROTOCOL · SILKROAD V3 · UNAUTHORIZED ACCESS DENIED ☠
+          </div>
+        </div>
       </div>
     );
   }
