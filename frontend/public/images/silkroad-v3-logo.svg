@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 190" role="img" aria-labelledby="title">
+  <title id="title">SilkRoad V3</title>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#d39a5e"/><stop offset=".55" stop-color="#e4b77f"/><stop offset="1" stop-color="#b77c43"/></linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#7e8994"/><stop offset="1" stop-color="#34404d"/></linearGradient>
+  </defs>
+  <path d="M20 139 C116 176 204 161 267 94 C328 28 385 9 495 10 C406 16 352 39 309 91 C248 165 159 194 20 174Z" fill="url(#gold)"/>
+  <path d="M245 88 C301 21 365 6 495 10 C406 16 354 38 311 88 C292 109 276 123 259 135 C279 104 281 95 245 88Z" fill="#aeb5bb" opacity=".92"/>
+  <path d="M315 87 C357 36 408 20 495 10 C415 29 373 47 355 69 C339 88 353 103 389 123 C420 141 455 143 487 132 C466 160 427 168 390 155 C344 140 291 116 315 87Z" fill="url(#road)"/>
+  <text x="20" y="125" font-family="Arial,Helvetica,sans-serif" font-size="105" font-weight="800" letter-spacing="-6" fill="url(#gold)">Silk</text>
+  <text x="208" y="125" font-family="Arial,Helvetica,sans-serif" font-size="105" font-weight="800" letter-spacing="-6" fill="#34404d">Road</text>
+  <text x="420" y="169" font-family="Arial,Helvetica,sans-serif" font-size="51" font-weight="800" letter-spacing="-3" fill="#12aec2">V3</text>
+</svg>
